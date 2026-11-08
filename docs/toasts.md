@@ -230,6 +230,9 @@ Le même fichier émet ceux du cycle de vie d'un proxy (point 24) :
 (erreur sans action si elle est invalide), et `proxy-restart:<nom>` suivi de
 `…:confirm` (avertissement de coupure, appels en vol à couper : l'action
 relance le geste confirmé), `…:result` et `…:wait`. Thème `update` partout.
+Les refus de garde locale (`app-update-wait` et les `…:wait`) sont en `warn` :
+le geste proposé par le toast n'a pas eu lieu, et le vert de l'`info` le
+faisait lire comme un succès.
 
 **Mots de passe volatils — émis hors de toasts.js** (mcp-secrets.js, cf.
 `docs/mcp.md`, point 23). Un toast persistant par clef en attente, clé

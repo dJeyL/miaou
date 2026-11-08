@@ -882,7 +882,7 @@ async function restartProxy(name, opts) {
   const key = proxyRestartToastKey(name);
   const blocked = proxyRestartLocalBlock(_activeGenerations.size);
   if (blocked) {
-    showToast({ key: key + ':wait', level: 'info', theme: 'update', text: blocked });
+    showToast({ key: key + ':wait', level: 'warn', theme: 'update', text: blocked });
     return;
   }
   const cut = proxyLifecycleCutPaths(status.config.changed, proxyMaybeServesThisPage(name));
@@ -961,7 +961,7 @@ async function applyProxyUpdate(name) {
   if (!server || !proxyUpdateApplicable(status) || _proxyUpdateBusy[name]) return;
   const blocked = proxyUpdateLocalBlock(status.update.kind, _activeGenerations.size);
   if (blocked) {
-    showToast({ key: proxyUpdateToastKey(name) + ':wait', level: 'info', theme: 'update', text: blocked });
+    showToast({ key: proxyUpdateToastKey(name) + ':wait', level: 'warn', theme: 'update', text: blocked });
     return;
   }
   const servedByThis = isServedByProxy(pageIsServed(), status.servedBuild, BUILD_ID);

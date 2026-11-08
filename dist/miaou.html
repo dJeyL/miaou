@@ -6152,7 +6152,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-11-06 20:44 UTC */
+/* miaou — built: 2026-11-08 22:27 UTC */
 
 /* ── utils.js ── */
 
@@ -12074,7 +12074,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1793997850}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1794176859}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -12094,7 +12094,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "bc1e17f619e27a54"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "018bf44b0ff5f545"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -35332,7 +35332,7 @@ function reloadBlockState() {
 function reloadForNewVersion() {
   const why = reloadBlockReason(reloadBlockState());
   if (why) {
-    showToast({ key: 'app-update-wait', level: 'info', theme: 'update', text: why });
+    showToast({ key: 'app-update-wait', level: 'warn', theme: 'update', text: why });
     return false;
   }
   location.reload();
@@ -36146,7 +36146,7 @@ async function restartProxy(name, opts) {
   const key = proxyRestartToastKey(name);
   const blocked = proxyRestartLocalBlock(_activeGenerations.size);
   if (blocked) {
-    showToast({ key: key + ':wait', level: 'info', theme: 'update', text: blocked });
+    showToast({ key: key + ':wait', level: 'warn', theme: 'update', text: blocked });
     return;
   }
   const cut = proxyLifecycleCutPaths(status.config.changed, proxyMaybeServesThisPage(name));
@@ -36216,7 +36216,7 @@ async function applyProxyUpdate(name) {
   if (!server || !proxyUpdateApplicable(status) || _proxyUpdateBusy[name]) return;
   const blocked = proxyUpdateLocalBlock(status.update.kind, _activeGenerations.size);
   if (blocked) {
-    showToast({ key: proxyUpdateToastKey(name) + ':wait', level: 'info', theme: 'update', text: blocked });
+    showToast({ key: proxyUpdateToastKey(name) + ':wait', level: 'warn', theme: 'update', text: blocked });
     return;
   }
   const servedByThis = isServedByProxy(pageIsServed(), status.servedBuild, BUILD_ID);

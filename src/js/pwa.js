@@ -165,7 +165,7 @@ function reloadBlockState() {
 function reloadForNewVersion() {
   const why = reloadBlockReason(reloadBlockState());
   if (why) {
-    showToast({ key: 'app-update-wait', level: 'info', theme: 'update', text: why });
+    showToast({ key: 'app-update-wait', level: 'warn', theme: 'update', text: why });
     return false;
   }
   location.reload();
