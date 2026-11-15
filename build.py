@@ -909,6 +909,10 @@ PWA_SRC = SRC / 'pwa'
 PWA_MANIFEST = 'manifest.webmanifest'
 PWA_SW = 'sw.js'   # servi à la racine de la portée (/app/), cf. docs/pwa.md
 PWA_ICON_FINGERPRINT = 'icons.sha256'
+# Icône d'écran d'accueil iOS : Safari ne prend pas celles du manifeste et
+# fabrique sinon une tuile à l'initiale du titre. Citée par un <link> statique
+# de index.html, pas par le manifeste : copiée à part, même garde d'existence.
+PWA_APPLE_TOUCH_ICON = 'apple-touch-icon.png'
 VERSION_FILE = 'version.json'
 BUILD_ID_PLACEHOLDER = '__MIAOU_BUILD_ID__'
 
@@ -977,6 +981,11 @@ def build_pwa_files(svg: str) -> dict:
         if not p.exists():
             raise SystemExit(f'[build] icône citée par {PWA_MANIFEST} introuvable : {p}')
         files[name] = p.read_bytes()
+    apple = PWA_SRC / PWA_APPLE_TOUCH_ICON
+    if not apple.exists():
+        raise SystemExit(f'[build] icône iOS introuvable : {apple} — '
+                         'uv run --with resvg-py python scripts/make-icons.py')
+    files[PWA_APPLE_TOUCH_ICON] = apple.read_bytes()
     sw_path = PWA_SRC / PWA_SW
     if not sw_path.exists():
         raise FileNotFoundError(f'Service worker introuvable : {sw_path}')

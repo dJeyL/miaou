@@ -821,6 +821,27 @@ def run_build_unit_tests() -> tuple[int, int]:
     check('pwa : une icône maskable est déclarée',
           any(i.get('purpose') == 'maskable' for i in real_manifest['icons']))
 
+    # Icône iOS : citée par index.html (pas le manifeste), et OPAQUE — iOS
+    # remplit la transparence en noir. Coin haut-gauche lu sans Pillow : le
+    # premier pixel d'une PNG 8 bits se lit tel quel quel que soit le filtre
+    # de la première ligne (la ligne précédente et le voisin de gauche valent 0).
+    import zlib, struct
+    apple_png = (build.PWA_SRC / build.PWA_APPLE_TOUCH_ICON).read_bytes()
+    w, h, depth, ctype = struct.unpack('>IIBB', apple_png[16:26])
+    idat, pos = b'', 8
+    while pos < len(apple_png):
+        ln, kind = struct.unpack('>I4s', apple_png[pos:pos + 8])
+        if kind == b'IDAT':
+            idat += apple_png[pos + 8:pos + 8 + ln]
+        pos += 12 + ln
+    first = zlib.decompress(idat)[1:5]
+    check('pwa : apple-touch-icon 180 px, coin opaque',
+          (w, h, depth) == (180, 180, 8)
+          and (ctype == 2 or (ctype == 6 and first[3] == 255)))
+    check('pwa : index.html cite l\'apple-touch-icon que le build copie',
+          f'<link rel="apple-touch-icon" href="{build.PWA_APPLE_TOUCH_ICON}">'
+          in (build.SRC / 'html' / 'index.html').read_text(encoding='utf-8'))
+
     # Empreinte de build : un rebuild sans changement doit rendre le même id,
     # alors que l'assemblage réel change (date, build_ts). Le test porte sur
     # l'assemblage NEUTRE, celui que build() empreinte.

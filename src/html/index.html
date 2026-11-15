@@ -5,6 +5,11 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <title>MIAOU</title>
 <link rel="icon" id="favicon">
+<!-- Icône d'écran d'accueil iOS (Safari ignore celles du manifeste). Statique
+     et non posée par le script de tête : rien ne garantit que Safari relise un
+     lien injecté au moment de « Sur l'écran d'accueil », et en file:// aucun
+     navigateur de bureau ne la demande, donc pas d'erreur en console. -->
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/themes/prism-tomorrow.min.css">
 <!-- Fontes (lot S-b) : le <link> remplace l'@import de base.css, qui était

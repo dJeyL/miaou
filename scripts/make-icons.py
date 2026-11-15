@@ -12,7 +12,10 @@ pour rasteriser EXACTEMENT ce que la garde empreinte (icon_svg).
 Sorties dans src/pwa/ (versionnées, copiées dans dist/ par build.py) :
   - icon-192.png, icon-512.png : le chat sur fond transparent ;
   - icon-maskable-512.png : fond plein, chat dans la zone sûre (cercle central
-    de 80 % du côté, que le système peut découper en cercle, carré arrondi…).
+    de 80 % du côté, que le système peut découper en cercle, carré arrondi…) ;
+  - apple-touch-icon.png : 180 px, même montage que la maskable. iOS ne lit
+    pas les icônes du manifeste pour l'écran d'accueil, et remplit en noir une
+    icône transparente : fond plein obligatoire.
 """
 import sys
 from pathlib import Path
@@ -55,6 +58,7 @@ def main() -> None:
     (out / 'icon-192.png').write_bytes(render(icon, 192))
     (out / 'icon-512.png').write_bytes(render(icon, 512))
     (out / 'icon-maskable-512.png').write_bytes(render(maskable_svg(icon), 512))
+    (out / build.PWA_APPLE_TOUCH_ICON).write_bytes(render(maskable_svg(icon), 180))
     (out / build.PWA_ICON_FINGERPRINT).write_text(build.icon_fingerprint(svg) + '\n', encoding='utf-8')
     print(f'Icônes écrites dans {out}')
 

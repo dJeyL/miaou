@@ -316,6 +316,11 @@ Si `cat.svg` change sans régénération, `check_icon_fingerprint` fait échouer
 build en nommant la commande. Retoucher un élément retiré de l'icône (un
 sourcil) ne la réveille pas, à dessein.
 
+`apple-touch-icon.png` (180 px, fond plein) sort du même script, mais n'est
+pas citée par le manifeste : c'est un `<link>` de `index.html` qui la nomme
+(`PWA_APPLE_TOUCH_ICON`, cf. `docs/pwa.md`). `build_pwa_files` la copie à
+part, avec la même garde d'existence.
+
 **Empreinte de build : `__MIAOU_BUILD_ID__`.** La page servie la compare à
 `dist/version.json` pour signaler une nouvelle version. Elle doit donc rester
 la même pour un rebuild sans changement, alors que le fichier réel change à
@@ -334,4 +339,5 @@ que rien ne le signale. `version.json` vaut `{"build": "<id>"}`.
 
 Tests dans `run_build_unit_tests` : neutralisation (deux assemblages neutres
 identiques, deux datés différents), config non mutée, marqueur présent, garde
-d'empreinte des icônes, manifeste installable.
+d'empreinte des icônes, manifeste installable, icône iOS opaque et citée par
+`index.html`.

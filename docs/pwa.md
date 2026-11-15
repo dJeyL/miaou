@@ -40,6 +40,17 @@ une erreur en console, sans autre effet. Le chemin est relatif
 (`manifest.webmanifest`), donc il suit le préfixe `/app/` du proxy sans le
 connaître. `start_url`, `scope` et `id` valent `./`, relatifs au manifeste.
 
+**Icône d'écran d'accueil iOS : `<link rel="apple-touch-icon">`, statique.**
+Safari iOS ne prend pas les icônes du manifeste pour « Sur l'écran
+d'accueil » : sans ce lien, il fabrique une tuile à l'initiale du titre (un
+« M » blanc sur noir, constaté sur iPhone). Le lien est écrit en dur, pas posé
+par le script de tête comme le manifeste : rien ne garantit que Safari relise
+un lien injecté au moment de l'ajout, et en `file://` aucun navigateur de
+bureau ne demande cette icône, donc pas d'erreur en console. L'image est
+opaque (iOS remplit la transparence en noir), au montage de la variante
+maskable. iOS fige l'icône à l'ajout : après un changement, supprimer l'icône
+de l'écran d'accueil et la reposer.
+
 `<meta name="theme-color">` colore la barre de titre de la fenêtre installée.
 `theme_color` du manifeste est statique, alors que MIAOU a plusieurs luminosités
 et palettes : la balise est réécrite au runtime par `syncThemeColor` (ui.js),
