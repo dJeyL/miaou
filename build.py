@@ -474,7 +474,7 @@ def parse_help_sections(text: str) -> tuple[dict, dict]:
 
 def load_help() -> tuple[dict, dict]:
     """Lit et parse `src/help.md`. Absent → échec bruyant (fichier versionné,
-    son absence est une erreur, contrairement à config.json qui warn)."""
+    son absence est une erreur, contrairement à config.jsonc qui warn)."""
     p = SRC / 'help.md'
     if not p.exists():
         raise FileNotFoundError(
@@ -580,32 +580,95 @@ def load_system_skills() -> dict:
     return out
 
 
+# Config locale : le premier de ces fichiers qui existe est lu, SEUL (aucune
+# fusion). Le `.jsonc` accepte commentaires et virgule finale, le `.json` reste
+# strict — même contrat que la config de miaou-mcp-servers.
+CONFIG_FILES = ('config.jsonc', 'config.json')
+SAMPLE_FILE = 'config.sample.jsonc'
+
+# Une chaîne JSON (reconnue pour être sautée : `"https://…"` n'ouvre pas un
+# commentaire) ou un commentaire. Un `/*` jamais refermé n'est pas reconnu : il
+# reste dans le texte, et le parseur JSON le refuse à sa position.
+_JSONC_TOKEN_RE = re.compile(
+    r'"[^"\\]*(?:\\.[^"\\]*)*"|//[^\r\n]*|/\*.*?\*/', re.DOTALL)
+_TRAILING_COMMA_RE = re.compile(
+    r'"[^"\\]*(?:\\.[^"\\]*)*"|,(?=[ \t\r\n]*[}\]])', re.DOTALL)
+
+
+def blank_jsonc_comments(text: str) -> str:
+    """Blanchit les commentaires `//` et `/* */`. Blanchis et non retirés :
+    lignes et colonnes des erreurs restent celles du fichier."""
+    def blank(m):
+        token = m.group(0)
+        return token if token.startswith('"') else re.sub(r'[^\r\n]', ' ', token)
+    return _JSONC_TOKEN_RE.sub(blank, text)
+
+
+def blank_jsonc_trailing_commas(text: str) -> str:
+    """Blanchit la virgule qui précède `}` ou `]`, sur un texte déjà sans
+    commentaires. Il faut un élément avant elle : `[,]` et `{,}` restent tels
+    quels, donc refusés ; `[1,,]` aussi, il lui reste une virgule."""
+    def blank(m):
+        if m.group(0) != ',':
+            return m.group(0)
+        return ',' if text[:m.start()].rstrip().endswith(('[', '{')) else ' '
+    return _TRAILING_COMMA_RE.sub(blank, text)
+
+
+def config_path(root: Path):
+    """Le fichier de config à lire dans `root`, ou None."""
+    return next((root / n for n in CONFIG_FILES if (root / n).exists()), None)
+
+
+def read_config_file(path: Path) -> dict:
+    """Lit un `.jsonc` ou un `.json`. ValueError au message nommant le fichier :
+    la JSONDecodeError brute pointe sur json/decoder.py sans jamais le citer."""
+    jsonc = path.suffix.lower() == '.jsonc'
+    try:
+        # `-sig` : tolère le BOM que posent certains éditeurs Windows.
+        text = path.read_text(encoding='utf-8-sig')
+    except UnicodeDecodeError as e:
+        raise ValueError(f'{path.name} : fichier non encodé en UTF-8 ({e}).') from e
+    bare = blank_jsonc_comments(text)
+    try:
+        data = json.loads(blank_jsonc_trailing_commas(bare) if jsonc else text)
+    except json.JSONDecodeError as e:
+        hint = ('' if jsonc or bare == text else
+                ' Les commentaires ne sont acceptés que dans un fichier .jsonc.')
+        raise ValueError(
+            f'{path.name} : {"JSONC" if jsonc else "JSON"} invalide ligne {e.lineno}, '
+            f'colonne {e.colno} — {e.msg}. Rappel : JSON exige des guillemets '
+            f'DOUBLES ("..."), jamais simples.{hint}') from e
+    if not isinstance(data, dict):
+        raise ValueError(f'{path.name} : un objet est attendu à la racine, '
+                         f'reçu {type(data).__name__}.')
+    return data
+
+
 def load_config(use_config: bool = True) -> dict:
     if not use_config:
         print('[info] build sans config (--no-config) — le JS produit embarque '
               'un objet vide, valeurs par défaut au runtime.')
         return {}
-    p = ROOT / 'config.json'
-    if not p.exists():
-        print('[warn] config.json introuvable — copier config.sample.json et le '
+    p = config_path(ROOT)
+    if p is None:
+        print(f'[warn] {CONFIG_FILES[0]} introuvable — copier {SAMPLE_FILE} et le '
               'renseigner. Le marqueur __MIAOU_CONFIG__ restera tel quel dans le '
               'JS produit (sources non buildées : valeurs par défaut au runtime).')
         return {}
-    # Un config.json présent mais malformé reste une ERREUR (un fallback
-    # silencieux sur {} produirait un build aux valeurs par défaut sans le
-    # dire), mais nommée : la JSONDecodeError brute pointe sur json/decoder.py
-    # et ne mentionne jamais config.json. Piège classique : les guillemets
-    # simples, que JSON n'accepte pas.
+    ignored = [n for n in CONFIG_FILES if n != p.name and (ROOT / n).exists()]
+    for n in ignored:
+        print(f'[warn] {n} ignoré : {p.name} est présent et l\'emporte (aucune fusion).')
+    # Un fichier présent mais malformé reste une ERREUR : un fallback silencieux
+    # sur {} produirait un build aux valeurs par défaut sans le dire.
     try:
-        cfg = json.loads(p.read_text(encoding='utf-8'))
-    except json.JSONDecodeError as e:
-        sys.exit(f'[erreur] config.json : JSON invalide ligne {e.lineno}, '
-                 f'colonne {e.colno} — {e.msg}. Rappel : JSON exige des '
-                 f'guillemets DOUBLES (\"...\"), jamais simples.')
-    check_mcp_server_keys(cfg)
-    check_api_server_keys(cfg)
-    warn_unknown_config_keys(cfg)
-    return resolve_server_token_env(cfg, os.environ)
+        cfg = read_config_file(p)
+    except ValueError as e:
+        sys.exit(f'[erreur] {e}')
+    check_mcp_server_keys(cfg, p.name)
+    check_api_server_keys(cfg, p.name)
+    warn_unknown_config_keys(cfg, p.name)
+    return resolve_server_token_env(cfg, os.environ, p.name)
 
 
 # Les deux formes de la clef des serveurs MCP pré-configurés. Le singulier est
@@ -615,7 +678,7 @@ def load_config(use_config: bool = True) -> dict:
 MCP_SERVER_KEYS = ('mcp_server', 'mcp_servers')
 
 
-def check_mcp_server_keys(cfg: dict) -> None:
+def check_mcp_server_keys(cfg: dict, name: str = CONFIG_FILES[0]) -> None:
     """Refuse une config qui pose À LA FOIS `mcp_server` et `mcp_servers`.
 
     Une erreur et non un WARN : il n'existe pas de lecture juste des deux. Les
@@ -627,7 +690,7 @@ def check_mcp_server_keys(cfg: dict) -> None:
     un contenu.
     """
     if all(k in cfg for k in MCP_SERVER_KEYS):
-        sys.exit('[erreur] config.json : « mcp_server » et « mcp_servers » sont '
+        sys.exit(f'[erreur] {name} : « mcp_server » et « mcp_servers » sont '
                  'tous deux présents. Garder une seule clef — « mcp_servers » '
                  '(tableau) pour plusieurs serveurs.')
 
@@ -644,7 +707,7 @@ LEGACY_API_KEYS = ('api_url', 'api_model')
 TOKEN_SERVER_KEYS = MCP_SERVER_KEYS + (API_SERVER_KEY,)
 
 
-def check_api_server_keys(cfg: dict) -> None:
+def check_api_server_keys(cfg: dict, name: str = CONFIG_FILES[0]) -> None:
     """Refuse une config qui pose `api_servers` à côté de `api_url`/`api_model`.
 
     Même raisonnement que `check_mcp_server_keys` : la paire plate oubliée en
@@ -654,19 +717,19 @@ def check_api_server_keys(cfg: dict) -> None:
     if API_SERVER_KEY in cfg:
         legacy = [k for k in LEGACY_API_KEYS if k in cfg]
         if legacy:
-            sys.exit(f'[erreur] config.json : « {API_SERVER_KEY} » et '
+            sys.exit(f'[erreur] {name} : « {API_SERVER_KEY} » et '
                      f'« {"», «".join(legacy)} » sont tous présents. Garder '
                      f'« {API_SERVER_KEY} » seul, en y reportant l\'URL et le '
                      f'modèle.')
 
 
-def resolve_server_token_env(cfg: dict, environ) -> dict:
+def resolve_server_token_env(cfg: dict, environ, name: str = CONFIG_FILES[0]) -> dict:
     """Résout `authorization_token_env` des serveurs pré-configurés (MCP et API).
 
-    Le jeton n'est jamais écrit dans `config.json` : l'entrée nomme une
+    Le jeton n'est jamais écrit dans `config.jsonc` : l'entrée nomme une
     variable d'environnement, lue ici, et c'est sa valeur qui part dans le
     bundle sous `authorization_token` (le champ de la carte). Motif : le
-    `config.json` d'un poste de dev peut être recopié ou commité sans y penser,
+    `config.jsonc` d'un poste de dev peut être recopié ou commité sans y penser,
     et le `dist/miaou.html` qu'il produit est versionné puis publié — seul le
     build qui définit la variable (celui du déploiement) embarque le secret.
 
@@ -698,7 +761,7 @@ def resolve_server_token_env(cfg: dict, environ) -> dict:
                 continue
             label = f'{key}[{entry.get("name", "?")}]'
             if 'authorization_token' in entry:
-                sys.exit(f'[erreur] config.json : {label} pose un '
+                sys.exit(f'[erreur] {name} : {label} pose un '
                          f'« authorization_token » en clair. Nommer plutôt une '
                          f'variable d\'environnement dans « authorization_token_env ».')
             if 'authorization_token_env' not in entry:
@@ -706,7 +769,7 @@ def resolve_server_token_env(cfg: dict, environ) -> dict:
                 continue
             var = entry['authorization_token_env']
             if not isinstance(var, str) or not var.strip():
-                sys.exit(f'[erreur] config.json : {label}.authorization_token_env '
+                sys.exit(f'[erreur] {name} : {label}.authorization_token_env '
                          f'doit être un nom de variable d\'environnement non vide.')
             value = environ.get(var.strip(), '')
             if not value:
@@ -720,8 +783,8 @@ def resolve_server_token_env(cfg: dict, environ) -> dict:
     return out
 
 
-def warn_unknown_config_keys(cfg: dict) -> list:
-    """Signale les clefs de config.json que le code ne lit jamais.
+def warn_unknown_config_keys(cfg: dict, name: str = CONFIG_FILES[0]) -> list:
+    """Signale les clefs de config.jsonc que le code ne lit jamais.
 
     Une clef mal orthographiée est du JSON parfaitement valide : le build
     réussit, le marqueur est injecté, et le réglage est simplement ignoré au
@@ -731,7 +794,7 @@ def warn_unknown_config_keys(cfg: dict) -> list:
     déploiement (serveur existant ET carte neuve au mauvais défaut) pour une
     seule faute de frappe.
 
-    La référence est `config.sample.json`, lu à CHAQUE build et jamais recopié
+    La référence est `config.sample.jsonc`, lu à CHAQUE build et jamais recopié
     ici : une liste de clefs figée dans ce fichier dériverait au premier ajout,
     et ce serait alors le build qui mentirait. Le sample est versionné et fait
     déjà autorité (le README documente ses clefs une à une).
@@ -743,15 +806,16 @@ def warn_unknown_config_keys(cfg: dict) -> list:
     d'ajout, ou une clef volontairement laissée là par l'utilisateur. Le but est
     qu'elle ne passe pas en SILENCE, pas d'interdire.
     """
-    sample = ROOT / 'config.sample.json'
+    sample = ROOT / SAMPLE_FILE
     if not sample.exists():
         return []           # pas de référence disponible : ne rien affirmer
     try:
-        known = set(json.loads(sample.read_text(encoding='utf-8')).keys())
-    except json.JSONDecodeError:
-        print('  [warn] config.sample.json illisible — clefs de config.json '
+        sample_cfg = read_config_file(sample)
+    except ValueError:
+        print(f'  [warn] {SAMPLE_FILE} illisible — clefs de {name} '
               'non vérifiées.')
         return []
+    known = set(sample_cfg)
     known.add('build_ts')
     known.update(MCP_SERVER_KEYS)    # le sample n'en montre qu'une des deux
     known.update(LEGACY_API_KEYS)    # forme plate historique, remplacée dans le sample
@@ -759,7 +823,7 @@ def warn_unknown_config_keys(cfg: dict) -> list:
     for k in unknown:
         near = difflib.get_close_matches(k, known, n=1, cutoff=0.7)
         hint = f' — vouliez-vous « {near[0]} » ?' if near else ''
-        print(f'  [warn] config.json : clef inconnue « {k} », ignorée au '
+        print(f'  [warn] {name} : clef inconnue « {k} », ignorée au '
               f'runtime{hint}')
 
     # Les clefs IMBRIQUÉES des serveurs pré-configurés (`mcp_server`/
@@ -773,11 +837,6 @@ def warn_unknown_config_keys(cfg: dict) -> list:
     # l'exemple canonique. Les clefs facultatives absentes du sample sont
     # ajoutées ici parce que le sample montre le cas courant et n'a pas à
     # énumérer tout le contrat.
-    try:
-        sample_cfg = json.loads(sample.read_text(encoding='utf-8'))
-    except json.JSONDecodeError:
-        sample_cfg = {}
-
     def sample_entry(key):
         raw = sample_cfg.get(key)
         if isinstance(raw, list):
@@ -798,7 +857,7 @@ def warn_unknown_config_keys(cfg: dict) -> list:
             for k in sorted(k for k in entry if k not in sub_known):
                 near = difflib.get_close_matches(k, sub_known, n=1, cutoff=0.7)
                 hint = f' — vouliez-vous « {near[0]} » ?' if near else ''
-                print(f'  [warn] config.json : clef inconnue « {key}.{k} », '
+                print(f'  [warn] {name} : clef inconnue « {key}.{k} », '
                       f'ignorée au runtime{hint}')
                 unknown.append(f'{key}.{k}')
 
@@ -1126,6 +1185,6 @@ def build(use_config: bool = True):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description='Assemble dist/miaou.html depuis src/')
     parser.add_argument('--no-config', action='store_true',
-                        help='ignorer config.json : build neutre, valeurs par défaut au runtime')
+                        help='ignorer la config locale : build neutre, valeurs par défaut au runtime')
     args = parser.parse_args()
     build(use_config=not args.no_config)

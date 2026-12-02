@@ -653,7 +653,7 @@ tout nouveau script, le module reste pour ceux qui en dépendent déjà.
 
 **Serveur factice commun (`.claude/skills/run-miaou/stub-backend.js`).** Tout
 verify versionné se lance par `launchIsolated()` et non `chromium.launch()`.
-La page testée embarque le `config.json` LOCAL (serveur API de la machine,
+La page testée embarque le `config.jsonc` LOCAL (serveur API de la machine,
 serveur MCP seedé au démarrage, délais) : sans isolation, un verify teste la
 machine autant que le code. Le rejeu complet du 2026-09-25 l'a montré, avec des
 rouges qui changeaient selon que le proxy MCP tournait ou non. Le module pose

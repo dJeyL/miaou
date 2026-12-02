@@ -55,7 +55,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
    avec sa pilule et la devinette d'URL qui pouvait choisir d'elle-même
    l'option non implémentée. Une carte ancienne qui le porte encore le perd à
    sa prochaine normalisation (`normalizeMcpServer`) ; d'ici là il est inerte.
-   Côté `config.json`, la clef `transport` d'une entrée de `mcp_server`/`mcp_servers` lève
+   Côté `config.jsonc`, la clef `transport` d'une entrée de `mcp_server`/`mcp_servers` lève
    désormais le WARN de clef inconnue au build.
    Sur ce transport, deux révisions de protocole coexistent depuis le lot AM :
    le handshake `initialize` à session (ère `legacy`) et la révision 2026-07-28
@@ -179,7 +179,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     espace, `__`, `miaou`, et les doublons.
 
 11b. **Serveurs pré-configurés au build (`mcp_servers` / `mcp_server` de
-    `config.json`).** Un déploiement d'équipe veut livrer un bundle déjà branché
+    `config.jsonc`).** Un déploiement d'équipe veut livrer un bundle déjà branché
     sur son ou ses proxys MCP sans faire saisir les cartes à chacun. Deux clefs,
     **exclusives** : `mcp_servers` (tableau) et le singulier historique
     `mcp_server` (objet, tableau toléré), lues en `BUILD_MCP_SERVERS`
@@ -188,7 +188,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     (un singulier oublié en migrant livrerait un serveur en double) ni la
     préférence (l'autre clef ignorée en silence) n'est une lecture juste. Le
     délai s'y nomme `timeout_s`, comme le champ de la carte. Le jeton n'est
-    **jamais écrit dans `config.json`** : l'entrée nomme une variable
+    **jamais écrit dans `config.jsonc`** : l'entrée nomme une variable
     d'environnement (`authorization_token_env`), que le build résout en
     `authorization_token` (`resolve_server_token_env`, build.py, commune aux
     serveurs API pré-configurés) et dont
@@ -241,7 +241,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
 
     Les verify Playwright neutralisent le seed en posant la sentinelle à
     `seededMcpSentinel()` (`stub-backend.js`), composée depuis le
-    `config.json` local : `'1'` ne neutralise plus rien.
+    `config.jsonc` local : `'1'` ne neutralise plus rien.
 
 12. **Hook d'inflation dispatcher pour les pièces jointes (brief A — moitié
     client du lot D `mcp_docs`).** `callTool` route désormais les appels

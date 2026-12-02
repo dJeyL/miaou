@@ -6,9 +6,12 @@ Usage :
   python tests/runner.py test-api.js  # un fichier précis
 Dépendance : pip install quickjs
 """
+import contextlib
+import io
 import json
 import re
 import sys
+import tempfile
 from pathlib import Path
 
 try:
@@ -572,8 +575,7 @@ def run_build_unit_tests() -> tuple[int, int]:
     # donc le build réussit et le réglage est ignoré en silence. Payé le
     # 2026-09-15 (`prompt-order` pour `prompt_order`), avec deux symptômes
     # distincts en déploiement pour une seule faute de frappe.
-    known_sample = json.loads((Path(__file__).parent.parent / 'config.sample.json')
-                              .read_text(encoding='utf-8'))
+    known_sample = build.read_config_file(Path(__file__).parent.parent / build.SAMPLE_FILE)
     a_real_key = next(iter(known_sample))
 
     check('config : une clef du sample ne déclenche aucun warn',
@@ -611,7 +613,7 @@ def run_build_unit_tests() -> tuple[int, int]:
           mcp_keys_raise({'mcp_server': None, 'mcp_servers': None}))
 
     # authorization_token_env : le jeton vient de l'environnement du build,
-    # jamais de config.json ; toute absence fait ÉCHOUER le build.
+    # jamais de config.jsonc ; toute absence fait ÉCHOUER le build.
     def token_env(cfg, environ):
         try:
             return build.resolve_server_token_env(cfg, environ)
@@ -693,6 +695,79 @@ def run_build_unit_tests() -> tuple[int, int]:
         print(f'  [info] clefs du sample jamais lues par storage.js : {unread}')
     check('config : chaque clef du sample est lue par storage.js', not unread)
 
+    # config.jsonc : lecture, choix du fichier, messages.
+    with tempfile.TemporaryDirectory() as tmp_name:
+        tmp = Path(tmp_name)
+
+        def parsed(text, filename='x.jsonc'):
+            p = tmp / filename
+            p.write_bytes(text if isinstance(text, bytes) else text.encode('utf-8'))
+            try:
+                return build.read_config_file(p)
+            except ValueError as e:
+                return str(e)
+
+        for label, text, expected in [
+            ('commentaire de fin', '{"a": 1} // fin', {'a': 1}),
+            ('bloc multi-lignes', '/* t\n * s */ {"a": /* ici */ 1}', {'a': 1}),
+            ('URL et faux commentaire dans une chaîne',
+             '{"u": "https://x/y", "g": "/* non */"}', {'u': 'https://x/y', 'g': '/* non */'}),
+            ('guillemets et antislashs échappés',
+             r'{"q": "a\"// b", "r": "c\\"} // "d"', {'q': 'a"// b', 'r': 'c\\'}),
+            ('virgules finales', '{"a": [1, 2,], "b": {"c": 1,},}', {'a': [1, 2], 'b': {'c': 1}}),
+            ('virgule finale avant commentaire', '{"a": 1, // "b": 2\n}', {'a': 1}),
+            ('virgules dans une chaîne', '{"a": ",}", "b": ["x,]",]}', {'a': ',}', 'b': ['x,]']}),
+            ('BOM', b'\xef\xbb\xbf{"a": "\xc3\xa9"}', {'a': 'é'}),
+        ]:
+            check(f'jsonc : {label}', parsed(text) == expected)
+        for text, where in [
+            ('[,]', 'ligne 1'), ('{,}', 'ligne 1'), ('{"a": [1,,]}', 'ligne 1'),
+            ('/* un\ndeux */\n{"a": x}', 'ligne 3, colonne 7'),
+            ('{"a": 1 /* jamais refermé }', 'ligne 1, colonne 9'),
+        ]:
+            got = parsed(text)
+            check(f'jsonc : {text!r} refusé à sa position',
+                  isinstance(got, str) and 'x.jsonc : JSONC invalide ' + where in got)
+        got = parsed('{"a": 1} // non', 'x.json')
+        check('json : commentaire refusé, renvoi au .jsonc', isinstance(got, str) and '.jsonc' in got)
+        got = parsed('{"a": 1,}', 'x.json')
+        check('json : virgule finale refusée, sans parler de commentaires',
+              isinstance(got, str) and 'JSON invalide' in got and '.jsonc' not in got)
+        check('config : racine non-objet refusée', isinstance(parsed('[1]'), str))
+        check('config : fichier non UTF-8 refusé', 'UTF-8' in str(parsed('{"a": "é"}'.encode('cp1252'))))
+
+        saved_root = build.ROOT
+
+        def loaded(**files):
+            """Config effective et sortie du build, pour les fichiers donnés."""
+            for n in build.CONFIG_FILES:
+                (tmp / n).unlink(missing_ok=True)
+            for suffix, text in files.items():
+                (tmp / f'config.{suffix}').write_text(text, encoding='utf-8')
+            out = io.StringIO()
+            build.ROOT = tmp
+            try:
+                with contextlib.redirect_stdout(out):
+                    return build.load_config(), out.getvalue()
+            except SystemExit as e:
+                return 'EXIT', str(e)
+            finally:
+                build.ROOT = saved_root
+
+        check('config : .json seul lu, sans avertissement', loaded(json='{"a": 1}') == ({'a': 1}, ''))
+        check('config : .jsonc seul lu, sans avertissement',
+              loaded(jsonc='{"a": 1} // x') == ({'a': 1}, ''))
+        cfg, out = loaded(json='{"a": 1, "b": 2}', jsonc='{"a": 3}')
+        check('config : le .jsonc l\'emporte, sans fusion', cfg == {'a': 3})
+        check('config : le .json écarté est signalé', 'config.json ignoré' in out)
+        check('config : un .jsonc malformé échoue, sans repli sur le .json',
+              loaded(json='{"a": 1}', jsonc='{')[0] == 'EXIT')
+        cfg, out = loaded(json='{"mcp_server": {}, "mcp_servers": []}')
+        check('config : l\'erreur nomme le fichier réellement lu',
+              cfg == 'EXIT' and 'config.json :' in out)
+        check('config : aucun fichier, objet vide et warn',
+              loaded()[0] == {} and 'introuvable' in loaded()[1])
+
     # parse_system_skill_file / load_system_skills (skills système, src/system-skills/*.md)
     fake_path = Path('src/system-skills/fake.md')
 
@@ -764,7 +839,6 @@ def run_build_unit_tests() -> tuple[int, int]:
     check('system-skills : trouve aussi « files-promote » et « js-eval » (doctrines extraites de ROOT_SYSTEM_PROMPT)',
           'files-promote' in real_skills and 'js-eval' in real_skills)
 
-    import tempfile
     with tempfile.TemporaryDirectory() as tmp:
         empty_src = Path(tmp) / 'src'
         empty_src.mkdir()
@@ -1036,7 +1110,7 @@ def run_help_placeholders_check() -> tuple[int, int]:
     L'aide est rédigée sans chiffre en dur partout où la prose qualitative
     suffit ; quand un chiffre est plus clair, il s'écrit `{{NOM}}` et
     `resolveHelpPlaceholders` (tools.js) le remplace par la constante vivante,
-    de sorte qu'une valeur changée en config.json ne laisse pas l'aide mentir.
+    de sorte qu'une valeur changée en config.jsonc ne laisse pas l'aide mentir.
 
     Le défaut que ce test attrape est le jeton ORPHELIN : un `{{TRUC}}` écrit
     dans help.md sans entrée correspondante dans helpPlaceholderValues part tel

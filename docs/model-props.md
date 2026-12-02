@@ -218,7 +218,7 @@ plus sûre à la plus théorique :
 | `served-last` | servie, dernière mesure d'une session antérieure        |
 | `user`        | saisie pour ce modèle sur la fiche du serveur           |
 | `declared`    | maximum déclaré (`/models`, `/api/tags`, `/api/show`)   |
-| `build`       | `default_context_window` de `config.json`               |
+| `build`       | `default_context_window` de `config.jsonc`               |
 
 Quelques justifications :
 - **Une mesure n'est jamais écrasée par une saisie.** Sur Ollama, une
@@ -448,7 +448,7 @@ s'animent pas. Les gestes sont des purs de storage.js qui rendent
 les champs à écrire, un refus, ou null :
 - défaut : écrit `model` ; choisir un masqué le rend visible, l'ancien défaut
   reprend l'état que dit sa liste d'exceptions. Un serveur SANS défaut (fiche
-  neuve, entrée `api_servers` de `config.json` sans `model`) en reçoit un à la
+  neuve, entrée `api_servers` de `config.jsonc` sans `model`) en reçoit un à la
   première liste lue (`seedDefaultModel` : premier modèle montré, sinon premier
   listé), appliqué par le même `applyApiServerModelsPatch` depuis
   `loadServerModels` — sinon `activeApiConfig` retombait sur le modèle des

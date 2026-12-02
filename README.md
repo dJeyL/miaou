@@ -310,12 +310,14 @@ Détail : [docs/mcp.md](docs/mcp.md).
 `build.py` (stdlib pure, aucune dépendance) assemble `src/` en un seul HTML.
 
 ```bash
-cp config.sample.json config.json   # première fois, puis éditer
+cp config.sample.jsonc config.jsonc   # première fois, puis éditer
 python3 build.py                    # → dist/miaou.html
 ```
 
-`config.json` est local et **non versionné** — chacun renseigne sa propre
-URL/clef/modèle. `dist/miaou.html` est en revanche **versionné intentionnellement**
+`config.jsonc` est local et **non versionné** — chacun renseigne sa propre
+URL/clef/modèle. Il accepte les commentaires et une virgule finale. Un
+`config.json`, sans commentaires, convient aussi, mais il est ignoré dès qu'un
+`config.jsonc` existe. `dist/miaou.html` est en revanche **versionné intentionnellement**
 pour pouvoir le récupérer directement depuis l'UI web du dépôt sans relancer le
 build.
 
@@ -325,7 +327,7 @@ viennent de `scripts/make-icons.py` (`uv run --with resvg-py python
 scripts/make-icons.py`), à relancer si le logo change : le build échoue sinon —
 cf. [docs/build.md](docs/build.md).
 
-### Configuration (`config.json`)
+### Configuration (`config.jsonc`)
 
 ```json
 {

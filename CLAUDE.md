@@ -69,7 +69,7 @@ internes et les compromis vont dans `docs/<domaine>.md`, avec un `cf.` depuis le
 README. Test décisif : si la phrase explique *comment c'est fait* plutôt que *ce
 que ça permet*, elle n'est pas au bon endroit. Deux exceptions assumées, qui
 restent au README parce qu'elles s'adressent à qui arrive sur le dépôt : les
-clefs de `config.json` (`docs/build.md` y renvoie explicitement) et
+clefs de `config.jsonc` (`docs/build.md` y renvoie explicitement) et
 l'avertissement de sécurité non-prod sur le jeton MCP. Piège déjà payé deux fois
 (ventilation initiale, puis re-dérive pendant la campagne muscle) : le README
 regonfle parce que chaque lot y verse le niveau de détail de son propre brief.
@@ -131,7 +131,8 @@ QuickJS), jamais chez les appelants ; la surface en cours de saisie est
 `refreshVisibleMemoryLists`, `verify-memory-update.mjs`), où l'affichage
 périmé a masqué un `memory__update` qui avait visé le mauvais souvenir.
 
-Python via `uv` exclusivement. `config.json` (copié de `config.sample.json`) est
+Python via `uv` exclusivement. `config.jsonc` (copié de `config.sample.jsonc` ; à défaut
+`config.json`, strict, cf. `docs/build.md`) est
 local et non versionné ; `dist/miaou.html` est versionné intentionnellement.
 
 **Messages de commit en anglais** (le reste des échanges reste en français) —
@@ -191,7 +192,7 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   `sync`, `agents` au JS). Une liste de fichiers n'annonce pas son propre
   compte : le `grep` des compteurs explicites ne peut pas l'attraper, seule la
   non-duplication protège.
-- **`__MIAOU_CONFIG__`** ← `config.json` sérialisé (injecté dans `storage.js`,
+- **`__MIAOU_CONFIG__`** ← `config.jsonc` sérialisé (injecté dans `storage.js`,
   d'où dérivent `REQUIRE_API_KEY`, `MAX_SUMMARIES`, `BUILD_API_SERVERS`,
   `BUILD_MCP_SERVERS`…).
 - **`__MIAOU_HELP__`** ← `src/help.md` parsé en `{slug: markdown}` (injecté
@@ -588,7 +589,7 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   persistance du non-lu (`miaou-unread`) et sa portée (racines seulement).
 - **`docs/build.md`** — avant de toucher `build.py`, un point d'injection
   `__MIAOU_*`, les strips de commentaires, les jetons `{{NOM}}` de `help.md`
-  (`resolveHelpPlaceholders`), le WARN de clef de `config.json`, les fichiers
+  (`resolveHelpPlaceholders`), le WARN de clef de `config.jsonc`, les fichiers
   voisins de `dist/` ou l'empreinte `__MIAOU_BUILD_ID__`.
 - **`docs/command-palette.md`** — palette Ctrl/Cmd+K : registre déclaratif,
   sous-modes, clavier, recherche cross-Space assumée, item à deux étages et

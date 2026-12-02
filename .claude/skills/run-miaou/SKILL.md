@@ -65,7 +65,7 @@ cd -
 ## Build
 
 ```bash
-python3 build.py            # src/ → dist/miaou.html, with local config.json if present
+python3 build.py            # src/ → dist/miaou.html, with local config.jsonc (or config.json) if present
 python3 build.py --no-config   # neutral build, no embedded URL/key — used for the public github-main branch
 ```
 
@@ -177,7 +177,7 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   (`http://stub.local/v1`), no MCP server (build seed neutralised), the native
   Ollama probe answered 404, and — unless the script stubs them itself — model
   list and chat served. Without it, a verify runs against the machine's own
-  backend and proxy, as embedded from `config.json` (see the fifth cause under
+  backend and proxy, as embedded from `config.jsonc` (see the fifth cause under
   "Replaying the whole suite"). Pass `{ serve: false }` when the script stubs
   chat/models itself (`window.fetch` or `page.route`), `{ native: false }` too
   when it stubs `/api/*`; the header of the module explains why those are the
@@ -188,7 +188,7 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   2026-09-25 audit caught two scripts that purged `miaou-api-servers` without
   reloading — the app re-migrated from the build config and probed the real
   backend, while every check stayed green.
-- **`config.json` (if present) gets embedded in `dist/miaou.html`,**
+- **`config.jsonc` (if present) gets embedded in `dist/miaou.html`,**
   including local backend URL/model — visible in a screenshot's
   "URL DE L'API" field. Harmless for local dev screenshots, but never
   ship a build for `github-main`/public consumption without
@@ -935,7 +935,7 @@ Without that line the next reader restores the old assertion.
 
 **A fifth cause, found on the 2026-09-25 replay (26 reds on 92, one of them a
 real application regression): the script inherits the LOCAL BUILD.** The bundle
-under test embeds `config.json`, so a verify that does not neutralise it tests
+under test embeds `config.jsonc`, so a verify that does not neutralise it tests
 the machine as much as the code. Three shapes, all of which flip with the state
 of Julien's environment rather than with `src/`:
 
@@ -956,7 +956,7 @@ of Julien's environment rather than with `src/`:
   it with a 404 (« not an Ollama »). A stub that passes unknown URLs through is
   only complete for the endpoints that existed the day it was written.
 - **Durations intercepted by literal value.** `ms === 180000` to shorten the
-  stream watchdog stopped matching the day `config.json` set
+  stream watchdog stopped matching the day `config.jsonc` set
   `stream_idle_timeout_s`; the shortcut went silent and the script either timed
   out red or — worse — stayed green on a scenario that no longer exercised the
   watchdog. Read the live constant by its bare name inside `page.evaluate`

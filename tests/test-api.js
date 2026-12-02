@@ -732,7 +732,7 @@ describe('FILE_DESCRIPTION_PROMPT (D7, lot Cbis) — distinct de SUMMARY_PROMPT,
 });
 
 describe('activeChatTemperature / setChatTemperature (override console, lot température)', function() {
-  it('sans override → défaut du build (0.7 hors config.json)', function() {
+  it('sans override → défaut du build (0.7 hors config.jsonc)', function() {
     setChatTemperature(null);
     expect(activeChatTemperature()).toBe(0.7);
   });

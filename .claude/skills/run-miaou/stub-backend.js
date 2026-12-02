@@ -1,7 +1,7 @@
 // Serveur factice commun des verify — module ES, consommé par les scripts de
 // cette skill à la place de `chromium.launch()`.
 //
-// POURQUOI. `dist/miaou.html` embarque le `config.json` LOCAL : serveur API de
+// POURQUOI. `dist/miaou.html` embarque le `config.jsonc` LOCAL : serveur API de
 // la machine (et avec lui le chemin natif d'Ollama, `/api/tags`, `/api/ps`,
 // `/api/show`), serveur MCP ajouté au premier démarrage par le seed de build,
 // délais réglés par la config. Un verify qui ne neutralise pas tout ça teste la
@@ -15,14 +15,14 @@
 //     tableau de serveurs n'existe encore (même garde que la migration de
 //     l'appli : un script qui pose le sien, ou un reload, n'est pas écrasé),
 //     avec la sentinelle du seed des serveurs API de build
-//     (`seededApiSentinel()`) — sans elle, les `api_servers` de config.json
+//     (`seededApiSentinel()`) — sans elle, les `api_servers` de config.jsonc
 //     s'ajoutent à côté du stub et le sélecteur de modèle les sonde ;
 //   - mcp    : aucun serveur MCP, sentinelle du seed de build posée — sans elle
-//     le serveur de config.json est ajouté au tableau vide au démarrage
+//     le serveur de config.jsonc est ajouté au tableau vide au démarrage
 //     (seedBuildMcpServersIfNeeded). Premier chargement seulement. La
 //     sentinelle est la LISTE des serveurs de config déjà traités : `'1'` ne
 //     neutralise plus rien (valeur héritée, lue comme liste vide), d'où
-//     `seededMcpSentinel()`, qui la compose depuis le config.json local ;
+//     `seededMcpSentinel()`, qui la compose depuis le config.jsonc local ;
 //   - native : la sonde native d'Ollama sur stub.local répond 404 (« pas un
 //     Ollama »), au lieu de partir sur le réseau (ERR_NAME_NOT_RESOLVED) ;
 //   - serve  : liste de modèles et chat servis sur stub.local — le chat en SSE
@@ -62,28 +62,41 @@ export const STUB_MODEL = 'stub-model';
 // Hôtes légitimes hors stub : bibliothèques et fontes chargées depuis un CDN.
 const AUDIT_ALLOWED = /^https?:\/\/(stub\.local|cdn\.jsdelivr\.net|cdnjs\.cloudflare\.com|unpkg\.com|fonts\.googleapis\.com|fonts\.gstatic\.com|esm\.sh)(\/|:|$)/;
 
+// Config locale du dépôt, choisie et lue comme build.py (`config_path`,
+// `read_config_file`) : config.jsonc sinon config.json, commentaires et virgule
+// finale dans le premier seulement. Illisible ou absente : objet vide.
+export function localBuildConfig(root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..')) {
+  const p = ['config.jsonc', 'config.json'].map((n) => path.join(root, n)).find((f) => existsSync(f));
+  if (!p) return {};
+  try {
+    let text = readFileSync(p, 'utf-8').replace(/^\uFEFF/, '');
+    if (p.endsWith('.jsonc')) {
+      text = text
+        .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|\/\/[^\r\n]*|\/\*[\s\S]*?\*\//g, (t) => (t[0] === '"' ? t : ' '))
+        .replace(/"[^"\\]*(?:\\.[^"\\]*)*"|,(?=\s*[}\]])/g, (t) => (t === ',' ? ' ' : t));
+    }
+    return JSON.parse(text);
+  } catch (e) { return {}; }
+}
+
 // Valeur de `miaou-mcp-seeded` qui marque comme déjà traités TOUS les serveurs
-// MCP du config.json local (`mcp_servers` ou `mcp_server`, objet ou tableau) :
-// le seed de build n'ajoute alors rien. Lue sur le config.json du dépôt, donc
+// MCP du config.jsonc local (`mcp_servers` ou `mcp_server`, objet ou tableau) :
+// le seed de build n'ajoute alors rien. Lue sur le config.jsonc du dépôt, donc
 // juste pour le bundle buildé ici ; un `VERIFY_DIST` d'une autre config
 // réclamerait la sienne.
 export function seededMcpSentinel() {
-  const p = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../config.json');
-  let cfg = {};
-  try { if (existsSync(p)) cfg = JSON.parse(readFileSync(p, 'utf-8')); } catch (e) { cfg = {}; }
+  const cfg = localBuildConfig();
   const raw = cfg.mcp_servers || cfg.mcp_server;
   const list = Array.isArray(raw) ? raw : (raw ? [raw] : []);
   return JSON.stringify(list.filter(Boolean).map((c) => ({ name: c.name, url: c.url })));
 }
 
 // Valeur de `miaou-api-seeded` qui marque comme déjà traités tous les serveurs
-// API du config.json local (`api_servers`, ou la paire historique `api_url`,
+// API du config.jsonc local (`api_servers`, ou la paire historique `api_url`,
 // lue comme le serveur « Par défaut ») : le seed de build n'ajoute alors rien à
 // côté du serveur fixture. Même portée que `seededMcpSentinel()`.
 export function seededApiSentinel() {
-  const p = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../../config.json');
-  let cfg = {};
-  try { if (existsSync(p)) cfg = JSON.parse(readFileSync(p, 'utf-8')); } catch (e) { cfg = {}; }
+  const cfg = localBuildConfig();
   const raw = cfg.api_servers;
   const list = raw ? (Array.isArray(raw) ? raw : [raw])
     : (cfg.api_url ? [{ name: 'Par défaut', url: cfg.api_url }] : []);

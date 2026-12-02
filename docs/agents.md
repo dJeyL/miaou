@@ -381,8 +381,8 @@ Ne pas citer l'outil n'aurait pas suffi : le modèle le connaît par son schéma
 
 `MAX_AGENTS_PER_CONV` (3), `MAX_AGENTS_TOTAL` (5) et `MAX_AGENT_TURNS` (20)
 vivent dans `storage.js` (là où `BUILD_CONFIG` est injecté), dérivées sur le
-motif de `MAX_SUMMARIES`, surchargeables par `config.json` — clés documentées
-dans `config.sample.json` et au README. Elles ne sont référencées qu'en **corps
+motif de `MAX_SUMMARIES`, surchargeables par `config.jsonc` — clés documentées
+dans `config.sample.jsonc` et au README. Elles ne sont référencées qu'en **corps
 de fonction** ailleurs (contrainte de portée inter-fichier).
 
 `countWorkingAgentsTotal()` ne compte **que** les agents, pas

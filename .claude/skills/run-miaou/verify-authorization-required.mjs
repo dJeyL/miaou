@@ -100,7 +100,7 @@ await page.route('**/models', (r) => r.fulfill({
 }));
 
 // Aucun serveur MCP au démarrage (stub-backend.js) : sinon le seed de build
-// branche le serveur de config.json AVANT que le stub plus bas ne remplace la
+// branche le serveur de config.jsonc AVANT que le stub plus bas ne remplace la
 // liste, et ses requêtes réelles font rougir le contrôle des requêtes échouées
 // selon l'état de la machine, pas selon le code.
 await page.goto('file://' + distPath);

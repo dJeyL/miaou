@@ -1,5 +1,5 @@
 // Vérifie la résolution des jetons {{…}} de l'aide (miaou__about) contre les
-// valeurs VIVANTES du build : c'est la chaîne config.json → constante →
+// valeurs VIVANTES du build : c'est la chaîne config.jsonc → constante →
 // substitution qu'on éprouve, pas une phrase particulière de help.md.
 import { launchIsolated } from './stub-backend.js';
 import path from 'node:path';
@@ -39,7 +39,7 @@ const leftover = await p.evaluate(() => {
 check('aucun jeton non résolu dans l\'aide servie' + (leftover.length ? ' (' + leftover.join(' | ') + ')' : ''),
       leftover.length === 0);
 
-// Les valeurs servies sont celles du BUILD (config.json), pas les défauts du
+// Les valeurs servies sont celles du BUILD (config.jsonc), pas les défauts du
 // code : on les compare aux constantes vivantes plutôt qu'à des littéraux.
 const live = await p.evaluate(() => ({
   images: String(ATTACHMENT_MAX_IMAGES),

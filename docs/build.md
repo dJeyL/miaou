@@ -55,10 +55,23 @@ Tests unitaires de ces transformations dans `tests/runner.py`
 
 ## Marqueur de config : `__MIAOU_CONFIG__`
 
-Substitué par l'objet `config.json` entier sérialisé en JSON (JSON ⊂ littéral
+Substitué par l'objet `config.jsonc` entier sérialisé en JSON (JSON ⊂ littéral
 objet JS, donc `json.dumps` gère seul quoting/nombres/booléens — pas de marqueur
 par clef, pas de distinction guillemets/sans-guillemets). `build.py` échappe
 `</` dans le littéral pour ne pas casser le `</script>` porteur.
+
+**Fichier lu** (`config_path`, `read_config_file`) : `config.jsonc` s'il existe,
+sinon `config.json` — un seul des deux, jamais fusionnés ; un `config.json`
+écarté est signalé en WARN. Le `.jsonc` accepte `//`, `/* */` et une virgule
+finale ; le `.json` reste strict, et son erreur renvoie au `.jsonc` s'il porte
+des commentaires. Commentaires et virgules sont **blanchis, pas retirés** :
+ligne et colonne d'une erreur restent celles du fichier. Lecture en UTF-8, BOM
+toléré. Mêmes règles que la config de miaou-mcp-servers. Les messages du build
+nomment le fichier réellement lu. Les commentaires n'entrent ni dans le bundle ni
+dans `__MIAOU_BUILD_ID__`, qui ne voient que l'objet parsé. Ailleurs dans la doc,
+« `config.jsonc` » désigne le fichier lu, quel que soit son suffixe. Le lecteur
+est recopié en JS dans `stub-backend.js` (`localBuildConfig`), dont les
+sentinelles de seed doivent lire la même config que le build.
 
 Côté source (`storage.js`), un **unique point d'injection** :
 
@@ -81,12 +94,12 @@ const BUILD_CONFIG = (function () { try { return __MIAOU_CONFIG__; } catch (e) {
   `const`/test runner dans `CLAUDE.md`) : ne pas les redéclarer dans un autre
   fichier au top-level. Quelques-unes ont un raisonnement propre, développé
   ci-dessous ; les autres suivent le patron `BUILD_CONFIG.<clef> || <défaut>`.
-- **`build_ts` n'est pas une clef de `config.json`** : `build.py` l'écrase dans
+- **`build_ts` n'est pas une clef de `config.jsonc`** : `build.py` l'écrase dans
   `cfg_data` juste avant sérialisation (epoch Unix en secondes). En écrire une
-  dans `config.json` ne sert à rien — elle serait remplacée en silence. Son
+  dans `config.jsonc` ne sert à rien — elle serait remplacée en silence. Son
   défaut `0` côté `storage.js` signifie donc « sources non buildées » (tests
   QuickJS), jamais « config incomplète ». Les autres clefs, elles, viennent
-  toutes de `config.json` et sont documentées dans le README.
+  toutes de `config.jsonc` et sont documentées dans le README.
 - **Le jeton d'un serveur pré-configuré, MCP ou API, vient de
   l'ENVIRONNEMENT du build** (`resolve_server_token_env`, appelée en fin de
   `load_config`, sur les clefs de `TOKEN_SERVER_KEYS`) : l'entrée pose
@@ -94,8 +107,8 @@ const BUILD_CONFIG = (function () { try { return __MIAOU_CONFIG__; } catch (e) {
   injecte sa valeur sous `authorization_token` — le champ de la carte MCP, repris
   dans le champ `key` de la carte API au seed (`seedBuildApiServersIfNeeded`).
   Variable absente ou vide, nom vide, ou `authorization_token` en clair dans
-  `config.json` → le build **échoue**. Motif : `dist/miaou.html` est versionné
-  puis publié, et un `config.json` de poste de dev porteur d'un jeton le ferait
+  `config.jsonc` → le build **échoue**. Motif : `dist/miaou.html` est versionné
+  puis publié, et un `config.jsonc` de poste de dev porteur d'un jeton le ferait
   partir au premier commit du bundle ; seul le build qui définit la variable
   (celui du déploiement) embarque le secret. Cf. `docs/mcp.md` (point 11b) et
   `docs/storage.md` (seed des serveurs API).
@@ -104,7 +117,7 @@ const BUILD_CONFIG = (function () { try { return __MIAOU_CONFIG__; } catch (e) {
   paire oubliée en migrant livrerait un serveur de plus ou serait ignorée en
   silence. Le sample montre `api_servers` ; la paire reste une clef connue de
   `warn_unknown_config_keys` (`LEGACY_API_KEYS`).
-- **Une clef inconnue de `config.json` est signalée en WARN**
+- **Une clef inconnue de `config.jsonc` est signalée en WARN**
   (`warn_unknown_config_keys`), avec suggestion du nom proche quand il y en a un.
   Motif : une clef mal orthographiée est du JSON parfaitement valide — le build
   réussit, le marqueur est injecté, et le réglage est simplement ignoré au
@@ -112,7 +125,7 @@ const BUILD_CONFIG = (function () { try { return __MIAOU_CONFIG__; } catch (e) {
   applicatif. Payé le 2026-09-15 avec `prompt-order` écrit pour `prompt_order` :
   deux symptômes distincts observés en déploiement (serveur existant ET carte
   neuve au mauvais défaut) pour une seule faute de frappe.
-  **La référence est `config.sample.json`, relu à chaque build et jamais
+  **La référence est `config.sample.jsonc`, relu à chaque build et jamais
   recopié** — une liste de clefs figée dans `build.py` dériverait au premier
   ajout, et ce serait alors le build qui mentirait. Un test garde la cohérence
   dans l'autre sens : chaque clef du sample doit être lue par `storage.js`
@@ -149,7 +162,7 @@ Substitué par le contenu d'aide utilisateur (`src/help.md`). `parse_help_sectio
 une section par `## <slug>`, texte avant la 1re section ignoré, `## ` dans un
 fence non pris pour un titre, slug dupliqué → erreur. Sérialisé par `json.dumps`
 + échappement `</` exactement comme la config. `load_help()` **échoue bruyamment**
-si `src/help.md` est absent (fichier versionné, contrairement à `config.json`
+si `src/help.md` est absent (fichier versionné, contrairement à `config.jsonc`
 qui warn).
 
 Côté source (`tools.js`), unique point d'injection, mêmes contraintes que
@@ -207,7 +220,7 @@ que d'en recopier les noms, et refuse aussi bien un jeton orphelin dans
 
 Ce contrôle est **statique** : il apparie des noms, sans jamais exécuter la
 substitution. `.claude/skills/run-miaou/verify-help-placeholders.mjs` éprouve
-l'autre moitié, dans la page buildée — la chaîne `config.json` → constante →
+l'autre moitié, dans la page buildée — la chaîne `config.jsonc` → constante →
 valeur substituée. Il vérifie qu'aucun jeton ne survit dans l'aide servie, que
 les valeurs rendues sont bien celles des constantes **vivantes** du build (et
 non des littéraux recopiés), et que `about_search` voit la même substitution
@@ -268,7 +281,7 @@ Substitué par le contenu des skills système (`src/system-skills/*.md`, cf.
 (`name` obligatoire, `description` optionnelle — **pas** de clé `autotrigger`/
 `enabled`, une skill système n'expose aucun réglage) puis le corps Markdown ;
 erreur bruyante si le cartouche est absent ou sans `name`, ou si le corps est
-vide (contrairement à `config.json`, ces fichiers sont censés être valides dès
+vide (contrairement à `config.jsonc`, ces fichiers sont censés être valides dès
 qu'ils existent). `load_system_skills()` agrège tous les fichiers du dossier
 en objet ordonné `{slug: {name, description, content, userInvocable}}` (le
 dernier lu sous `metadata.user-invocable`, valeur stricte `true`/`false`,

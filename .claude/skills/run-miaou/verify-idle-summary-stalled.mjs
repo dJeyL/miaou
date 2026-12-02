@@ -65,7 +65,7 @@ await page.evaluate(() => {
   const realST = window.setTimeout;
   // Durées lues sur les constantes VIVANTES (cycle de résumé, chien de garde
   // d'inactivité du stream), jamais en littéral : la seconde se règle au build
-  // (`stream_idle_timeout_s` de config.json), et un `180000` en dur ne
+  // (`stream_idle_timeout_s` de config.jsonc), et un `180000` en dur ne
   // raccourcissait plus rien dès que la config posait une autre valeur — le
   // chien de garde gardait ses minutes et les trois contrôles rougissaient.
   const idleCycle = IDLE_SUMMARY_MS, watchdog = STREAM_IDLE_TIMEOUT_MS;

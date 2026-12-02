@@ -1,4 +1,5 @@
 config.json
+config.jsonc
 __pycache__/
 *.pyc
 .DS_Store

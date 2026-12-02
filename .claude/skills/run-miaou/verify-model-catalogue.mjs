@@ -37,7 +37,7 @@
 //      champ, Échap vide puis ferme, ↓ Entrée choisit
 //  13. palette : masqués exclus, même filtre ; sélecteur visible sur un serveur
 //      en erreur grâce à ses modèles ajoutés à la main
-//  14. serveur sans défaut (fiche neuve, entrée config.json sans `model`) :
+//  14. serveur sans défaut (fiche neuve, entrée config.jsonc sans `model`) :
 //      la première liste lue y pose le premier modèle montré (seedDefaultModel)
 //  15. aucune erreur console
 //

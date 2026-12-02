@@ -1658,7 +1658,7 @@ describe('effectiveRetitleAfterReply (complément lot AA)', function() {
     expect(effectiveRetitleAfterReply({ earlyTitle: true, retitleAfterReply: false })).toBe(false);
     expect(effectiveRetitleAfterReply({ earlyTitle: true, retitleAfterReply: true })).toBe(true);
   });
-  it('absent du storage → armé (défaut en dur, sans clef config.json)', function() {
+  it('absent du storage → armé (défaut en dur, sans clef config.jsonc)', function() {
     expect(effectiveRetitleAfterReply({ earlyTitle: true })).toBe(true);
   });
   it('un false dormant ne transparaît jamais tant que le précoce est éteint', function() {

@@ -105,7 +105,7 @@ check('2. /models persiste contextMax 262144 et la vision de mA',
   JSON.stringify(recA));
 
 // ── 3. pilule ────────────────────────────────────────────────────────────────
-// Le % seul ne prouve rien : un `default_context_window` de config.json en
+// Le % seul ne prouve rien : un `default_context_window` de config.jsonc en
 // afficherait un aussi. On exige celui calculé sur 262144.
 const pill = await page.evaluate(() => ({
   label: $('ctx-counter-label').textContent,

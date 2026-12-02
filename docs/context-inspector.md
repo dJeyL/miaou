@@ -64,7 +64,7 @@ Seule l'invalidation d'un bloc **tardif** du système les sépare.
 Chaque serveur API porte un champ `promptOrder` (`normalizePromptOrder`,
 storage.js), lu par `activePromptOrder()` et passé en dernier argument de
 `buildContextManifest`. Le défaut est `tools-first`, réglable au build par la
-clef `prompt_order` de `config.json` — un déploiement interne qui sait contre
+clef `prompt_order` de `config.jsonc` — un déploiement interne qui sait contre
 quel backend il tourne arrive ainsi préréglé.
 
 Le réglage est **manuel, et le restera**. La détection automatique a été tentée
@@ -356,7 +356,7 @@ et une valeur globale n'avait pas de propriétaire naturel parmi les modèles.
 La saisie se fait maintenant par modèle, sur la fiche du serveur
 (`server.contextWindows`). `BUILD_DEFAULT_CONTEXT_WINDOW` (storage.js, lu
 depuis `BUILD_CONFIG.default_context_window`, `0` = aucun) reste le dernier
-recours de la chaîne. Valeur suggérée dans `config.sample.json` : `32768`.
+recours de la chaîne. Valeur suggérée dans `config.sample.jsonc` : `32768`.
 
 `CONTEXT_WINDOW_WARN_RATIO = 0.8` (utils.js) : au-delà de ce seuil
 d'occupation, la pilule passe ambre (`.ctx-counter-warn`). À 100 % ou plus

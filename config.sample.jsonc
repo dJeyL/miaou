@@ -1,0 +1,103 @@
+/*
+ * Modèle de configuration du BUILD de MIAOU. À copier sous le nom config.jsonc
+ * (local, non versionné), puis éditer et relancer `python3 build.py`.
+ *
+ * Commentaires (//, et ce format-ci) et virgule finale acceptés ; rien n'en part
+ * dans dist/miaou.html. Un config.json, sans commentaires, est lu aussi, mais
+ * ignoré dès qu'un config.jsonc existe.
+ *
+ * Toute clef est facultative : absente, sa valeur par défaut s'applique. Une
+ * clef inconnue est signalée au build. Durées en SECONDES (suffixe _s). Détail
+ * de chaque clef : README, « Configuration ».
+ */
+{
+  // ── Serveurs API (LLM) ────────────────────────────────────────────────────
+
+  // Serveurs ajoutés au démarrage, chacun une seule fois ; le premier devient
+  // actif sur une installation neuve. Jamais de jeton en clair ici (le build le
+  // refuse) : nommer la variable d'environnement qui le porte au build, par
+  // "authorization_token_env": "NOM_DE_VARIABLE".
+  "api_servers": [
+    { "name": "Interne", "url": "http://host-interne/v1", "model": "gemma4:26b-nvfp4" }
+  ],
+
+  // false : l'URL seule suffit, pour un serveur sans authentification.
+  "require_api_key": true,
+
+  // Où le backend place les définitions d'outils : "tools-first" ou "tools-last".
+  // N'affecte que l'affichage de l'inspecteur de contexte.
+  "prompt_order": "tools-first",
+
+  // Température des échanges (pas des titrages ni des résumés).
+  "chat_temperature": 0.7,
+
+  // Fenêtre de contexte, en tokens, quand ni le serveur ni l'utilisateur ne la
+  // donnent. 0 = inconnue.
+  "default_context_window": 32768,
+
+  // Silence toléré entre deux fragments d'une réponse avant de demander s'il
+  // faut attendre. À relever derrière un backend lent.
+  "stream_idle_timeout_s": 90,
+
+  // ── Serveurs MCP ──────────────────────────────────────────────────────────
+
+  // Serveur ajouté au démarrage, une seule fois. Pour en livrer plusieurs,
+  // remplacer par "mcp_servers": [ {…}, {…} ] : jamais les deux clefs ensemble.
+  // Facultatifs : timeout_s, enabled, toolAllowlist, toolDenylist,
+  // authorization_token_env.
+  "mcp_server": { "name": "miaou-mcp", "url": "http://127.0.0.1:8765/mcp", "timeout_s": 30 },
+
+  // Délai d'attente par défaut d'un appel à un serveur MCP.
+  "mcp_default_timeout_s": 30,
+
+  // ── Conversations ─────────────────────────────────────────────────────────
+
+  // Résumés de conversations passées injectés au plus dans le contexte.
+  "max_summaries": 3,
+
+  // Défaut du réglage utilisateur : titrer dès l'envoi. false = après la
+  // réponse, pour un serveur qui traite une requête à la fois.
+  "early_title": true,
+
+  // Défaut du réglage utilisateur : astuce de l'écran d'accueil. Elle coûte un
+  // à trois appels au modèle : false sur une API facturée.
+  "did_you_know": true,
+
+  // Délai avant de demander cette astuce.
+  "did_you_know_delay_s": 0,
+
+  // Images jointes : taille maximale en octets (avant redimensionnement), et
+  // nombre par message.
+  "attachment_image_max_bytes": 10485760,
+  "attachment_max_images": 4,
+
+  // ── Outils et agents ──────────────────────────────────────────────────────
+
+  // Tours d'appels d'outils par échange.
+  "max_turns": 100,
+
+  // Appels identiques (même outil, mêmes arguments) tolérés par échange.
+  "tool_repeat_max": 20,
+
+  // Agents simultanés : par conversation, et en tout.
+  "max_agents_per_conv": 3,
+  "max_agents_total": 5,
+
+  // Échanges qu'un agent peut enchaîner avant d'être arrêté.
+  "max_agent_turns": 20,
+
+  // js__eval : ressources croisées par appel, et temps d'exécution maximum (non
+  // désactivable).
+  "js_eval_max_inputs": 10,
+  "js_eval_timeout_s": 10,
+
+  // ── Identité du déploiement ───────────────────────────────────────────────
+
+  // Lien posé sur « MIAOU » au pied des exports HTML. "" = pas de lien ; clef
+  // absente ou null = dépôt public.
+  "repo_url": "https://github.com/dJeyL/miaou",
+
+  // Texte ajouté au prompt système après l'identité de MIAOU : chaîne, ou
+  // tableau de lignes. Envoyé à chaque tour : rester bref.
+  "identity_addendum": ""
+}

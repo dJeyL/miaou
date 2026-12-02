@@ -12,7 +12,7 @@ const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
 // Config injectée au build : un seul marqueur (le jeton en position de valeur
-// ligne suivante), l'objet config.json entier (build.py le sérialise en JSON,
+// ligne suivante), l'objet config.jsonc entier (build.py le sérialise en JSON,
 // qui est un littéral objet JS valide). Forme tolérante via try : si le marqueur
 // n'a pas été remplacé (sources non buildées, ex. tests QuickJS), c'est un
 // identifiant nu → ReferenceError attrapée → {} → les défauts ci-dessous.
@@ -70,7 +70,7 @@ const BUILD_DID_YOU_KNOW = BUILD_CONFIG.did_you_know !== false;   // défaut tru
 // « 5 agents au total » appellent des gestes différents du parent (attendre l'un
 // des siens, ou constater que la machine est saturée). Motif exact de
 // MAX_SUMMARIES ci-dessus : valeur en l'absence de clé de config, surchargeable
-// par config.json (les clés sont documentées dans config.sample.json et au
+// par config.jsonc (les clés sont documentées dans config.sample.jsonc et au
 // README). BUILD_CONFIG étant injecté DANS ce fichier, elles y vivent — et
 // agents.js/tools.js ne les référencent qu'en corps de fonction (contrainte
 // structurelle dure : un const ne franchit pas la frontière dans le test runner).
@@ -130,7 +130,7 @@ const BUILD_DEFAULT_CONTEXT_WINDOW =
 // UNIQUEMENT en corps de fonction par api.js/tools.js/main.js — contrainte
 // structurelle dure, cf. CLAUDE.md.
 //
-// CONVENTION : toute durée s'exprime en SECONDES dans config.json (suffixe
+// CONVENTION : toute durée s'exprime en SECONDES dans config.jsonc (suffixe
 // `_s`), et la conversion en millisecondes se fait ici, au seul point de
 // lecture. Mélanger les deux unités dans le fichier de config obligerait
 // celui qui l'édite à retenir laquelle s'applique à quelle clé — et une
@@ -187,11 +187,11 @@ const API_PROBE_MIN_INTERVAL_MS = 120000;
 // deux sont posées, `check_mcp_server_keys`) : `mcp_servers`, tableau, et le
 // singulier historique `mcp_server`, objet unique ou tableau.
 // Le délai s'y nomme `timeout_s`, suffixe d'unité de toutes les durées de
-// `config.json` (`mcp_default_timeout_s`, `stream_idle_timeout_s`…) et du champ
+// `config.jsonc` (`mcp_default_timeout_s`, `stream_idle_timeout_s`…) et du champ
 // homonyme de la carte : tout le domaine MCP est en secondes, la seule
 // conversion vers les millisecondes vit dans `mcpRpcAttempt`, au contact de
 // `setTimeout`. Absent → le défaut.
-// Jeton : jamais en clair dans `config.json`. L'entrée nomme une variable
+// Jeton : jamais en clair dans `config.jsonc`. L'entrée nomme une variable
 // d'environnement (`authorization_token_env`), que le build résout en
 // `authorization_token` et refuse si elle manque (`resolve_server_token_env`) —
 // seul le build qui la définit embarque le secret, lisible par quiconque reçoit
@@ -286,7 +286,7 @@ const DEFAULT_SETTINGS = {
   wideTables: true, // laisser un grand tableau déborder (centré) de la colonne de lecture ; vaut aussi pour les exports HTML
   earlyTitle: BUILD_EARLY_TITLE, // titrer dès l'envoi, sans attendre la fin de l'échange (lot AA)
   // Retitrer en fin d'échange (niveau 3) même quand le titrage précoce a
-  // abouti. Défaut EN DUR à true, sans clef config.json : `early_title` en a
+  // abouti. Défaut EN DUR à true, sans clef config.jsonc : `early_title` en a
   // une parce qu'il arbitre la LATENCE DU PREMIER TOKEN (Ollama sérialise,
   // le titrage précoce fait attendre la génération) ; ce réglage-ci ne coûte
   // qu'un appel de fin d'échange, hors du chemin de latence perçue.
@@ -340,7 +340,7 @@ function saveSettings(obj) {
 //   served-last : servie, dernière mesure d'une session antérieure ;
 //   user        : saisie pour ce modèle sur la carte du serveur ;
 //   declared    : maximum déclaré par le serveur (`/models`, `/api/show`) ;
-//   build       : `default_context_window` de config.json.
+//   build       : `default_context_window` de config.jsonc.
 // Rend {value, source, at} (`at` : date de la mesure, pour les deux `served-*`),
 // ou {value: null, source: null, at: null} si rien n'est connu.
 const MODEL_PROPS_SESSION_START = Date.now();
@@ -401,7 +401,7 @@ function genApiServerId() {
 // été supprimé depuis) la court-circuite pour toujours.
 //
 // Les réglages BRUTS, sans le filet de build de loadSettings() : les serveurs
-// de config.json arrivent par le seed (`seedBuildApiServersIfNeeded`), avec
+// de config.jsonc arrivent par le seed (`seedBuildApiServersIfNeeded`), avec
 // leur nom et leur jeton. Lus ici, le premier serait créé sous « Par défaut »
 // sans jeton, et le seed l'écarterait ensuite comme déjà présent par son URL.
 function migrateApiServersIfNeeded() {
@@ -426,7 +426,7 @@ function saveApiServersRaw(arr) {
 // plats a déjà consommé la paire historique `api_url` (cf. `apiSeedPlan`).
 const API_SEEDED_KEY = 'miaou-api-seeded';
 
-// Ajoute au parc les serveurs API de config.json pas encore traités. `fresh` :
+// Ajoute au parc les serveurs API de config.jsonc pas encore traités. `fresh` :
 // aucun tableau de serveurs n'existait avant ce chargement (installation
 // neuve) — seul cas où le premier serveur seedé devient l'actif, et où la
 // paire historique est insérée. Chez un utilisateur existant, le serveur actif
@@ -564,7 +564,7 @@ function isModelShown(server, model, pinnedModel) {
 // liste fraîchement lue — le premier modèle montré au menu, à défaut le premier
 // listé ; '' si le serveur a déjà un défaut ou si la liste est vide. Une fiche
 // neuve s'enregistre sans défaut (il se choisit dans le catalogue, qui n'existe
-// qu'une fois la fiche enregistrée), une entrée `api_servers` de config.json
+// qu'une fois la fiche enregistrée), une entrée `api_servers` de config.jsonc
 // peut n'en pas porter : sans ce choix, `activeApiConfig` retomberait sur le
 // modèle des réglages, celui d'un AUTRE serveur, et le premier message
 // partirait vers un modèle que ce serveur ne connaît pas.
@@ -1174,7 +1174,7 @@ function normalizeMcpServer(s) {
     authorization_token: o.authorization_token ? String(o.authorization_token) : '',
     // En SECONDES, et le nom le dit. Les millisecondes n'avaient aucun intérêt
     // ici (personne ne règle un timeout MCP à 1500 ms) et créaient le seul
-    // endroit de l'application où deux unités se croisaient : `config.json` en
+    // endroit de l'application où deux unités se croisaient : `config.jsonc` en
     // secondes, la carte en ms.
     //
     // MIGRATION des cartes existantes, qui portent un `timeout` en ms : elle

@@ -690,7 +690,7 @@ par le modèle**, aucune ressource stockée.
   **pure et testée**) décide lien ou texte ; `exportBrandHtml()` n'est que son
   point de lecture de `BUILD_REPO_URL` (constante de build, `storage.js`, figée
   au chargement — d'où la scission : la partie décisionnelle reste testable).
-  Trois états, gouvernés côté `config.json` (`repo_url`, cf. README) : absent ou
+  Trois états, gouvernés côté `config.jsonc` (`repo_url`, cf. README) : absent ou
   `null` → dépôt public par défaut ; chaîne vide → **pas de `<a>` du tout**, le
   mot reste du texte ; non vide → lien vers cette URL. Le lien est
   `target="_blank" rel="noopener"`, et l'URL passe par **`escHtml`** bien

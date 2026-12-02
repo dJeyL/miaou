@@ -556,7 +556,7 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   dans `storage.js` (`loadMcpServers`/`upsertMcpServer`/`deleteMcpServer`/
   `getMcpServer`/`listEnabledMcpServers`). `loadMcpServers` déclenche au passage
   le seed des serveurs pré-configurés au build (`mcp_servers` ou `mcp_server` de
-  `config.json`, cf. `docs/mcp.md` point 11b), gardé par la clef sentinelle
+  `config.jsonc`, cf. `docs/mcp.md` point 11b), gardé par la clef sentinelle
   `miaou-mcp-seeded` — la liste JSON `[{ name, url }]` des serveurs de config
   déjà traités (l'ancienne valeur `'1'` est lue comme une liste vide), écrite
   seulement si le build porte une config non vide, et
@@ -666,7 +666,7 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   et l'active. Ne s'exécute qu'une fois — la présence de la clé
   `miaou-api-servers`, même tableau vide, la court-circuite pour toujours.
   **Seed des serveurs de build** (`seedBuildApiServersIfNeeded`, juste après,
-  dans `loadApiServers()`) : les `api_servers` de `config.json` — ou la paire
+  dans `loadApiServers()`) : les `api_servers` de `config.jsonc` — ou la paire
   historique `api_url`/`api_model`, lue comme un serveur « Par défaut » marqué
   `legacy` (`BUILD_API_SERVERS`) — sont ajoutés une fois chacun, jeton de build
   (`authorization_token`) repris en `key`. Sentinelle `miaou-api-seeded`, même

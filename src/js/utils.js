@@ -3345,7 +3345,7 @@ function parseMcpSeededSentinel(raw) {
   } catch (e) { return []; }
 }
 
-// Plan du seed de build. Pure : `configured` (entrées de config.json),
+// Plan du seed de build. Pure : `configured` (entrées de config.jsonc),
 // `existing` (cartes en place), `seeded` (sentinelle déjà parsée). Rend
 // `{ insert, seeded }` — les cartes à ajouter, et la sentinelle à écrire.
 //
@@ -3387,7 +3387,7 @@ function parseApiSeededSentinel(raw) {
 }
 
 // Plan du seed des serveurs API de build. Pure : `configured` (entrées de
-// config.json, `legacy` sur la paire historique `api_url`/`api_model`),
+// config.jsonc, `legacy` sur la paire historique `api_url`/`api_model`),
 // `existing` (cartes en place), `seeded` (sentinelle parsée, `null` si
 // absente), `fresh` (aucun tableau de serveurs n'existait). Rend
 // `{ insert, seeded }`, comme `mcpSeedPlan`, dont il reprend la mécanique :

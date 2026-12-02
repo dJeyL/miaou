@@ -15,7 +15,7 @@
 //      une conversation rechargée non vide),
 //   D. label 'Images jointes' non dupliqué avec la note « très approximatif »
 //      (portée une seule fois, par renderContextInspector, pas par le manifest),
-//   E. fenêtre de contexte par défaut de build (config.json → BUILD_CONFIG.
+//   E. fenêtre de contexte par défaut de build (config.jsonc → BUILD_CONFIG.
 //      default_context_window) utilisée par contextWindowFor() quand le
 //      réglage utilisateur est vide.
 // Ce script pilote directement les fonctions globales du manifest (pas de vrai
@@ -179,7 +179,7 @@ const buildDefault = await page.evaluate(() => ({
   contextWindowForNoSetting: contextWindowFor('any-model'),
 }));
 check('E : BUILD_DEFAULT_CONTEXT_WINDOW existe (storage.js)', buildDefault.buildDefaultConst === 'number');
-console.log(`  info  contextWindowFor() sans réglage utilisateur = ${buildDefault.contextWindowForNoSetting} (0/null si config.json n'a pas default_context_window)`);
+console.log(`  info  contextWindowFor() sans réglage utilisateur = ${buildDefault.contextWindowForNoSetting} (0/null si config.jsonc n'a pas default_context_window)`);
 
 await browser.close();
 

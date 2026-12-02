@@ -845,7 +845,7 @@ autre chose, MIAOU ne se recharge pas : seule la mise à jour des serveurs
 compte.
 
 **Quand la configuration du proxy change.** Le proxy de **miaou-mcp-servers**
-lit sa configuration (`config.json` et les fichiers qui l'accompagnent) une
+lit sa configuration (`config.jsonc` et les fichiers qui l'accompagnent) une
 seule fois, à son démarrage. Si tu la modifies ensuite, MIAOU le remarque :
 au démarrage, toutes les cinq minutes, et surtout quand tu reviens dans la
 fenêtre après l'avoir éditée. Une notification annonce « Configuration du
