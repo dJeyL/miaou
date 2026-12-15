@@ -1108,6 +1108,23 @@
 .volatile-secret-form .volatile-secret-pw:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
 .volatile-secret-form .volatile-secret-send { flex-shrink: 0; }
 
+/* Code d'appairage d'un serveur `local` (A1), dans un toast persistant. */
+.local-pair-form { display: flex; gap: 6px; align-items: center; margin-top: 2px; }
+.local-pair-form .local-pair-code {
+  flex: 1; min-width: 0;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 6px 9px;
+  font-family: var(--mono);
+  font-size: 12.5px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text);
+}
+.local-pair-form .local-pair-code:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
+.local-pair-form .local-pair-send { flex-shrink: 0; }
+
 /* Lecture d'une skill MCP (drawer empilé sur la fiche) : réutilise les volets
    de l'inspecteur d'appel (`.inspect-body`, `.inspect-section`, `.inspect-note`). */
 .inspect-note.is-error { color: var(--err); border-left-color: var(--err); }

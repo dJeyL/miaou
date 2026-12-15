@@ -2,7 +2,7 @@
 //
 // Montage : un proxy de test lancé depuis le dépôt voisin (MIAOU_MCP_REPO), sur
 // VERIFY_PROXY_PORT (18765), avec une chaîne de config jetable qui REMPLACE
-// celle de l'installation (`--config config.defaults.json --config <tmp>/
+// celle de l'installation (`--config config.defaults.jsonc --config <tmp>/
 // test.json`, jamais le config.json de Julien) : serveur de démonstration
 // `secret_demo` activé, valeur attendue propre au script (VALUE, introuvable
 // ailleurs dans la page), MIAOU servi depuis dist/. L'état du proxy (cache des
@@ -103,7 +103,7 @@ function listeningPid() {
 let proxy = null;
 async function startProxy() {
   const out = openSync(logPath, 'a');
-  proxy = spawn('uv', ['run', 'mcp_proxy', '--config', 'config.defaults.json', '--config', cfg, '--port', String(PORT)],
+  proxy = spawn('uv', ['run', 'mcp_proxy', '--config', 'config.defaults.jsonc', '--config', cfg, '--port', String(PORT)],
     { cwd: MCP_REPO, detached: true, stdio: ['ignore', out, out], env: Object.assign({}, process.env, { VIRTUAL_ENV: '' }) });
   const deadline = Date.now() + 120000;
   while (Date.now() < deadline) {

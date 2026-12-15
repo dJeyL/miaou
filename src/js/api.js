@@ -1168,6 +1168,9 @@ async function streamCompletion(messages, opts) {
 // veut pas qu'un tool_call s'immisce dans un simple raccord de texte coupé.
 // Le résultat d'un outil n'est JAMAIS affiché : il repart au modèle, on va
 // toujours jusqu'à la réponse finale (finish_reason === 'stop').
+// Résultat d'un appel d'outil que le Stop a devancé (relecture A6).
+const TOOL_NOT_RUN_AFTER_STOP = 'Non exécuté : l\'utilisateur a arrêté la génération avant cet appel.';
+
 async function runConversation(messages, hooks) {
   const h = hooks || {};
   // Borne de répétition, par échange : clé nom + ':' + arguments bruts → nombre
@@ -1357,6 +1360,19 @@ async function runConversation(messages, hooks) {
               assistantText,
             });
           }
+        } else if (h.gen && h.gen.stopRequested) {
+          // Stop cliqué pendant un appel précédent de CE tour (relecture A6) :
+          // les appels suivants ne partent pas. Avant, la boucle les exécutait
+          // tous jusqu'à la frontière de tour — écritures libres comprises, et
+          // une question posée après le Stop s'approuvait encore. Chaque appel
+          // garde son résultat (invariant du backend) et un ack.
+          out = TOOL_NOT_RUN_AFTER_STOP;
+          if (typeof pushRepeatLimitAck === 'function') {
+            pushRepeatLimitAck(tc.function.name, out);
+            if (h.onEnrichLastAck) h.onEnrichLastAck({
+              isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
+            });
+          }
         } else {
           const bgTask = bgActivityStart('outil…');
           try {
@@ -1441,6 +1457,18 @@ async function runConversation(messages, hooks) {
               assistantText,
               webMeta,
               searchEngine,
+              // Réponse de l'utilisateur à une question du serveur (lot AY),
+              // posée par callRemoteTool : queue d'ack seulement.
+              approval: rawResult && typeof rawResult.approval === 'string' ? rawResult.approval : undefined,
+              // Écriture d'un serveur `local` exécutée sans question sous
+              // « Tout accepter » (mcp-local.js) : marque d'ack persistée.
+              allAccepted: rawResult && rawResult.allAccepted === true ? true : undefined,
+              // Écriture d'un serveur `local` : jeton et portée pour « défaire »
+              // (mcp-local-restore.js), persistés sur l'ack.
+              localWrite: rawResult && rawResult.localWrite ? rawResult.localWrite : undefined,
+              // Commande d'un serveur `local` : code de sortie et refus du bac
+              // à sable (mcp-local-restore.js), persistés sur l'ack.
+              localShell: rawResult && rawResult.localShell ? rawResult.localShell : undefined,
             });
           } finally {
             bgActivityEnd(bgTask);

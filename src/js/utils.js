@@ -78,6 +78,21 @@ const ACK_COPY_FIELDS = [
                                           // titre, nom de site, URL finale, favicon), assainies par webMetaFromResult.
                                           // Hors émission par construction (expandThread n'envoie que result et args) :
                                           // elles n'alimentent que le libellé et l'infobulle des pastilles de source.
+  'approval',                             // lot AY — réponse de l'utilisateur à une question posée par le serveur pendant
+                                          // l'appel (once, conversation, refuse, declined, sent, stopped), cf. mcp-elicit.js.
+                                          // Affichage seul (queue d'ack), hors émission comme webMeta.
+  'allAccepted',                          // lot AY — écriture d'un serveur `local` exécutée SANS question sous « Tout accepter »
+                                          // (mode effectif rendu par le serveur, cf. localRanUnrestricted, mcp-local.js).
+                                          // Affichage (marque d'ack) et exports, hors émission comme approval.
+  'localWrite',                           // lot AY-2d — écriture d'un serveur `local` : {upstream, op, checkpoint, repos, paths},
+                                          // tirée du `_meta["miaou/local"]` du résultat (localWriteOf). Sert « défaire » et la
+                                          // règle du dernier geste (mcp-local-restore.js). Hors émission comme approval.
+  'localShell',                           // lot AY-3b — commande d'un serveur `local` : {exitCode, network, denied, undone},
+                                          // tirée du `_meta["miaou/local"]` du résultat de `bash` (localShellOf). Marques en
+                                          // queue d'ack (code, « bloqué · n », « dépôt défait »). Hors émission comme approval.
+  'localRestore',                         // lot AY-2d — geste de l'utilisateur sur cette écriture : {state: 'undone', at, restored,
+                                          // removed, undo} ou {state: 'redone', at}. Un bilan « défait » périmé par un geste plus
+                                          // récent est retiré à l'écriture du fil (settleLocalRestores). Hors émission.
   'searchEngine',                         // moteur qui a répondu à une recherche MCP (`_meta["miaou/search"].engine` de
                                           // search/image_search), assaini par searchEngineFromResult. Affichage seul,
                                           // hors émission comme webMeta.
@@ -102,7 +117,7 @@ const ACK_COPY_FIELDS = [
 function ackEnrichmentFields(p) {
   const src = p || {};
   const fields = {};
-  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine'];
+  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine', 'approval', 'allAccepted', 'localWrite', 'localShell'];
   for (const n of names) if (src[n] != null) fields[n] = src[n];
   return fields;
 }
@@ -3688,6 +3703,10 @@ function _formatToolCallMd(m) {
   const lines = [];
   const head = m.intent ? '`' + m.name + '` — ' + m.intent : '`' + m.name + '`';
   lines.push(head);
+  if (m.allAccepted === true) lines.push('   Exécuté sans question (mode « Tout accepter »)');
+  if (m.localRestore && m.localRestore.state === 'undone' && typeof localRestoreDoneText === 'function') {
+    lines.push('   Défait par l\'utilisateur (' + localRestoreDoneText(m.localRestore).replace(/^défait · /, '') + ')');
+  }
   if (m.args != null) lines.push('   Arguments : `' + _truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX) + '`');
   if (ackIsError(m)) {
     lines.push('   Résultat (erreur) : `' + _truncMd(m.result, EXPORT_RESULT_MAX) + '`');
@@ -3778,6 +3797,12 @@ function _formatToolCallHtml(m) {
     ? '<code>' + escHtml(m.name) + '</code> — ' + escHtml(m.intent)
     : '<code>' + escHtml(m.name) + '</code>';
   lines.push(ackIsError(m) ? '<span class="ack-head-error">' + head + '</span>' : head);
+  // Texte fixe, rien d'origine modèle ou outil (piège 21).
+  if (m.allAccepted === true) lines.push('<br><span class="ack-all-accepted">tout accepté</span> exécuté sans question (mode « Tout accepter »)');
+  // Bilan fixe (des nombres), rien d'origine modèle ou outil (piège 21).
+  if (m.localRestore && m.localRestore.state === 'undone' && typeof localRestoreDoneText === 'function') {
+    lines.push('<br>Défait par l\'utilisateur (' + escHtml(localRestoreDoneText(m.localRestore).replace(/^défait · /, '')) + ')');
+  }
   if (m.args != null) {
     lines.push('<br>Arguments : <code>' + escHtml(_truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX)) + '</code>');
   }
@@ -3832,9 +3857,10 @@ const EXPORT_ACK_ICON = '<svg viewBox="0 0 24 24" width="14" height="14" fill="n
 // le nom d'outil si m.intent est absent.
 function _formatToolCallPreviewHtml(m) {
   const text = m.intent ? escHtml(m.intent) : '<code>' + escHtml(m.name) + '</code>';
-  const cls = ackIsError(m) ? 'tool-ack-preview ack-error' : 'tool-ack-preview';
+  const cls = (ackIsError(m) ? 'tool-ack-preview ack-error' : 'tool-ack-preview') + (m.allAccepted === true ? ' ack-danger' : '');
   return '<div class="' + cls + '"><span class="ack-icon">' + EXPORT_ACK_ICON + '</span>' +
-    '<span class="ack-label">' + text + '</span></div>';
+    '<span class="ack-label">' + text + '</span>' +
+    (m.allAccepted === true ? '<span class="ack-all-accepted">tout accepté</span>' : '') + '</div>';
 }
 
 // Compteur local (sœur de _mermaidUid, ui.js) — ids de groupe de radios uniques
@@ -5110,6 +5136,7 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   // vivent EN TÊTE du dernier message user, donc après l'historique.
   pushEntry('context_date_model', 'Date et modèle', dp.contextDateModel);
   pushEntry('summaries', 'Résumés injectés', dp.summaries);
+  pushEntry('local_restores', 'Restaurations de fichiers', dp.localRestores);
 
   // 5. Le dernier message user lui-même, après son préfixe.
   pushThreadEntry('thread_last_user', 'Dernier message utilisateur', lastUserChars);
@@ -5422,7 +5449,7 @@ function searchHelpContent(helpContent, query) {
 //   1. retrait du segment d'auteur (tout ce qui précède le DERNIER '/') ;
 //   2. si ça ne suffit toujours pas, troncature de la FIN, remplacée par '…'.
 // `maxChars` est un budget en caractères (dérivé d'une mesure de largeur côté
-// appelant, cf. composerModelLabelBudget dans ui.js). Le nom complet reste
+// appelant, cf. fitComposerRow dans ui.js). Le nom complet reste
 // affiché tel quel dans la liste déroulée : cette fonction ne sert QUE au
 // libellé du bouton.
 // Pure : pas de DOM, testable sous QuickJS.
@@ -5445,6 +5472,24 @@ function shortenModelLabel(name, maxChars) {
   // '…' plutôt qu'une chaîne vide.
   if (max < 2) return '…';
   return stripped.slice(0, max - 1) + '…';
+}
+
+// Nombre de tokens arrondi du compteur de contexte : « 845 », « 13,9k »,
+// « 145k », « 1,2M ». Une décimale sous 100k : une évacuation d'une centaine
+// de tokens doit encore faire BAISSER la pilule (cf. docs/compaction.md, le
+// compte figé d'avant correction) ; au-delà, le millier entier. « ,0 » tombe
+// (« 13k »). Ce qui s'arrondirait à 100,0k ou 1000k passe au cran suivant.
+// Entrée non numérique ou négative → « 0 ». Pure.
+function compactTokenCount(n) {
+  const v = Number(n);
+  if (!isFinite(v) || v <= 0) return '0';
+  if (v < 1000) return String(Math.round(v));
+  const dec = (x) => String(x).replace('.', ',');
+  const k1 = Math.round(v / 100) / 10;
+  if (k1 < 100) return dec(k1) + 'k';
+  const k = Math.round(v / 1000);
+  if (k < 1000) return k + 'k';
+  return dec(Math.round(v / 1e5) / 10) + 'M';
 }
 
 // Plafond de hauteur du menu déroulant d'Espaces, en pixels. La base
@@ -5491,13 +5536,17 @@ function sortedSpacesByName(spaces) {
 // puisse se tromper à réécrire localement, elle est donc testable seule.
 // Tolère n'importe quel itérable de chaînes, y compris des valeurs nulles
 // (une surface sans état) — elles ne pèsent pas.
+// `asking` (lot AY) : une question d'un serveur MCP attend l'utilisateur. Elle
+// passe avant tout — c'est le seul état qui demande un geste, et l'appel reste
+// suspendu tant qu'il n'est pas fait.
 function resolveActivityBadge(states) {
-  let working = false;
+  let working = false, unread = false;
   for (const s of (states || [])) {
-    if (s === 'unread') return 'unread';   // gagne toujours, inutile de continuer
+    if (s === 'asking') return 'asking';   // gagne toujours, inutile de continuer
+    if (s === 'unread') unread = true;
     if (s === 'working') working = true;
   }
-  return working ? 'working' : null;
+  return unread ? 'unread' : (working ? 'working' : null);
 }
 
 // Compteur d'agents en cours (lot T-2bis) — règle d'apparition pure.

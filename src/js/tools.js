@@ -847,6 +847,7 @@ async function withMcpSkillSecretRecovery(server, run) {
 // appel qui n'a rien produit. Contrairement à toolFail, `name` arrive déjà
 // CANONIQUE (le nom exact du tool_call, préfixé `miaou__…` ou distant
 // `server__…`) : pas de préfixe ajouté ici.
+// Sert aussi à l'appel que le Stop a devancé (relecture A6, api.js).
 function pushRepeatLimitAck(name, message) {
   _pendingToolAcks.push({ kind: 'tool_failed', name, message, error: true });
 }
@@ -1922,8 +1923,7 @@ const TOOLS = [
       const target = resolveSkillReadTarget(args, mcpSkillCatalogues());
       if (target.error) return toolFail('skills__read', target.error);
       if (target.kind === 'mcp') return readMcpSkillForModel(target, c);
-      const slug = target.slug;
-      if (!slug) return toolFail('skills__read', 'Slug manquant.');
+      const slug = target.slug;   // non vide : resolveSkillReadTarget refuse l'appel sans argument
       const meta = getSkillMeta(slug);                 // cache mémoire (synchrone)
       if (!meta) return toolFail('skills__read', mcpSkillHintForSlug(slug, mcpSkillCatalogues()) || ('Skill introuvable : ' + slug));
       if (meta.enabled === false) return toolFail('skills__read', 'Skill désactivée : ' + slug);
@@ -4025,24 +4025,24 @@ function _resolveInflationRef(ref, ctx) {
 async function callDocsInflatedRemoteTool(server, toolName, args, intent, ctx) {
   const ref = args && typeof args.ref === 'string' ? args.ref : null;
   const capable = ref && toolDeclaresAttachmentInflation(server, toolName);
-  if (!capable) return callRemoteTool(server, toolName, args, intent);
+  if (!capable) return callRemoteTool(server, toolName, args, intent, null, ctx);
 
   const resolved = _resolveInflationRef(ref, ctx);
-  if (!resolved) return callRemoteTool(server, toolName, args, intent);   // ref inconnue/hors scope localement, laisser le serveur répondre
+  if (!resolved) return callRemoteTool(server, toolName, args, intent, null, ctx);   // ref inconnue/hors scope localement, laisser le serveur répondre
 
   const { record, sessionId, isPushed, markPushed } = resolved;
   const alreadyPushed = isPushed();
   const wireArgs = Object.assign({}, args);
   if (sessionId != null) wireArgs.session_id = sessionId;
   if (!alreadyPushed) wireArgs.content_b64 = arrayBufferToBase64(record.data);
-  const result = await callRemoteTool(server, toolName, wireArgs, intent);
+  const result = await callRemoteTool(server, toolName, wireArgs, intent, null, ctx);
   if (!alreadyPushed && !result.isError) { markPushed(); return result; }
   if (alreadyPushed && result.isError && _isRefUnknownError(result)) {
     // Rejeu unique avec contenu inliné (discipline "un seul rejeu", cf.
     // mcpRpc/staleSession). result.ackEntry réutilisé : une seule ligne d'ack
     // pour l'échange complet, l'erreur transitoire s'efface si le rejeu réussit.
     const retryArgs = Object.assign({}, wireArgs, { content_b64: arrayBufferToBase64(record.data) });
-    const retryResult = await callRemoteTool(server, toolName, retryArgs, intent, result.ackEntry);
+    const retryResult = await callRemoteTool(server, toolName, retryArgs, intent, result.ackEntry, ctx);
     if (!retryResult.isError) markPushed();
     return retryResult;
   }

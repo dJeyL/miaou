@@ -1000,8 +1000,16 @@ describe('contextBlockParts / buildAgentApiMessages : modèle de la génération
   // préfixe (manifeste et payload) reçoivent le modèle de la génération.
   it('dispatchSend passe gen.model aux deux producteurs du préfixe', function() {
     var src = String(dispatchSend);
-    expect(src).toContain('contextBlockParts(matches, gen.model)');
-    expect(src).toContain('buildContextBlock(matches, gen.model)');
+    expect(src).toContain('contextBlockParts(matches, gen.model, gen.localNotes)');
+    expect(src).toContain('buildContextBlock(matches, gen.model, gen.localNotes)');
+  });
+  // Lignes « l'utilisateur a défait … » (mcp-local-restore.js) : dans le bloc,
+  // après les résumés ; absentes, rien.
+  it('lignes de restauration locales : dans le préfixe, mode bare compris', function() {
+    var withNotes = buildContextBlock([], 'M', ['L’utilisateur a défait l’appel x.']);
+    expect(withNotes).toContain('Fichiers locaux :\n- L’utilisateur a défait l’appel x.');
+    expect(buildContextBlock([], 'M').indexOf('Fichiers locaux')).toBe(-1);
+    expect(contextBlockParts([], 'M', ['y']).localRestores).toBe('Fichiers locaux :\n- y');
   });
 });
 
@@ -1208,6 +1216,18 @@ describe('formatModelCapsLine (inspecteur, lot AF)', function() {
   it('raisonnement déclaré absent : niveaux tus', function() {
     expect(formatModelCapsLine({ vision: true, tools: true, thinking: false }, { enabled: true, source: 'declared' },
       { levels: ['low'], default: null })).toContain('raisonnement\u00a0✗.');
+  });
+});
+
+describe('composerReasoningShortLabel (forme courte de la pilule)', function() {
+  it('« défaut (niveau) » → le niveau seul', function() {
+    expect(composerReasoningShortLabel('défaut (high)')).toBe('high');
+  });
+  it('tout autre libellé intact', function() {
+    expect(composerReasoningShortLabel('défaut')).toBe('défaut');
+    expect(composerReasoningShortLabel('low')).toBe('low');
+    expect(composerReasoningShortLabel('')).toBe('');
+    expect(composerReasoningShortLabel(null)).toBe('');
   });
 });
 

@@ -43,6 +43,10 @@ JS_ORDER = [
     'pwa.js',
     'mcp-update.js',
     'mcp-secrets.js',
+    'mcp-elicit.js',
+    'mcp-local.js',
+    'mcp-local-card.js',
+    'mcp-local-restore.js',
     'main.js',
 ]
 

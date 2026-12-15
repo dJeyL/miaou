@@ -645,7 +645,11 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
       `docs/mcp.md` point 17), les refus de la garde, et le RÉSULTAT de
       `miaou__skills__list`, qui liste aussi les non approuvées. Un slug local
       introuvable qui nomme une skill MCP rend les arguments exacts de la
-      lecture distante.
+      lecture distante. Un appel sans `slug` ni `uri` est refusé
+      (`skillReadMissingArgsText`) : le refus nomme les deux formes, puis les
+      arguments exacts des skills MCP servies, six au plus. Mesuré le 2026-12-12
+      (lot AY) : glm-5.3-flash rappelait l'outil sans argument, 20 fois de suite,
+      sur l'ancien « Slug manquant. ».
     - **Hors périmètre** : skills multi-fichiers LOCALES (lot W, qui
       s'alignera sur la forme `server`/`uri`), `resources/directory/read`,
       skills imbriquées.

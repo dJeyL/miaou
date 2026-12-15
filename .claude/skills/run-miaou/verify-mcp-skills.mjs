@@ -10,12 +10,15 @@
 // lecteur, les toasts, et l'enchaînement « refus → approbation → lecture →
 // appel » dans de vraies conversations.
 //
-// MONTAGE : modèle stubé, MCP RÉEL. Le proxy de miaou-mcp-servers doit tourner,
-// avec l'upstream `bench` et sa skill obligatoire (lot qui l'a livrée dans ce
-// dépôt-là). Port par `MCP_PROXY_URL` (défaut http://127.0.0.1:8765/mcp). Une
-// carte nommée `proxy` pointe dessus, posée AVANT le chargement (premier
-// chargement seulement) pour que la vague de connexions du démarrage — et donc
-// son toast — porte sur elle.
+// MONTAGE : modèle stubé, MCP RÉEL. Le script lance son propre proxy de
+// miaou-mcp-servers (dépôt voisin, ou MIAOU_MCP_SERVERS=<chemin>) sur un port
+// dédié (VERIFY_PROXY_PORT, 18824), avec le seul upstream `bench` et sa skill
+// obligatoire : ce qu'il mesure ne dépend pas de la config du poste (jusqu'au
+// 2026-12-12, il réutilisait le proxy du 8765, et rougissait dès que celui-ci
+// servait d'autres skills). `MCP_PROXY_URL` vise à la place un proxy déjà
+// lancé, à ses risques. Une carte nommée `proxy` pointe dessus, posée AVANT le
+// chargement (premier chargement seulement) pour que la vague de connexions du
+// démarrage — et donc son toast — porte sur elle.
 //
 // Le stub du modèle déroule un SCRIPT d'appels par conversation, indexé sur le
 // nombre de messages `role:'tool'` déjà présents dans la requête (contenu, pas
@@ -26,14 +29,18 @@
 //
 // Usage : node verify-mcp-skills.mjs [dossier-captures] [--headed]
 import { launchIsolated, seededMcpSentinel } from './stub-backend.js';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../../..');
 const distPath = process.env.VERIFY_DIST || path.join(repoRoot, 'dist/miaou.html');
-const proxyUrl = process.env.MCP_PROXY_URL || 'http://127.0.0.1:8765/mcp';
+const serversRepo = process.env.MIAOU_MCP_SERVERS || path.resolve(repoRoot, '../miaou-mcp-servers');
+const PORT = Number(process.env.VERIFY_PROXY_PORT || 18824);
+const proxyUrl = process.env.MCP_PROXY_URL || `http://127.0.0.1:${PORT}/mcp`;
 const outDir = process.argv[2] && !process.argv[2].startsWith('--')
   ? process.argv[2] : path.join(__dirname, 'shots-mcp-skills');
 const headed = process.argv.includes('--headed');
@@ -47,12 +54,40 @@ const check = (label, cond) => {
   if (!cond) failures.push(label);
 };
 
+// Proxy jetable : `bench` seul, le reste de la base coupé. `miaou_dist` posé
+// comme sur un poste réel : MIAOU lit le `version.json` du build servi par le
+// proxy (mcp-update.js), sans quoi un 404 tomberait au journal.
+if (!process.env.MCP_PROXY_URL) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'verify-mcp-skills-'));
+  fs.writeFileSync(path.join(tmp, 'test.jsonc'), JSON.stringify({
+    port: PORT, self_update: false, miaou_dist: path.join(repoRoot, 'dist'),
+    mcpServers: { bench: { disabled: false }, weather: { disabled: true }, web: { disabled: true } },
+  }));
+  const proxy = spawn('uv', ['run', 'mcp_proxy', '--config', 'config.defaults.jsonc', '--config', path.join(tmp, 'test.jsonc')],
+    { cwd: serversRepo, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  let proxyLog = '';
+  proxy.stdout.on('data', (d) => { proxyLog += d; });
+  proxy.stderr.on('data', (d) => { proxyLog += d; });
+  process.on('exit', () => {
+    try { process.kill(-proxy.pid, 'SIGTERM'); } catch { /* déjà parti */ }
+    fs.rmSync(tmp, { recursive: true, force: true });
+  });
+  // Interrompu (Ctrl-C, délai d'un banc de rejeu) : passer par `exit`, sinon le
+  // proxy détaché survit sur le port.
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(130));
+  for (let i = 0; ; i++) {
+    try { await fetch(proxyUrl, { method: 'OPTIONS' }); break; } catch { /* pas encore */ }
+    if (i > 120) { console.error('Le proxy de test ne répond pas sur ' + proxyUrl + '\n' + proxyLog); process.exit(2); }
+    await new Promise((r) => setTimeout(r, 250));
+  }
+}
+
 // Le proxy doit répondre AVANT tout : sinon chaque check rougirait en accusant
 // l'appli d'un serveur absent.
 try {
   await fetch(proxyUrl, { method: 'OPTIONS' });
 } catch (e) {
-  console.error('Le proxy MCP ne répond pas sur ' + proxyUrl + ' (MCP_PROXY_URL pour un autre port).');
+  console.error('Le proxy MCP ne répond pas sur ' + proxyUrl + '.');
   process.exit(3);
 }
 

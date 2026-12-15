@@ -1420,3 +1420,39 @@ describe('reasoningEffortBlocked (rejet de session OU déclaré sans raisonnemen
     expect(reasoningEffortBlocked('https://autre/v1', 'noThink')).toBe(false);
   });
 });
+
+
+describe('runConversation — Stop pendant un tour d\'outils (relecture A6)', function() {
+  it('les appels suivants du tour ne partent pas, chacun garde un résultat', function() {
+    var savedStream = streamCompletion, savedCall = callTool;
+    var gen = { stopRequested: false };
+    var called = [];
+    var turns = 0;
+    streamCompletion = function() {
+      turns++;
+      if (turns === 1) {
+        return Promise.resolve({ content: '', finishReason: 'tool_calls', usage: null, reasoning: '',
+          toolCalls: [{ id: 'c1', type: 'function', function: { name: 'miaou__a', arguments: '{}' } },
+                      { id: 'c2', type: 'function', function: { name: 'local__write', arguments: '{}' } }] });
+      }
+      return Promise.resolve({ content: 'jamais', toolCalls: [], finishReason: 'stop', usage: null, reasoning: '' });
+    };
+    callTool = function(name) {
+      called.push(name);
+      gen.stopRequested = true;   // Stop cliqué pendant le premier appel
+      return Promise.resolve('ok');
+    };
+    try {
+      var msgs = [{ role: 'user', content: 'go' }];
+      var finals = [];
+      runAsync(runConversation(msgs, { gen: gen, onFinal: function(c, r, reason) { finals.push(reason); } }));
+      expect(called).toEqual(['miaou__a']);
+      expect(msgs.map(function(m) { return m.role; }).join(',')).toBe('user,assistant,tool,tool');
+      expect(msgs[3].content).toBe(TOOL_NOT_RUN_AFTER_STOP);
+      expect(finals).toEqual(['aborted']);
+      expect(turns).toBe(1);
+    } finally {
+      streamCompletion = savedStream; callTool = savedCall;
+    }
+  });
+});

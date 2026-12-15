@@ -205,6 +205,9 @@ function renderTip() {
 }
 
 function showTipNow(owner) {
+  // Porteur rendu inerte par une modale ouverte (délai armé avant son
+  // ouverture) : pas de bulle par-dessus la modale.
+  if (tipOwnerBehindModal(owner)) return;
   _tipOwner = owner;
   renderTip();
 }
@@ -307,11 +310,24 @@ function onTipFocusOut(e) {
 function onTipKeyDown(e) {
   if (!tipKeyHides(e.key)) return;
   if (!tipIsVisible()) { cancelTipTimer(); return; }
+  const owner = _tipOwner;
   hideTip();
-  if (e.key === 'Escape') {
+  // Bulle d'un élément rendu inerte par une modale ouverte (affichée avant son
+  // ouverture, pointeur resté dessus) : masquée, mais Échap revient à la
+  // modale, où est le focus. Sinon le premier Échap ne fermait qu'elle.
+  if (e.key === 'Escape' && !tipOwnerBehindModal(owner)) {
     e.preventDefault();
     e.stopPropagation();
   }
+}
+
+// Le porteur est-il hors de la modale ouverte (`<dialog>` par showModal) ?
+// Sans modale, ou navigateur sans `:modal`, non.
+function tipOwnerBehindModal(owner) {
+  if (!owner || typeof document === 'undefined') return false;
+  let modal = null;
+  try { modal = document.querySelector('dialog:modal'); } catch (err) { return false; }
+  return !!modal && !modal.contains(owner);
 }
 
 // Masquage : un défilement ne masque que s'il déplace le porteur, c'est-à-dire si le

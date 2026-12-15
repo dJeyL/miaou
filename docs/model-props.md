@@ -278,7 +278,9 @@ l'œil est déjà pris (aperçu des blocs html/svg, consultation dans les acks),
 et le cadre-montagne est réservé aux images produites par MIAOU. Le bouton
 de modèle n'existe que si le sélecteur est activé dans les réglages : la
 marque n'est donc visible qu'avec lui. Quand elle est affichée, le budget de
-caractères du libellé lui réserve sa place (`COMPOSER_MODEL_VISION_PX`).
+caractères du libellé lui laisse sa place : il se mesure sur le bouton rendu
+(`composerModelTextPx`, ui.js : largeur du bouton moins celle du libellé, marque
+comprise).
 
 **Raisonnement.** `reasoningEffortBlocked(url, model)` (api.js) est vrai si
 l'endpoint a refusé TOUS les niveaux statiques pendant la session (cf.

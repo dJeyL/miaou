@@ -4763,7 +4763,7 @@ function setConvReadonly(on) {
     // cette fermeture ils resteraient déployés et cliquables au-dessus d'un
     // composer mort. Le rail d'interjections est re-rendu pour la même raison :
     // sa légende et ses affordances dépendent du verrou.
-    for (const id of ['composer-model-menu', 'composer-mcp-menu', 'composer-reasoning-menu']) {
+    for (const id of ['composer-model-menu', 'composer-mcp-menu', 'composer-reasoning-menu', 'composer-local-menu']) {
       const m = $(id);
       if (m) m.classList.remove('show');
     }
@@ -5032,15 +5032,19 @@ function syncWorriedLogo() {
 // retiré par showConfirmation (primitif de confirmation).
 function setConfirmPending(on) {
   _confirmPending = on;
+  syncConfirmOverlay();
+}
+
+// L'overlay sert deux questions : la confirmation d'`ask_confirmation` et la
+// question d'un serveur MCP en cours d'appel (mcp-elicit.js, lot AY), dont la
+// carte est au bas du fil. Il reste posé tant que l'une des deux est à l'écran :
+// lever l'une ne doit pas retirer l'overlay de l'autre.
+function syncConfirmOverlay() {
+  const on = _confirmPending || !!document.querySelector('#thread .mcp-question-wrap');
   const backdrop = $('confirm-backdrop');
   const app = $('app');
-  if (on) {
-    if (backdrop) backdrop.classList.add('show');
-    if (app) app.classList.add('confirming');
-  } else {
-    if (backdrop) backdrop.classList.remove('show');
-    if (app) app.classList.remove('confirming');
-  }
+  if (backdrop) backdrop.classList.toggle('show', on);
+  if (app) app.classList.toggle('confirming', on);
 }
 
 // Lève une confirmation en attente SANS la résoudre (l'utilisateur a tapé une
@@ -5048,7 +5052,9 @@ function setConfirmPending(on) {
 // l'overlay. Distinct de clearMemoryProposals (qui suppose le thread déjà rasé).
 function dismissConfirmation() {
   for (const k in _proposalMap) delete _proposalMap[k];
-  const containers = document.querySelectorAll('.memory-proposals');
+  // La carte d'une question MCP partage le conteneur `.memory-proposals` mais
+  // pas ce cycle de vie : elle attend sa réponse, une saisie ne la lève pas.
+  const containers = document.querySelectorAll('.memory-proposals:not(.mcp-question-wrap)');
   containers.forEach(c => c.remove());
   setConfirmPending(false);
 }
@@ -5410,6 +5416,10 @@ document.addEventListener('click', (e) => {
   if (!e.target.closest('#composer-reasoning')) {
     const cr = $('composer-reasoning-menu');
     if (cr) cr.classList.remove('show');
+  }
+  if (!e.target.closest('#composer-local')) {
+    const cl = $('composer-local-menu');
+    if (cl) cl.classList.remove('show');
   }
   if (!e.target.closest('#set-reasoning-select')) {
     const sr = $('set-reasoning-menu');
@@ -6344,20 +6354,31 @@ function loadAllServerModels(force) {
 // modèle effectif, et la visibilité du sélecteur composer (réglage activé ET
 // liste disponible pour le serveur actif — sinon fallback silencieux, le
 // sélecteur n'apparaît pas).
-// Budget en caractères pour le libellé du bouton de modèle du composer.
-// Le sélecteur ne doit pas dépasser ~55% de la rangée : au-delà, il pousse les
-// pilules raisonnement et contexte hors de la ligne. La largeur disponible est
-// MESURÉE (pas devinée), puis convertie en caractères via la largeur d'un glyphe
-// mono à 10px (~0,6em) après déduction du chrome du bouton (icône, chevron,
-// gaps, paddings ≈ 48px). Valeurs RECOPIÉES de .composer-model-btn
-// (composer.css) : les changer là-bas déplace le seuil d'abréviation. Renvoie 0 quand la mesure n'est pas exploitable
-// (élément absent, composer masqué, appel avant layout) : shortenModelLabel
-// laisse alors le nom intact.
+// Place du libellé du bouton de modèle du composer, et paliers de compaction
+// de la rangée (`fitComposerRow`, plus bas).
+// Le sélecteur ne dépasse pas 55 % de la rangée (`max-width` de
+// .composer-model, composer.css) ; en deçà, il n'a que ce que les AUTRES
+// enfants lui laissent : les pilules et le compteur ont `flex-shrink: 0`, le
+// modèle est seul à céder. Sa place se calcule donc sur la largeur réelle des
+// voisins, jamais sur la seule largeur de la rangée : ce calcul-là donnait
+// ≈ 54 caractères au cran 0 quand la pilule `local` n'en laissait qu'un, et
+// gardait l'auteur pour le couper par la fin (« d… »).
+// Les pixels se convertissent en caractères par la largeur d'un glyphe mono à
+// 10px (~0,6em, valeur RECOPIÉE de .composer-model-btn). Le chrome du bouton
+// (icône, vision, chevron, gaps, paddings) se MESURE ; la constante n'est
+// qu'un repli quand le bouton n'est pas rendu.
 const COMPOSER_MODEL_MAX_RATIO = 0.55;
-const COMPOSER_MODEL_BTN_CHROME_PX = 48;
-// Marque de vision (lot AF) : glyphe 12px + gap 5px, retranchés quand elle est visible.
-const COMPOSER_MODEL_VISION_PX = 17;
+const COMPOSER_MODEL_BTN_CHROME_PX = 65;
 const COMPOSER_MODEL_CHAR_PX = 10 * 0.6;
+// Caractères que le modèle doit pouvoir montrer avant qu'on compacte les
+// autres pilules : son nom sans auteur en entier, plafonné à ce seuil (un nom
+// de 40 caractères ne fait pas tout compacter pour s'afficher en entier).
+const COMPOSER_MODEL_MIN_CHARS = 16;
+// Paliers : 1 = « 5 MCP » → « 5 », pilule `local` sans les mots « réseau » ni
+// « accords » ; 2 = en plus, « défaut (high) » → « high » et contexte arrondi
+// sans « tok ». Classes `tight-1`/`tight-2` sur la rangée, formes courtes en
+// `pill-short-N` (index.html, mcp-local.js).
+const COMPOSER_ROW_TIERS = 2;
 
 // Budget du libellé de la pilule topbar (`.model-pill`, chat.css). Même besoin
 // que le composer — un nom long doit perdre son AUTEUR avant sa fin — mais pas
@@ -6380,22 +6401,79 @@ const TOPBAR_MODEL_TEXT_PX = 210 - 34;
 const TOPBAR_MODEL_CHAR_PX = 10.5 * 0.6;
 const TOPBAR_MODEL_MAX_CHARS = Math.floor(TOPBAR_MODEL_TEXT_PX / TOPBAR_MODEL_CHAR_PX);
 
-function composerModelLabelBudget() {
+// Largeur en pixels laissée au TEXTE du libellé de modèle, mesurée sur la
+// rangée telle qu'elle est rendue (palier compris). null quand la mesure n'est
+// pas exploitable (rangée absente ou masquée, appel avant layout, sélecteur
+// masqué) : l'appelant laisse alors le nom intact.
+function composerModelTextPx() {
   const row = $('composer-selectors');
-  const rowWidth = row ? row.clientWidth : 0;
-  if (!rowWidth) return 0;
-  const cam = $('composer-model-vision');
-  const camPx = (cam && !cam.hidden) ? COMPOSER_MODEL_VISION_PX : 0;
-  const textPx = rowWidth * COMPOSER_MODEL_MAX_RATIO - COMPOSER_MODEL_BTN_CHROME_PX - camPx;
-  if (textPx <= 0) return 0;
-  return Math.floor(textPx / COMPOSER_MODEL_CHAR_PX);
+  const box = $('composer-model');
+  const btn = $('composer-model-btn');
+  const label = $('composer-model-label');
+  if (!row || !box || !btn || !label || box.hidden || !row.clientWidth) return null;
+  const cs = getComputedStyle(row);
+  const content = row.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0);
+  const gap = parseFloat(cs.columnGap) || 0;
+  let others = 0, shown = 0;
+  for (const el of row.children) {
+    if (!el.getClientRects().length) continue;   // [hidden], display: none
+    shown++;
+    if (el !== box) others += el.getBoundingClientRect().width;
+  }
+  const room = Math.min(content - others - gap * (shown - 1), content * COMPOSER_MODEL_MAX_RATIO);
+  const btnW = btn.getBoundingClientRect().width;
+  const chrome = btnW ? btnW - label.getBoundingClientRect().width : COMPOSER_MODEL_BTN_CHROME_PX;
+  return room - chrome;
 }
 
-// Le budget dépend d'une LARGEUR : il faut le recalculer quand la rangée change
-// de taille (fenêtre redimensionnée, sidebar tirée, ouverture d'un drawer).
-// ResizeObserver couvre les trois d'un coup, sans se brancher sur le drag de la
-// sidebar ni sur un resize de fenêtre qui raterait le cas sidebar.
+// Pose le palier de compaction de la rangée et le libellé du modèle.
+// Repart du palier 0 à chaque appel et monte tant que le modèle ne peut pas
+// montrer min(nom sans auteur, COMPOSER_MODEL_MIN_CHARS) caractères ; au
+// dernier palier, le libellé s'abrège avec ce qui reste (au moins « … », jamais
+// un libellé réduit à rien). Déterministe pour un contenu donné : le
+// ResizeObserver qui le rappelle quand ses propres classes changent la taille
+// des pilules retrouve le même palier, et la boucle s'arrête là.
+function fitComposerRow() {
+  const row = $('composer-selectors');
+  const label = $('composer-model-label');
+  if (!row || !label) return;
+  const m = activeModel() || 'modèle';
+  const slash = m.lastIndexOf('/');
+  const want = Math.min(m.length - slash - 1, COMPOSER_MODEL_MIN_CHARS);
+  let px = null;
+  for (let tier = 0; tier <= COMPOSER_ROW_TIERS; tier++) {
+    for (let t = 1; t <= COMPOSER_ROW_TIERS; t++) row.classList.toggle('tight-' + t, t <= tier);
+    px = composerModelTextPx();
+    if (px === null) {
+      // Rien à céder au modèle (masqué, ou rangée pas rendue) : pas de palier.
+      for (let t = 1; t <= COMPOSER_ROW_TIERS; t++) row.classList.remove('tight-' + t);
+      break;
+    }
+    if (Math.floor(px / COMPOSER_MODEL_CHAR_PX) >= want) break;
+  }
+  const budget = px === null ? 0 : Math.max(1, Math.floor(px / COMPOSER_MODEL_CHAR_PX));
+  const text = shortenModelLabel(m, budget);
+  if (label.textContent !== text) label.textContent = text;
+  setTip(label, activeModelTip(m));
+}
+
+// La place du modèle dépend de la LARGEUR de la rangée (fenêtre, sidebar,
+// drawer, cran de colonne) ET de celle de chaque voisine (nombre de MCP, mode
+// et accords de `local`, niveau de raisonnement, compteur) : le
+// ResizeObserver les observe toutes, ce qui évite de câbler chaque point qui
+// réécrit une pilule. Le travail est reporté à la frame suivante, jamais fait
+// dans le rappel : changer des tailles observées pendant le rappel lèverait
+// « ResizeObserver loop completed with undelivered notifications ».
 let _composerSelectorsRO = null;
+let _composerRowFitFrame = 0;
+
+function scheduleComposerRowFit() {
+  if (_composerRowFitFrame) return;
+  _composerRowFitFrame = requestAnimationFrame(() => {
+    _composerRowFitFrame = 0;
+    fitComposerRow();
+  });
+}
 
 // Infobulle du modèle actif (composer et pilule topbar) : le nom complet en
 // libellé, puis le serveur qui le sert en détail — seulement quand il y a de
@@ -6412,17 +6490,11 @@ function activeModelTip(model) {
 function initComposerModelLabelFit() {
   const row = $('composer-selectors');
   if (!row || typeof ResizeObserver === 'undefined' || _composerSelectorsRO) return;
-  _composerSelectorsRO = new ResizeObserver(() => {
-    const compLabel = $('composer-model-label');
-    if (!compLabel) return;
-    // Recalcul du seul libellé : syncModelUI referait aussi le test de
-    // visibilité (lecture de réglages + listes de serveurs) à chaque frame de
-    // redimensionnement, pour rien.
-    const m = activeModel() || 'modèle';
-    compLabel.textContent = shortenModelLabel(m, composerModelLabelBudget());
-    setTip(compLabel, activeModelTip(m));
-  });
+  _composerSelectorsRO = new ResizeObserver(scheduleComposerRowFit);
   _composerSelectorsRO.observe(row);
+  for (const el of row.children) {
+    if (el.id !== 'composer-model') _composerSelectorsRO.observe(el);
+  }
 }
 
 function syncModelUI() {
@@ -6436,17 +6508,13 @@ function syncModelUI() {
   }
   // Bouton composer : nom ABRÉGÉ (auteur retiré, puis fin tronquée) — le nom
   // complet reste dans la liste déroulée ET en infobulle, pour rester récupérable.
-  // Marque de vision AVANT le libellé : son affichage change la place que le
-  // budget de caractères doit lui laisser.
+  // Le libellé est posé par fitComposerRow, en fin de fonction : la place qu'il
+  // reçoit dépend de la marque de vision, de la visibilité du sélecteur et des
+  // pilules que les synchros ci-dessous réécrivent.
   const cam = $('composer-model-vision');
   if (cam) {
     const vs = modelVisionState(activeApiServer(), activeModel());
     cam.hidden = !(vs.source === 'declared' && vs.enabled);
-  }
-  const compLabel = $('composer-model-label');
-  if (compLabel) {
-    compLabel.textContent = shortenModelLabel(m, composerModelLabelBudget());
-    setTip(compLabel, activeModelTip(m));
   }
   const box = $('composer-model');
   if (box) {
@@ -6472,6 +6540,7 @@ function syncModelUI() {
   // Même motif pour le raisonnement déclaré : un modèle déclaré sans
   // raisonnement masque le sélecteur (reasoningEffortBlocked).
   syncReasoningUI();
+  fitComposerRow();
   // Tout changement de modèle passe par ici : c'est le point où lire
   // `/api/show` du nouveau modèle actif sur un Ollama (AF-7). Mémoïsé par
   // lecture de liste, donc sans effet au re-rendu — la lecture qui aboutit
@@ -6747,6 +6816,15 @@ function composerReasoningOptions(efforts, refused) {
   return [{ value: '', label: defChoice ? 'défaut (' + defChoice.label + ')' : 'défaut' }].concat(kept);
 }
 
+// Libellé court de la pilule de raisonnement : le niveau seul d'un
+// « défaut (<niveau>) » (forme écrite par composerReasoningOptions), tout autre
+// libellé intact. Pure.
+function composerReasoningShortLabel(label) {
+  const s = String(label == null ? '' : label);
+  const m = /^défaut \((.+)\)$/.exec(s);
+  return m ? m[1] : s;
+}
+
 function activeReasoningOptions() {
   const url = activeApiConfig().url, model = activeModel();
   return composerReasoningOptions((knownReasoningEfforts(url, model) || {}).efforts,
@@ -6786,6 +6864,11 @@ function syncReasoningUI() {
   const opt = options.find(o => o.value === cur);
   const label = $('composer-reasoning-label');
   if (label) label.textContent = opt ? opt.label : cur;
+  // Forme courte (palier 2 de fitComposerRow) : « défaut (high) » → « high »,
+  // la teinte grise de `.is-default` disant déjà « défaut ». Un « défaut » sans
+  // niveau déclaré, ou un niveau choisi, reste tel quel.
+  const short = $('composer-reasoning-label-short');
+  if (short) short.textContent = composerReasoningShortLabel(opt ? opt.label : cur);
   const btn = $('composer-reasoning-btn');
   if (btn) btn.classList.toggle('is-default', !cur);
   box.hidden = !settings.showReasoningSelector || rejected;
@@ -7598,7 +7681,7 @@ const CTX_PALETTE = {
   summaries: '#e0955a', skills_context: '#8bc98b', mcp_instructions: '#5ec9c0',
   memories_profile: '#c94a6e', space: '#6ab8e0',
   thread_history: '#4a90d9', thread_last_user: '#a8c9ef',
-  attachment_images: '#d9974a',
+  attachment_images: '#d9974a', local_restores: '#b98fe0',
 };
 
 // Explication au survol, par source — même forme de lookup que CTX_PALETTE
@@ -7632,6 +7715,7 @@ const CTX_EXPLAIN = {
   // pour que le test d'alignement continue de lire une string.
   space: 'Tout ce qui décrit l\'Espace actif : sa description et les souvenirs qui lui sont rattachés.',
   summaries: 'Les résumés de conversations passées jugés pertinents pour ce message.',
+  local_restores: 'Les écritures de fichiers que l\'utilisateur a défaites ou refaites depuis le tour précédent, dites une fois au modèle.',
   skills_context: 'La liste des skills à déclenchement automatique, avec leur description — pas leur contenu.',
   mcp_instructions: 'Les consignes d\'usage publiées par les serveurs MCP branchés, pour leurs propres outils.',
   tool_definitions: 'La description de chaque outil disponible et de ses paramètres, au format attendu par l\'API.',
@@ -7732,11 +7816,15 @@ function syncContextCounter() {
   // Pilule = photo du dernier envoi réel (lot Bbis) : sans `≈` quand
   // l'usage API a calibré le manifeste (m.real), avec `≈` sinon (estimé
   // chars/4 — simulation à froid TOUJOURS estimée, apiUsage y est null).
-  let label = (m.real ? '' : '≈ ') + m.totalTokens + ' tok';
+  // Total arrondi (compactTokenCount) ; le compte exact est dans l'inspecteur.
+  // Forme courte (palier 2 de fitComposerRow) : sans « tok ».
+  let short = (m.real ? '' : '≈ ') + compactTokenCount(m.totalTokens);
+  let label = short + ' tok';
   const counter = $('ctx-counter');
   if (win) {
     const pct = Math.round((m.totalTokens / win) * 100);
     label += ' (' + pct + '%)';
+    short += ' (' + pct + '%)';
     if (counter) {
       const ratio = m.totalTokens / win;
       counter.classList.toggle('ctx-counter-warn', ratio >= CONTEXT_WINDOW_WARN_RATIO && ratio < 1);
@@ -7751,6 +7839,8 @@ function syncContextCounter() {
   // avoir à ouvrir l'inspecteur.
   if (counter) counter.classList.toggle('ctx-counter-midturn', !!_lastContextManifestMidTurn);
   el.textContent = label;
+  const shortEl = $('ctx-counter-label-short');
+  if (shortEl) shortEl.textContent = short;
 
   // Liseré de cache sur la pilule elle-même : même donnée que la barre de
   // l'inspecteur (usageDerived), pour un aperçu sans ouvrir le drawer.
@@ -8545,7 +8635,7 @@ function syncSpaceBadgeTip(badge) {
   setTip(badge, detail ? { label: 'Espace actuel', detail: detail } : 'Espace actuel');
 }
 
-// Applique un état de badge ('working' | 'unread' | null) sur un porteur. Un
+// Applique un état de badge ('working' | 'unread' | 'asking' | null) sur un porteur. Un
 // seul point d'écriture DOM pour les quatre surfaces (ligne de conversation,
 // ligne d'Espace, sélecteur replié, hamburger) : l'apparence est entièrement
 // portée par le CSS, ce qui garantit qu'aucune surface ne dérive.
@@ -8553,6 +8643,7 @@ function applyActivityBadge(el, state) {
   if (!el) return;
   el.classList.toggle('working', state === 'working');
   el.classList.toggle('unread', state === 'unread');
+  el.classList.toggle('asking', state === 'asking');
   el.hidden = !state;
 }
 

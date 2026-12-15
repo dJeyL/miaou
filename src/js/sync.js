@@ -169,9 +169,12 @@ function routeMessage(env, ctx) {
         ? { action: 'rehydrate', convId: p.convId, spaceId: p.spaceId, reason: p.reason || null }
         : { action: 'render-list', convId: p.convId, spaceId: p.spaceId };
     case 'conv-deleted':
+      // `deleted` : une génération de CET onglet peut tourner sur une
+      // conversation non affichée (seconde relecture, n° 14) ; multitab.js
+      // l'arrête comme pour `conv-gone`.
       return isDisplayed
         ? { action: 'conv-gone', convId: p.convId }
-        : { action: 'render-list', convId: p.convId, spaceId: p.spaceId };
+        : { action: 'render-list', convId: p.convId, spaceId: p.spaceId, deleted: true };
     case 'space-changed':
       return { action: 'space-list', spaceId: p.spaceId };
     case 'settings-updated':

@@ -384,7 +384,11 @@ nommé quand c'est lui qui décide.
 ## UI
 
 - **Compteur compact** : `#ctx-counter` dans `.composer-selectors`, rangée du bas du cadre de saisie (à droite des
-  pills modèle/raisonnement), `≈ N tok` (+ `%` si `contextWindowFor` connu,
+  pills modèle/raisonnement), `≈ N tok` (+ `%` si `contextWindowFor` connu ;
+  N arrondi par `compactTokenCount` — « 845 », « 13,9k » avec une décimale
+  sous 100k pour qu'une évacuation d'une centaine de tokens reste visible,
+  « 145k » au-delà, compte exact dans l'inspecteur ; « tok » retiré au palier
+  2 de `fitComposerRow` ;
   classe `.ctx-counter-warn` entre `CONTEXT_WINDOW_WARN_RATIO` et 100 %,
   `.ctx-counter-over` à 100 % ou plus, `.ctx-counter-midturn` — bordure en
   tirets, cumulable avec les deux précédentes — tant que le total affiché est

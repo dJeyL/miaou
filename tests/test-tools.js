@@ -2735,6 +2735,16 @@ describe('Révision MCP 2026-07-28 — mcpRequestShape', function() {
     expect(p._meta['io.modelcontextprotocol/clientCapabilities']).toEqual({});
     expect(p._meta['io.modelcontextprotocol/clientInfo']).toEqual({ name: 'miaou', version: '2' });
   });
+  it('moderne : capacités client posées par l\'appelant, copiées', function() {
+    var caps = { elicitation: { form: {} } };
+    var p = mcpRequestShape('modern', 'tools/call', { name: 'x' }, caps).params;
+    expect(p._meta['io.modelcontextprotocol/clientCapabilities']).toEqual({ elicitation: { form: {} } });
+    expect(p._meta['io.modelcontextprotocol/clientCapabilities'] === caps).toBe(false);
+  });
+  it('legacy : capacités ignorées, params intacts', function() {
+    var params = { name: 'x' };
+    expect(mcpRequestShape('legacy', 'tools/call', params, { elicitation: {} }).params).toBe(params);
+  });
   it('moderne : params copiés, jamais mutés, et un _meta existant conservé', function() {
     var params = { name: 'x', arguments: { a: 1 }, _meta: { 'vendor/k': 'v' } };
     var p = mcpRequestShape('modern', 'tools/call', params).params;

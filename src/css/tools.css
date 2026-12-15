@@ -339,3 +339,205 @@
   font-size: 10.5px;
   overflow-wrap: anywhere;
 }
+
+/* ═══ Question d'un serveur MCP en cours d'appel (mcp-elicit.js, lot AY) ═══
+   Variante de .proposal-card (drawers.css), posée au bas du fil sous l'overlay
+   de confirmation. Sélecteurs doublés : la base est chargée avant ce fichier,
+   mais une règle nue perdrait contre un composant chargé plus tard. Pleine
+   largeur du fil : une carte calée sur son contenu changerait de largeur d'une
+   question à l'autre. */
+.memory-proposals.mcp-question-wrap { width: 100%; box-sizing: border-box; }
+.proposal-card.mcp-question { gap: 9px; }
+.mcp-question .mcp-q-head { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.mcp-question .mcp-q-icon { display: inline-flex; color: var(--accent); flex: none; }
+.mcp-question .mcp-q-title { font-weight: 600; flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.mcp-question .mcp-q-chip { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.mcp-question .mcp-q-message { font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--text); }
+/* Question reposée après expiration : ton « warning » des callouts. */
+.mcp-question .mcp-q-expired {
+  border-left: 3px solid var(--callout-warning);
+  background: color-mix(in srgb, var(--callout-warning) 8%, transparent);
+  padding: 7px 10px;
+  border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  font-size: 12px; line-height: 1.5; color: var(--text);
+}
+.mcp-question .mcp-q-form { display: flex; flex-direction: column; gap: 8px; }
+.mcp-question .mcp-q-field { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+.mcp-question .mcp-q-field input {
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+  padding: 5px 8px; color: var(--text); font: inherit; font-size: 12.5px;
+}
+/* Énumération en boutons radio (cases pour un choix multiple) : MIAOU n'emploie
+   pas de <select> natif. */
+.mcp-question .mcp-q-radios { border: 0; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+.mcp-question .mcp-q-radios legend { font-size: 12px; color: var(--text-2); margin-bottom: 3px; padding: 0; }
+.mcp-question .mcp-q-radios label,
+.mcp-question .mcp-q-check { display: flex; align-items: center; gap: 7px; color: var(--text); font-size: 12.5px; cursor: pointer; }
+.mcp-question .mcp-q-radios input,
+.mcp-question .mcp-q-check input { accent-color: var(--accent); margin: 0; }
+.mcp-question .mcp-q-hint { font-size: 11px; color: var(--text-3); }
+.mcp-question .mcp-q-error { font-size: 11.5px; color: var(--err-soft); }
+.mcp-question .mcp-q-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.mcp-question .mcp-q-why { font-size: 11px; color: var(--text-3); flex-basis: 100%; line-height: 1.45; }
+.mcp-question .mcp-q-fallback { font-size: 11px; color: var(--text-3); }
+
+/* Carte riche d'un serveur `local` (mcp-local-card.js, lot AY-2c) : forme
+   figée par la maquette d'AY-2 (R8). Texte de fichier en monospace sans
+   ligatures : JetBrains Mono rend « -> » en flèche, ce qui ment sur les octets. */
+.mcp-question .mcp-q-icon .local-icon { width: 15px; height: 15px; }
+.mcp-question .mcp-q-chip b { color: var(--text-2); font-weight: 500; }
+.mcp-question .lq-path,
+.mcp-question .lq-diff,
+.mcp-question .lq-msg,
+.mcp-question .lq-kv code,
+.mcp-question .lq-files { font-family: var(--mono); font-variant-ligatures: none; }
+.mcp-question .lq-path { font-size: 12px; color: var(--text); overflow-wrap: anywhere; }
+.mcp-question .lq-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 3px 12px; font-size: 12px; margin: 0; }
+.mcp-question .lq-kv dt { color: var(--text-3); }
+.mcp-question .lq-kv dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
+.mcp-question .lq-kv code { font-size: 11.5px; }
+.mcp-question .lq-msg {
+  font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; margin: 0;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
+  padding: 6px 8px; color: var(--text);
+}
+.mcp-question .lq-files { list-style: none; margin: 0; padding: 0; font-size: 11.5px; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
+.mcp-question .lq-files .st { display: inline-block; width: 16px; color: var(--text-3); }
+.mcp-question .lq-files .st-A { color: var(--ok); }
+.mcp-question .lq-files .st-D { color: var(--err-soft); }
+.mcp-question .lq-files .st-M,
+.mcp-question .lq-files .st-R { color: var(--pending); }
+.mcp-question .lq-commits { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
+.mcp-question .lq-commits code { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-right: 8px; }
+.mcp-question .lq-note { font-size: 11.5px; color: var(--text-3); }
+/* Avertissement (hooks, historique complet, arbre perdu, plafond) : ton
+   « warning » des callouts, ni le rouge d'erreur ni celui du mode dangereux. */
+.mcp-question .lq-warn {
+  border-left: 3px solid var(--callout-warning);
+  background: color-mix(in srgb, var(--callout-warning) 8%, transparent);
+  padding: 7px 10px; border-radius: 0 var(--r-sm) var(--r-sm) 0;
+  font-size: 12px; line-height: 1.5; color: var(--text); overflow-wrap: anywhere;
+}
+.mcp-question .lq-warn b { color: var(--callout-warning); }
+.mcp-question .lq-warn code { font-family: var(--mono); font-size: 11px; }
+.mcp-question .lq-diff {
+  font-size: 11.5px; line-height: 1.5; background: var(--surface);
+  border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden;
+}
+.mcp-question .lq-diff-body { overflow-x: auto; }
+.mcp-question .lq-diff .ln { display: block; padding: 0 8px; white-space: pre; min-width: max-content; }
+.mcp-question .lq-diff .ln[hidden] { display: none; }
+.mcp-question .lq-diff .ln-add { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--text); }
+.mcp-question .lq-diff .ln-del { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--text); }
+.mcp-question .lq-diff .ln-hunk { color: var(--text-3); background: var(--surface-2); }
+.mcp-question .lq-diff .ln-file { color: var(--text-2); font-weight: 500; background: var(--surface-2); }
+.mcp-question .lq-diff .ln-ctx { color: var(--text-2); }
+.mcp-question .lq-diff-more {
+  display: block; width: 100%; text-align: left; background: var(--surface-2); border: 0;
+  border-top: 1px solid var(--border); color: var(--text-2); font: inherit; font-family: var(--sans);
+  font-size: 11px; padding: 4px 8px; cursor: pointer;
+}
+.mcp-question .lq-diff-more:hover { color: var(--accent); }
+.mcp-question .lq-diff-cut {
+  padding: 4px 8px; font-family: var(--sans); font-size: 11px; color: var(--pending);
+  background: var(--surface-2); border-top: 1px solid var(--border);
+}
+/* « Détail technique » : chevron des acks (.mcp-chevron), retourné à l'ouverture. */
+.mcp-question .lq-tech { font-size: 11px; color: var(--text-3); }
+.mcp-question .lq-tech summary { cursor: pointer; list-style: none; display: inline-flex; align-items: center; gap: 4px; }
+.mcp-question .lq-tech summary::-webkit-details-marker { display: none; }
+.mcp-question .lq-tech .mcp-chevron { padding: 1px 0 0; }
+.mcp-question .lq-tech summary:hover .mcp-chevron { opacity: 1; }
+.mcp-question .lq-tech .lq-kv { margin-top: 5px; font-size: 11px; }
+
+/* Carte d'une commande (lot AY-3b) : commande en chasse fixe, réseau ouvert
+   en ambre, avertissements CONSULTATIFS en liste neutre (ils ne décident rien :
+   ni encadré « warning » ni rouge), portée de « défaire ». */
+.mcp-question .lq-cmd { font-family: var(--mono); font-variant-ligatures: none; }
+.mcp-question .lq-kv .lq-net-on { color: var(--callout-warning); font-weight: 500; }
+.mcp-question .lq-hints { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--text-2); }
+.mcp-question .lq-hints-title { font-size: 10.5px; color: var(--text-3); text-transform: uppercase; letter-spacing: .05em; }
+.mcp-question .lq-hints ul { margin: 0; padding: 0; }
+.mcp-question .lq-hints li { margin-left: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.mcp-question .lq-scope { font-size: 12px; color: var(--text-2); overflow-wrap: anywhere; }
+.mcp-question .lq-scope code { font-family: var(--mono); font-size: 11.5px; font-variant-ligatures: none; }
+.mcp-question .lq-scope.lq-scope-none { color: var(--pending); }
+
+/* Accord par préfixe (E13) : lien « élargir… » au bout de la ligne de
+   « Toujours », mots cliquables (allumés = dans l'accord, grisés = coupe
+   refusée sur un lanceur), encadré ambre « Portée de l'accord ». */
+.mcp-question .mcp-q-why .lq-widen {
+  font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer;
+  text-decoration: underline dotted; text-underline-offset: 2px; white-space: nowrap;
+}
+.mcp-question .mcp-q-why .lq-widen:hover { text-decoration-style: solid; }
+.mcp-question .lq-words { display: flex; flex-wrap: wrap; gap: 4px; font-family: var(--mono); font-size: 12px; font-variant-ligatures: none; }
+.mcp-question .lq-words button {
+  font: inherit; padding: 2px 6px; border-radius: var(--r-sm); border: 1px solid var(--border);
+  background: var(--surface); color: var(--text-3); cursor: pointer; max-width: 100%; overflow-wrap: anywhere; text-align: left;
+}
+.mcp-question .lq-words button.on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.mcp-question .lq-words button:disabled { cursor: default; opacity: .55; }
+.mcp-question .lq-words-help { font-size: 11px; color: var(--text-3); margin-top: 4px; line-height: 1.45; }
+.mcp-question .lq-hints.lq-amber li { color: var(--callout-warning); }
+/* Commande sans bac à sable (AY-4, F3/F4) : l'avertissement de « Toujours »
+   sous sa ligne, en ambre. */
+.mcp-question .mcp-q-why .lq-why-warn { display: block; margin-top: 4px; color: var(--callout-warning); }
+
+/* Verdict en queue d'ack : le refus en rouge doux. */
+.tool-ack .ack-approval.refused { color: var(--err-soft); }
+/* Écriture exécutée sans question sous « Tout accepter » (serveur `local`) :
+   bord rouge et marque, persistés avec l'ack (champ allAccepted). */
+.tool-ack.ack-danger { border-left-color: var(--err); }
+.tool-ack .ack-all-accepted {
+  flex-shrink: 0; margin-left: 6px; font-size: 10.5px; color: var(--err);
+  border: 1px solid var(--err-bd); border-radius: 100px; padding: 0 6px; white-space: nowrap;
+}
+
+/* ── Défaire / refaire une écriture `local` (lot AY-2d, mcp-local-restore.js) ──
+   Bilan « défait » en queue d'ack, confirmation EN LIGNE sous l'ack (passe à
+   la ligne : l'ack est une rangée flex). Pas de rouge : le geste se refait. */
+.tool-ack.has-local-confirm { flex-wrap: wrap; }
+.tool-ack .ack-local-done { flex-shrink: 0; font-size: 11px; color: var(--text-3); }
+.tool-ack .ack-undo.ack-local-restore:disabled { cursor: default; opacity: .5; text-decoration: none; }
+.tool-ack .ack-local-confirm {
+  flex-basis: 100%;
+  margin: 4px 0 4px 4px; padding: 9px 11px;
+  border: 1px solid var(--border-2); background: var(--surface-2); border-radius: var(--r);
+  font-size: 12px; line-height: 1.5; color: var(--text-2);
+  display: flex; flex-direction: column; gap: 8px; overflow-wrap: anywhere;
+}
+.tool-ack .ack-local-confirm code { font-family: var(--mono); font-size: 11px; color: var(--text); font-variant-ligatures: none; }
+.tool-ack .ack-local-confirm b { color: var(--text); }
+.tool-ack .ack-local-confirm-warn {
+  border-left: 3px solid var(--callout-warning);
+  background: color-mix(in srgb, var(--callout-warning) 8%, transparent);
+  padding: 7px 10px; border-radius: 0 var(--r-sm) var(--r-sm) 0; color: var(--text);
+}
+.tool-ack .ack-local-confirm-warn b { color: var(--callout-warning); }
+.tool-ack .ack-local-confirm-error { color: var(--err); }
+.tool-ack .ack-local-confirm-actions { display: flex; gap: 8px; }
+/* Commande (lot AY-3b) : code de sortie en queue (rouge doux s'il n'est pas
+   nul), « bloqué · n » et « dépôt défait » en ton « warning » — ce n'est pas un
+   échec —, dépliables sur leurs exemples sous l'ack. */
+.tool-ack .ack-local-exit { flex-shrink: 0; margin-left: 6px; font-size: 11px; color: var(--text-3); font-family: var(--mono); white-space: nowrap; }
+.tool-ack .ack-local-exit.is-error { color: var(--err-soft); }
+.tool-ack .ack-local-blocked-tag {
+  flex-shrink: 0; margin-left: 6px; font-size: 10.5px; color: var(--callout-warning); white-space: nowrap;
+  border: 1px solid color-mix(in srgb, var(--callout-warning) 45%, transparent); border-radius: 100px;
+  padding: 0 6px; background: none; cursor: pointer; font-family: var(--sans);
+}
+.tool-ack .ack-local-blocked-tag:hover,
+.tool-ack .ack-local-blocked-tag[aria-expanded="true"] { background: color-mix(in srgb, var(--callout-warning) 10%, transparent); }
+.tool-ack.has-local-blocked { flex-wrap: wrap; }
+.tool-ack .ack-local-blocked {
+  flex-basis: 100%;
+  margin: 4px 0 4px 4px; padding: 8px 11px;
+  border: 1px solid var(--border-2); background: var(--surface-2); border-radius: var(--r);
+  font-size: 11.5px; color: var(--text-2); display: flex; flex-direction: column; gap: 4px;
+}
+.tool-ack .ack-local-blocked ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.tool-ack .ack-local-blocked li { display: flex; gap: 8px; min-width: 0; }
+.tool-ack .ack-local-blocked code { font-family: var(--mono); font-size: 11px; color: var(--text); font-variant-ligatures: none; overflow-wrap: anywhere; min-width: 0; }
+.tool-ack .ack-local-op { color: var(--text-3); flex: none; min-width: 150px; }
+.tool-ack .ack-local-foot { color: var(--text-3); font-size: 10.5px; line-height: 1.45; }

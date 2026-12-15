@@ -110,6 +110,11 @@
      fragment court, mais vibre sur fond sombre quand il colore une phrase
      entière. Même esprit que --ctx-over (état persistant, pas alerte). */
   --err-soft:   #d96a6a;
+  /* Bord et fond du mode dangereux « Tout accepter » (serveur `local`) :
+     l'accent étant orange, le danger ne peut pas être l'accent ; il prend
+     --err, en bord franc et fond très dilué. */
+  --err-bd:     rgba(255, 93, 93, .45);
+  --err-dim:    rgba(255, 93, 93, .12);
   /* Encadrés > [!NOTE] & co. (chat.css) : teintes FIXES, celles de GitHub, hors
      palette — le bleu de « Remarque » se confondrait sinon avec l'accent de la
      palette bleue. Seule la luminosité les fait varier (theme-light.css). */

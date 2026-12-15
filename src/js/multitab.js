@@ -191,6 +191,14 @@ function applySyncDecision(d) {
       // liste et vivent dans le cache d'étage 1 : sans relecture, la sidebar
       // afficherait un titre périmé jusqu'au prochain reload.
       if (d.convId == null) { renderConvList(); return; }
+      if (d.deleted) {
+        // Supprimée ailleurs, non affichée ici, mais une génération de CET
+        // onglet peut y tourner en arrière-plan et attendre une question de
+        // son serveur : abandon et arrêt, comme `conv-gone` (seconde
+        // relecture, n° 14).
+        if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(d.convId);
+        if (generationFor(d.convId)) abortStream(d.convId);
+      }
       refreshConversationFromDB(d.convId)
         .then(function() { renderConvList(); })
         .catch(function(e) { console.error('[miaou] render-list:', e && e.message); });
@@ -202,6 +210,11 @@ function applySyncDecision(d) {
       // le fait deleteConv local sur la conv courante. (Notice riche : reléguée
       // à l'infra bandeau du soft-lock ; ici retour à l'accueil, non destructif.)
       // Même prédicat que 'rehydrate' depuis T-1a (cf. ci-dessus).
+      // Une génération de CET onglet sur la conversation supprimée qui attend
+      // une question de son serveur ne finirait jamais, et l'action resterait
+      // en file pour toujours (relecture M1-2) : question abandonnée, arrêt.
+      if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(d.convId);
+      if (generationFor(d.convId)) abortStream(d.convId);
       if (_activeGenerations.size) { _queueSyncAction(d); return; }
       resetToEmpty();
       return;

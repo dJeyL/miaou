@@ -15,7 +15,9 @@
 //   D. texte suivi en direct par setTip ; clic qui masque ; réaffichage (nouveau texte
 //      sous le pointeur → réaffichage) ;
 //   E. Échap consommé : la bulle se ferme, le drawer ouvert derrière reste
-//      ouvert (témoin : sans bulle, Échap ferme le drawer) ; Shift seul ne
+//      ouvert (témoin : sans bulle, Échap ferme le drawer) ; sauf bulle d'un
+//      élément derrière une modale ouverte : Échap ferme aussi la modale
+//      (témoin : porteur dans la modale, consommé) ; Shift seul ne
 //      masque pas (AH-2 : l'infobulle d'export s'ajuste sous Shift), une
 //      lettre masque ;
 //   F. focus clavier → bulle ; clic → pas de bulle une fois le pointeur parti ;
@@ -230,6 +232,48 @@ check('Échap consommé : le drawer reste ouvert', await page.evaluate(() => doc
 await page.keyboard.press('Escape');
 await page.waitForTimeout(250);
 check('second Échap (plus de bulle) : le drawer se ferme', !(await page.evaluate(() => document.getElementById('drawer').classList.contains('show'))));
+// Modale ouverte PENDANT qu'une bulle d'un élément de derrière est affichée
+// (pointeur resté dessus) : Échap ferme la bulle ET revient à la modale. Témoin :
+// bulle d'un porteur DANS la modale, Échap consommé, la modale reste.
+// Bulle d'un élément de DERRIÈRE une modale ouverte (cas mesuré une fois sur
+// dix dans verify-mcp-local-shell.mjs, non reproduit ici par le survol : la
+// bulle y est donc forcée). (1) Elle ne s'affiche pas sur la modale ; (2) déjà
+// affichée, Échap la ferme ET revient à la modale. Témoin : porteur DANS la
+// modale, Échap consommé.
+await park();
+await page.evaluate(() => openLocalNetDialog());
+await page.evaluate(() => showTipNow(document.getElementById('vt-b')));
+check('modale : pas de bulle pour un porteur de derrière', await page.evaluate(() => document.getElementById('local-net-dialog').open)
+  && !(await tip()).visible);
+// Bulle DÉJÀ là sous la modale (affichée avant que la garde ne puisse jouer) :
+// la garde d'affichage neutralisée le temps de l'afficher — le survol et le
+// focus de showModal rendaient cet état aléatoire.
+await page.evaluate(() => {
+  const guard = window.tipOwnerBehindModal;
+  window.tipOwnerBehindModal = () => false;
+  try { showTipNow(document.getElementById('vt-b')); } finally { window.tipOwnerBehindModal = guard; }
+});
+check('modale : prémisse, ouverte et bulle de derrière visible', await page.evaluate(() => document.getElementById('local-net-dialog').open)
+  && (await tip()).visible);
+await page.keyboard.press('Escape');
+await page.waitForTimeout(250);
+// La modale rend ensuite le focus à l'élément qu'elle avait pris : sa bulle
+// de focus clavier peut s'afficher (scénario F). Ce qui compte : la bulle de
+// DERRIÈRE est partie, et la modale est fermée.
+const afterEsc = await tip();
+check('modale : Échap ferme la bulle de derrière ET la modale', !(afterEsc.visible && afterEsc.text === 'Infobulle B')
+  && !(await page.evaluate(() => document.getElementById('local-net-dialog').open)), afterEsc);
+await page.evaluate(() => { openLocalNetDialog(); setTip(document.getElementById('local-net-cancel'), 'Dans la modale'); });
+await park();
+await page.waitForTimeout(consts.warm + 100);
+c = await center('#local-net-cancel');
+await page.mouse.move(c.x, c.y);
+check('modale, témoin : bulle d\'un porteur de la modale', await waitVisible('Dans la modale'));
+await page.keyboard.press('Escape');
+await page.waitForTimeout(250);
+check('modale, témoin : Échap consommé, la modale reste ouverte', !(await tip()).visible
+  && await page.evaluate(() => document.getElementById('local-net-dialog').open));
+await page.evaluate(() => { setTip(document.getElementById('local-net-cancel'), ''); closeLocalNetDialog(); });
 await park();
 await page.waitForTimeout(consts.warm + 100);
 c = await center('#vt-b');

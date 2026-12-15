@@ -1245,6 +1245,47 @@ function updateMcpSkillApprovals(fn) {
   return saveMcpSkillApprovals(fn(loadMcpSkillApprovals()));
 }
 
+// Clefs d'appairage des serveurs `local` (relecture croisée d'AY, A1) : URL de
+// la carte → clef rendue par `miaou/local/pair`, posée en `Miaou-Local-Key` sur
+// chaque requête vers cette URL (`mcpRpcAttempt`). Le proxy ne sert ses outils
+// `local` qu'à un MIAOU appairé. HORS `EXPORT_KEYS` : un secret de ce
+// navigateur, à refaire ailleurs (un code du terminal du proxy suffit). Relue à
+// chaque requête, sans cache : un autre onglet peut appairer.
+const MCP_LOCAL_KEYS_KEY = 'miaou-mcp-local-keys';
+
+function loadLocalPairingKeys() {
+  try {
+    const o = JSON.parse(localStorage.getItem(MCP_LOCAL_KEYS_KEY));
+    return (o && typeof o === 'object' && !Array.isArray(o)) ? o : {};
+  } catch (e) { return {}; }
+}
+
+function localPairingKeyFor(url) {
+  if (typeof url !== 'string' || !url) return null;
+  const k = loadLocalPairingKeys()[url];
+  return typeof k === 'string' && k ? k : null;
+}
+
+function saveLocalPairingKey(url, key) {
+  const all = loadLocalPairingKeys();
+  all[url] = key;
+  return writeLocalStorage(MCP_LOCAL_KEYS_KEY, JSON.stringify(all));
+}
+
+// Seconde relecture, n° 24 : une clef dont l'URL n'est plus celle d'aucune
+// carte (carte supprimée, URL changée) est retirée — un secret qu'aucun geste
+// n'utilise plus n'a pas à rester dans ce navigateur. Par URL et non par nom :
+// deux cartes vers le même proxy partagent la clef, elle reste tant que l'une
+// existe. Appelée après la suppression et l'enregistrement d'une carte.
+function pruneLocalPairingKeys() {
+  const all = loadLocalPairingKeys();
+  const used = new Set(loadMcpServers().map(s => s.url));
+  const gone = Object.keys(all).filter(url => !used.has(url));
+  if (!gone.length) return true;
+  gone.forEach(url => { delete all[url]; });
+  return writeLocalStorage(MCP_LOCAL_KEYS_KEY, JSON.stringify(all));
+}
+
 // Défauts GLOBAUX de désactivation de serveurs MCP (sélecteur du composer,
 // mcp-select.js) : liste de clés DÉSACTIVÉES, même forme que le champ
 // `mcpDisabled` d'une conversation. Une conversation qui n'en porte pas encore

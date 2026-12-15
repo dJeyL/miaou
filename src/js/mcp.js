@@ -50,6 +50,14 @@ const MCP_UNSUPPORTED_VERSION_CODE = -32022;
 // Identité annoncée par MIAOU, dans `initialize` comme dans l'enveloppe moderne.
 const MCP_CLIENT_INFO = { name: 'miaou', version: '2' };
 
+// Codes JSON-RPC du multi-round-trip (MRTR) de la révision 2026-07-28 :
+// `-32021`, capacité client requise et non déclarée (un outil qui demande une
+// approbation à un client qui ne déclare pas l'élicitation) ; `-32602`,
+// paramètres invalides, que le proxy rend aussi à un rejeu dont le
+// `requestState` a expiré ou ne vaut plus (proxy redémarré).
+const MCP_MISSING_CLIENT_CAPABILITY_CODE = -32021;
+const MCP_INVALID_PARAMS_CODE = -32602;
+
 // Code d'erreur machine partagé avec le serveur mcp_docs (brief D) : un
 // `ref` inconnu sans `content_b64` fourni. Porté dans `error.data.code` (slot
 // applicatif standard JSON-RPC 2.0, cf. mcpRpcAttempt) — UNE seule constante,
@@ -180,12 +188,17 @@ function encodeMcpHeaderValue(value) {
 // `_meta` réservée dans `params`. `params` est COPIÉ, jamais muté : l'appelant
 // garde ses arguments (le hook d'inflation les réutilise pour un rejeu), et un
 // `_meta` qu'il aurait posé est conservé, nos trois clés réservées en plus.
-function mcpRequestShape(era, method, params) {
+//
+// `clientCapabilities` : vide par défaut. La révision les déclare PAR REQUÊTE,
+// et seul `callRemoteTool` en pose (l'élicitation, cf. mcp-elicit.js) : un
+// `resources/read` ou un `prompts/get` qui recevrait une question n'aurait
+// personne pour y répondre. Copiées, comme `params`.
+function mcpRequestShape(era, method, params, clientCapabilities) {
   if (era !== 'modern') return { headers: {}, params: params };
   const p = Object.assign({}, params || {});
   p._meta = Object.assign({}, p._meta || {}, {
     'io.modelcontextprotocol/protocolVersion': MCP_MODERN_PROTOCOL_VERSION,
-    'io.modelcontextprotocol/clientCapabilities': {},
+    'io.modelcontextprotocol/clientCapabilities': Object.assign({}, clientCapabilities || {}),
     'io.modelcontextprotocol/clientInfo': Object.assign({}, MCP_CLIENT_INFO),
   });
   const headers = { 'MCP-Protocol-Version': MCP_MODERN_PROTOCOL_VERSION, 'Mcp-Method': method };
@@ -343,13 +356,17 @@ async function mcpRpcAttempt(server, method, params, opts) {
   const timer = setTimeout(() => ctrl.abort(), tmo);
   const st = _remoteStatus[server.name];
   const era = o.era || (st && st.era) || 'legacy';
-  const shape = mcpRequestShape(era, method, params);
+  const shape = mcpRequestShape(era, method, params, o.clientCapabilities);
   const id = o.notify ? undefined : (++_mcpRpcId);
   const body = { jsonrpc: '2.0', method };
   if (!o.notify) body.id = id;
   if (shape.params !== undefined) body.params = shape.params;
   const headers = Object.assign({ 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream' }, shape.headers);
   if (server.authorization_token) headers['Authorization'] = 'Bearer ' + server.authorization_token;
+  // Clef d'appairage du serveur `local` (A1) : posée seulement vers l'URL qui
+  // l'a délivrée, sur toute requête (outils, `miaou/local/*`, redémarrage).
+  const localKey = typeof localPairingKeyFor === 'function' ? localPairingKeyFor(server.url) : null;
+  if (localKey) headers['Miaou-Local-Key'] = localKey;
   const hadSession = era !== 'modern' && !!(st && st.sessionId);
   if (hadSession) headers['Mcp-Session-Id'] = st.sessionId;
   try {
@@ -535,6 +552,9 @@ async function connectMcpServer(server) {
     const lifecycleDeclared = probe.era === 'modern' && mcpDeclaresLifecycleExtension(probe.discover);
     // Extension des secrets volatils (mcp-secrets.js) : même règle.
     const secretsDeclared = probe.era === 'modern' && mcpDeclaresSecretsExtension(probe.discover);
+    // Serveurs `local` (mcp-local.js) : même règle.
+    const localDeclared = probe.era === 'modern' && typeof mcpDeclaresLocalExtension === 'function'
+      && mcpDeclaresLocalExtension(probe.discover);
     const listed = await mcpRpc(s, 'tools/list', {});
     const tools = (listed && Array.isArray(listed.tools)) ? listed.tools : [];
     // Le repli est retiré ICI, une fois, et pas à la composition des
@@ -579,10 +599,12 @@ async function connectMcpServer(server) {
       updateDeclared: updateDeclared,
       lifecycleDeclared: lifecycleDeclared,
       secretsDeclared: secretsDeclared,
+      localDeclared: localDeclared,
     });
     if (updateDeclared && typeof onProxyUpdateServerConnected === 'function') onProxyUpdateServerConnected(s);
     if (lifecycleDeclared && typeof onProxyLifecycleServerConnected === 'function') onProxyLifecycleServerConnected(s);
     if (secretsDeclared && typeof onProxySecretsServerConnected === 'function') onProxySecretsServerConnected(s);
+    if (localDeclared && typeof onProxyLocalServerConnected === 'function') onProxyLocalServerConnected(s);
     // Le sélecteur du composer liste les ENFANTS d'un agrégateur d'après les
     // outils réellement exposés : ils n'existent qu'à partir d'ici. Garde
     // `typeof` — mcp.js est évalué seul par le runner de tests.
@@ -873,14 +895,92 @@ function noteMcpCallSuccess(serverName) {
   if (typeof syncAuthorizationPending === 'function') syncAuthorizationPending();
 }
 
-async function callRemoteTool(server, toolName, args, intent, reuseAckEntry) {
+// Questions du serveur en cours d'appel (révision 2026-07-28, multi-round-trip,
+// lot AY) : un outil qui demande une approbation rend un `InputRequiredResult`
+// au lieu de son résultat. La question est posée à l'utilisateur
+// (`answerMcpInputRequests`, mcp-elicit.js), puis l'appel est REJOUÉ, mêmes
+// arguments, avec les réponses et le `requestState` reçu, tel quel. Tout
+// l'échange vit sous CE callRemoteTool, donc sous une seule ligne d'ack, et
+// l'attente de l'humain tient entre deux requêtes : le délai par requête ne
+// la borne pas.
+//
+// `ctx` : contexte d'outil de la génération (convId, spaceId). Il dit où poser
+// la question, et si l'appel vient d'un agent, à qui l'élicitation n'est pas
+// déclarée : personne ne regarde son fil (cf. `mcpToolCallCapabilities`).
+//
+// Rejeu refusé en `-32602` : la question a expiré (600 s côté proxy) ou le
+// proxy a redémarré, sa clé de scellement avec lui. L'appel repart SANS
+// réponse, le serveur repose sa question, et la carte le dit. Jamais de
+// réponse réappliquée d'office : ce qui est approuvé a pu changer entre-temps.
+async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx) {
   const fullName = server.name + '__' + toolName;
   const ackEntry = reuseAckEntry || { kind: 'mcp_call', server: server.name, name: fullName };
   if (intent != null) ackEntry.intent = intent;
   if (!reuseAckEntry) _pendingToolAcks.push(ackEntry);   // synchrone — avant tout await
 
   try {
-    const result = await mcpRpc(server, 'tools/call', { name: toolName, arguments: args || {} });
+    const baseParams = { name: toolName, arguments: args || {} };
+    const caps = typeof mcpToolCallCapabilities === 'function' ? mcpToolCallCapabilities(ctx) : {};
+    let params = baseParams;
+    let rounds = 0;
+    let expiredReplays = 0;
+    let expired = false;
+    let approval = null;
+    let result;
+    // Ère vue au dernier état connu (seconde relecture, n° 15) : une
+    // reconnexion (retour de focus) remet `_remoteStatus[…].era` à null le
+    // temps du handshake ; lue nue, elle faisait refuser une question
+    // légitime, accord consommé. Null = inconnue : la dernière ère connue
+    // de cet appel tient ; une ère `legacy` constatée l'emporte toujours.
+    let era = (_remoteStatus[server.name] || {}).era || null;
+    for (;;) {
+      // Mode de la conversation pour un serveur `local` (mcp-local.js) : relu
+      // à CHAQUE round, jamais figé — un accord donné à la question
+      // précédente, ou « Revenir à Demander », vaut dès la requête suivante.
+      const localMeta = typeof localCallMetaFor === 'function' ? localCallMetaFor(server, toolName, ctx) : null;
+      const sent = localMeta ? Object.assign({}, params, { _meta: Object.assign({}, params._meta || {}, localMeta) }) : params;
+      try {
+        result = await mcpRpc(server, 'tools/call', sent, { clientCapabilities: caps });
+      } catch (e) {
+        if (params !== baseParams && e && e.rpcCode === MCP_INVALID_PARAMS_CODE
+          && expiredReplays < MCP_INPUT_EXPIRED_REPLAYS_MAX) {
+          expiredReplays++;
+          expired = true;
+          params = baseParams;
+          continue;
+        }
+        throw e;
+      }
+      if (!(typeof mcpIsInputRequired === 'function' && mcpIsInputRequired(result))) break;
+      // Relecture M1-3 : une question reçue sans que l'élicitation ait été
+      // déclarée (agent, hors conversation, ère legacy, où rien ne part au
+      // fil) n'est jamais présentée : la garantie « rien pour un agent » ne
+      // dépend pas d'un serveur qui respecte -32021.
+      const st = _remoteStatus[server.name];
+      if (st && st.era) era = st.era;
+      if (!caps.elicitation || era !== 'modern') {
+        ackEntry.error = true;
+        return { content: [{ type: 'text', text: mcpQuestionUnavailableText(fullName, ctx) }], isError: true, ackEntry };
+      }
+      if (++rounds > MCP_INPUT_ROUNDS_MAX) {
+        ackEntry.error = true;
+        return { content: [{ type: 'text', text: mcpInputRoundsExceededText(fullName) }], isError: true, ackEntry };
+      }
+      const answered = await answerMcpInputRequests(server, toolName, result, ctx, { expired: expired });
+      expired = false;
+      if (answered.verdict) approval = answered.verdict;
+      // « Toujours dans cette conversation » : l'accord est gardé AVANT le
+      // rejeu, qui le porte déjà dans son `_meta`.
+      if (answered.verdict === 'conversation' && typeof noteLocalGrant === 'function') noteLocalGrant(server, toolName, ctx, answered.grantCard, answered.grantCut);
+      if (!answered.responses) {
+        // Abandon (génération arrêtée, question illisible) : rien n'est
+        // renvoyé au serveur, qui n'a rien en vol entre deux requêtes.
+        ackEntry.error = true;
+        if (approval) ackEntry.approval = approval;
+        return { content: [{ type: 'text', text: answered.text }], isError: true, ackEntry, approval };
+      }
+      params = mcpReplayParams(baseParams, answered.responses, result && result.requestState);
+    }
     const content = (result && Array.isArray(result.content)) ? result.content : [];
     const nonText = content.filter(b => b && b.type !== 'text');
     if (nonText.length) _pendingToolBlocks.push.apply(_pendingToolBlocks, nonText);
@@ -903,6 +1003,27 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry) {
     // porte, `content` n'en voit rien.
     const out = { content, isError: !!(result && result.isError), ackEntry };
     if (result && result._meta && typeof result._meta === 'object') out._meta = result._meta;
+    // Réponse donnée à une question du serveur : en queue d'ack, persistée
+    // (ACK_COPY_FIELDS), jamais envoyée au modèle — le résultat de l'outil
+    // lui dit déjà ce qui s'est passé.
+    if (approval) out.approval = approval;
+    // Écriture d'un serveur `local` passée sans question sous « Tout
+    // accepter » : marque persistée sur l'ack (mode effectif lu dans le
+    // résultat, pas celui envoyé, cf. localRanUnrestricted).
+    // Seulement pour un outil servi par un serveur `local` (relecture M2-4) :
+    // un autre serveur qui poserait ce `mode` allumait la marque rouge.
+    if (!out.isError && typeof localRanUnrestricted === 'function' && localServesTool(server.name, toolName)
+        && localRanUnrestricted(out._meta, approval)) out.allAccepted = true;
+    // Écriture d'un serveur `local` : jeton d'instantané et portée, gardés sur
+    // l'ack pour « défaire » (mcp-local-restore.js). Jamais émis au modèle.
+    if (!out.isError && typeof localWriteOf === 'function' && localServesTool(server.name, toolName)) {
+      const lw = localWriteOf(out._meta, toolName);
+      if (lw) out.localWrite = lw;
+      // Commande : code de sortie, refus du bac à sable, gestes défaits
+      // (marques d'ack). Jamais émis au modèle, qui a le texte du résultat.
+      const sh = typeof localShellOf === 'function' ? localShellOf(out._meta, toolName) : null;
+      if (sh) out.localShell = sh;
+    }
     return out;
   } catch (e) {
     ackEntry.error = true;
@@ -918,10 +1039,13 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry) {
     // l'échec. Mêmes arguments que l'appel refusé (ceux du fil, inflation
     // comprise). Jamais depuis un rejeu (`reuseAckEntry`), et sans reconnexion :
     // l'outil existe par construction et une génération tourne.
+    // Appairage perdu ou absent (A1) : le formulaire du code s'affiche ; l'appel,
+    // lui, reste en échec (le code est à lire dans le terminal du proxy).
+    if (errorCode === 'LOCAL_PAIRING_REQUIRED' && typeof noteLocalPairingRequired === 'function') noteLocalPairingRequired(server);
     if (errorCode === SECRET_REQUIRED_ERROR_CODE && !reuseAckEntry && typeof recoverVolatileSecretForCall === 'function'
       && await recoverVolatileSecretForCall(server, e.data && e.data.upstream)) {
       delete ackEntry.error;
-      return callRemoteTool(server, toolName, args, intent, ackEntry);
+      return callRemoteTool(server, toolName, args, intent, ackEntry, ctx);
     }
     // Refus d'autorisation (campagne AB) : le seul code qui doive SURVIVRE au
     // tour, parce qu'il n'appelle pas une décision de rejeu mais une action de
@@ -939,11 +1063,17 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry) {
     // Les refus d'autorisation et de mot de passe reçoivent un texte propre
     // (cf. leurs fonctions) : le message serveur seul s'adresse mal au modèle.
     // Tout autre échec garde la forme historique.
+    // Question refusée faute d'élicitation déclarée : seul un agent est dans ce
+    // cas (le serveur moderne la reçoit sinon à chaque appel), et son texte
+    // doit lui dire quoi faire plutôt que citer une capacité de protocole.
+    const missingCap = !!(e && e.rpcCode === MCP_MISSING_CLIENT_CAPABILITY_CODE);
     const text = errorCode === AUTHORIZATION_REQUIRED_ERROR_CODE
       ? formatAuthorizationRefusalForModel(fullName, serverMessage)
       : errorCode === SECRET_REQUIRED_ERROR_CODE
         ? formatSecretRequiredForModel(fullName, serverMessage)
-        : 'Erreur outil distant ' + fullName + ' : ' + serverMessage;
+        : missingCap && typeof mcpQuestionUnavailableText === 'function'
+          ? mcpQuestionUnavailableText(fullName, ctx)
+          : 'Erreur outil distant ' + fullName + ' : ' + serverMessage;
     return {
       content: [{ type: 'text', text }],
       isError: true,

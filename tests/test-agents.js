@@ -681,6 +681,23 @@ describe('Suppression du parent : cascade et abort actif (X-1, étape 8 / X-c)',
   });
 });
 
+describe('Suppression d\'une conversation qui attend une question (relecture M1-2)', function() {
+  it('la question est abandonnée et la génération arrêtée', function() {
+    localStorage.clear();
+    _activeGenerations.clear();
+    saveConversation({ id: 'q1', title: 'q', timestamp: 1, messages: [] });
+    var answered = 'pas de réponse';
+    _mcpQuestions.set('q1', [{ resolve: function(v) { answered = v; } }]);
+    var aborted = false;
+    _activeGenerations.set('q1', { convId: 'q1', abort: { abort: function() { aborted = true; } } });
+    deleteConv('q1');
+    expect(answered).toBe(null);
+    expect(_mcpQuestions.has('q1')).toBe(false);
+    expect(aborted).toBe(true);
+    _activeGenerations.clear();
+  });
+});
+
 describe('Déplacement : refus si un enfant tourne, emport sinon (X-1, Q6 / X-a)', function() {
   function setup() {
     localStorage.clear();

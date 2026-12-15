@@ -237,7 +237,8 @@ HTML, ou à la synchro multi-onglets.
     il consulte aussi `gen.stopRequested` à la **frontière de tour** (après les
     tool results du tour courant, avant la relance) et sort par le même chemin
     — l'outil déjà en vol va jusqu'au bout (jamais interrompu en plein appel),
-    seul le tour suivant ne part pas. Côté UI, le bouton du composer fait
+    seul le tour suivant ne part pas, ni les appels restants du tour (relecture
+    A6 : garde avant chaque appel, `TOOL_NOT_RUN_AFTER_STOP`). Côté UI, le bouton du composer fait
     office de stop pendant le stream (`onSendBtn()` → `abortStream()`,
     `setComposerStreaming(on)` bascule `.streaming`/icônes `.ic-send`/
     `.ic-stop`) ; pendant l'attente d'un stop différé, `setStopping(true)`
@@ -994,7 +995,13 @@ HTML, ou à la synchro multi-onglets.
       l'await, un appel dont le jeton n'est plus le dernier **abandonne** avant
       de toucher `currentThread`/DOM. Le plus récent (qui relira le store le plus
       frais) gagne. Réentrance bornée, pas de rendu périmé qui écrase un rendu
-      frais (cf. mémoire `await_reentrancy_guard`).
+      frais (cf. mémoire `await_reentrancy_guard`). Le départ vers l'accueil
+      (`resetToEmpty` : « + », Espace changé, conversation affichée supprimée)
+      incrémente aussi le jeton : sans lui, une ouverture en vol (celle
+      qu'`init` lance sans `await` au rechargement) finissait par-dessus
+      l'accueil — thread, titre et mode `local` de la conversation quittée,
+      recopié ensuite dans la nouvelle par `ensureConversation` (lot AY,
+      `verify-mcp-local-mode.mjs` scénario I).
     - **Filet `readonly-off`** : à la fin de génération d'un pair, le récepteur
       relance une rehydratation (`openConversation` du fil affiché) plutôt que de
       se reposer sur le seul `conv-updated` final, dont l'arrivée peut précéder

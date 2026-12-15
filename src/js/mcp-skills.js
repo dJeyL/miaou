@@ -754,7 +754,9 @@ function resolveMcpSkillServer(server, uri, catalogues) {
 function resolveSkillReadTarget(args, catalogues) {
   const a = args || {};
   const uri = typeof a.uri === 'string' ? a.uri.trim() : '';
-  if (!uri) return { kind: 'local', slug: typeof a.slug === 'string' ? a.slug.trim() : '' };
+  const slug = typeof a.slug === 'string' ? a.slug.trim() : '';
+  if (!uri && !slug) return { error: skillReadMissingArgsText(catalogues) };
+  if (!uri) return { kind: 'local', slug: slug };
   if (uri.indexOf('skill://') !== 0) return { error: 'URI de skill invalide : ' + uri + ' (attendu : skill://…).' };
   const res = resolveMcpSkillServer(a.server, uri, catalogues);
   if (res.error) return { error: res.error };
@@ -763,6 +765,30 @@ function resolveSkillReadTarget(args, catalogues) {
   const cov = mcpSkillForUri(cat, uri);
   if (!cov) return { error: 'Le serveur « ' + res.card + ' » ne sert pas ' + uri + '.' };
   return { kind: 'mcp', card: res.card, uri: uri, entry: cov.entry, isSkillMd: cov.isSkillMd };
+}
+
+// Ni slug ni uri. Un « Slug manquant. » sec, mesuré le 2026-12-12 (lot AY) :
+// glm-5.3-flash rappelait l'outil sans argument, 20 fois de suite, faute de
+// savoir quelle forme était attendue. Le refus nomme donc les deux formes, et
+// les arguments exacts des skills MCP servies (bornés), à recopier.
+const SKILL_READ_MISSING_LISTED = 6;
+function skillReadMissingArgsText(catalogues) {
+  const hits = [];
+  for (const card of Object.keys(catalogues || {}).sort()) {
+    for (const e of Array.isArray(catalogues[card]) ? catalogues[card] : []) {
+      if (e && !e.problem && e.uri) hits.push(mcpSkillReadArgsText(card, e.uri));
+    }
+  }
+  if (!Object.keys(catalogues || {}).length) {
+    return 'Argument manquant : passe slug, le slug d\'une skill (obtenu via miaou__skills__list). Rien n\'a été lu.';
+  }
+  let txt = 'Arguments manquants : passe slug pour une skill locale (obtenu via miaou__skills__list), ' +
+    'ou server et uri pour une skill MCP. Rien n\'a été lu.';
+  if (hits.length) {
+    txt += ' Skills MCP servies : ' + hits.slice(0, SKILL_READ_MISSING_LISTED).join(' ; ') +
+      (hits.length > SKILL_READ_MISSING_LISTED ? ' ; et ' + (hits.length - SKILL_READ_MISSING_LISTED) + ' autres (miaou__skills__list).' : '.');
+  }
+  return txt;
 }
 
 // Arguments exacts à repasser pour lire une skill MCP, en une ligne à recopier.

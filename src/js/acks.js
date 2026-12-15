@@ -896,7 +896,7 @@ function _appendAckInspectBtn(wrap, m) {
   // d'un ack à l'autre dans un groupe déplié. En rétro-application le wrap est
   // déjà complet : `appendChild` la mettrait derrière « annuler ». D'où
   // l'insertion AVANT le premier de ces deux-là quand il existe.
-  const after = wrap.querySelector('.ack-undo, .ack-resolved');
+  const after = wrap.querySelector('.ack-undo, .ack-resolved, .ack-local-restore');
   if (after) wrap.insertBefore(insp, after);
   else wrap.appendChild(insp);
   return insp;
@@ -1002,7 +1002,7 @@ function _appendAckAuthorizeLink(wrap, target) {
 
   // Même position que la loupe dans la colonne d'icônes, et pour la même
   // raison : rester alignée d'un ack à l'autre dans un groupe déplié.
-  const after = wrap.querySelector('.ack-undo, .ack-resolved');
+  const after = wrap.querySelector('.ack-undo, .ack-resolved, .ack-local-restore');
   if (after) wrap.insertBefore(box, after);
   else wrap.appendChild(box);
   return box;
@@ -1046,7 +1046,7 @@ function _appendAckSecretBtn(wrap, target) {
   setTip(btn, mcpSecretCardTip(target));
   btn.addEventListener('click', () => openMcpServerCard(target.server));
   box.appendChild(btn);
-  const after = wrap.querySelector('.ack-undo, .ack-resolved');
+  const after = wrap.querySelector('.ack-undo, .ack-resolved, .ack-local-restore');
   if (after) wrap.insertBefore(box, after);
   else wrap.appendChild(box);
   return box;
@@ -1194,7 +1194,15 @@ function refreshAckTail(node, entry) {
   if (!node || !entry) return;
   const label = node.classList && node.classList.contains('ack-label') ? node : node.querySelector('.ack-label');
   if (!label) return;
-  for (const old of label.querySelectorAll('.ack-page, .ack-engine')) old.remove();
+  for (const old of label.querySelectorAll('.ack-page, .ack-engine, .ack-approval, .ack-all-accepted')) old.remove();
+  // Écriture exécutée sans question sous « Tout accepter » (serveur `local`) :
+  // ack bordé de rouge et marqué, à l'écran comme au rechargement.
+  const ackNode = label.closest && label.closest('.tool-ack');
+  if (ackNode) ackNode.classList.toggle('ack-danger', entry.allAccepted === true);
+  // Commande d'un serveur `local` (lot AY-3b) : code de sortie et refus du
+  // bac à sable, juste après le libellé (mcp-local-restore.js). Ici parce que
+  // la queue est reposée à la réponse (settleEarlyAckPending).
+  if (ackNode && typeof appendLocalShellMarks === 'function') appendLocalShellMarks(ackNode, entry);
   const host = label.querySelector('.mcp-breadcrumb-detail') || label;
   // Registre du fil AFFICHÉ (mémo de vue, ui.js) : un nœud n'est peint que pour
   // lui (piège 28). Garde typeof : ui.js n'est pas chargé par tous les tests.
@@ -1211,6 +1219,26 @@ function refreshAckTail(node, entry) {
     // textContent : le nom vient d'un serveur.
     box.appendChild(document.createTextNode(' moteur\u00a0: ' + entry.searchEngine));
     host.appendChild(box);
+  }
+  // Réponse donnée à une question du serveur pendant l'appel (lot AY), en
+  // dernier : c'est le verdict de l'échange. Le refus en rouge doux.
+  const approval = typeof mcpApprovalLabel === 'function' ? mcpApprovalLabel(entry.approval) : '';
+  if (approval) {
+    const box = document.createElement('span');
+    box.className = 'ack-approval' + (entry.approval === 'refuse' || entry.approval === 'declined' ? ' refused' : '');
+    const sep = document.createElement('span');
+    sep.className = 'ack-tail-sep';
+    sep.textContent = '·';
+    box.appendChild(document.createTextNode(' '));
+    box.appendChild(sep);
+    box.appendChild(document.createTextNode(' ' + approval));
+    host.appendChild(box);
+  }
+  if (entry.allAccepted === true) {
+    const tag = document.createElement('span');
+    tag.className = 'ack-all-accepted';
+    tag.textContent = 'tout accepté';
+    label.appendChild(tag);
   }
 }
 
@@ -1280,6 +1308,9 @@ function buildToolAck(m) {
   // donnée, jamais un test de kind ici (cf. refreshAckTail, juste au-dessus).
   refreshAckTail(label, m);
   wrap.appendChild(label);
+  // Le label n'était pas encore dans l'ack quand sa queue a été posée.
+  if (m.allAccepted === true) wrap.classList.add('ack-danger');
+  if (m.localShell && typeof appendLocalShellMarks === 'function') appendLocalShellMarks(wrap, m);
 
   // Téléchargement de la ressource désignée par l'ack (lot V). Placé APRÈS le
   // label et AVANT `undo` : c'est une action sur la cible de l'ack, pas sur
@@ -1374,6 +1405,11 @@ function buildToolAck(m) {
       wrap.appendChild(btn);
     }
   }
+  // « défaire » / « refaire » d'une écriture d'un serveur `local` (lot AY-2d) :
+  // prédicat et rendu dans mcp-local-restore.js, jamais un test de kind ici.
+  // Comme `.ack-dl`, ABSENT des exports : `_formatToolCallHtml` ne passe pas
+  // par ici (il ne dit que le bilan « défait »).
+  if (m.localWrite && typeof appendLocalRestoreAffordance === 'function') appendLocalRestoreAffordance(wrap, m);
   // expand : bouton toggle « voir/masquer » pour les ressources stockées. Le
   // contenu est rendu une seule fois (lazy) dans un conteneur inline.
   // ⚠️ DORMANT / NON BRANCHÉ (audit F, 2026-07-10) : aucune entrée d'ACK_KINDS ne

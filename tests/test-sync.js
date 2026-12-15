@@ -295,3 +295,97 @@ describe('secrets-changed — mot de passe volatil déposé ou oublié ailleurs'
     expect(routeMessage(makeEnvelope('secrets-changed', 'me', { server: 'p' }), CTX)).toEqual({ action: 'ignore-self' });
   });
 });
+
+// Seconde relecture, n° 14 : même abandon pour une conversation NON affichée,
+// supprimée ailleurs pendant qu'une génération de cet onglet y tourne.
+describe('render-list d\'une suppression : génération en arrière-plan arrêtée (n° 14)', function() {
+  function setup() {
+    _activeGenerations.clear();
+    _pendingSyncActions = [];
+    var st = { answered: 'pas de réponse', other: 'pas de réponse', aborted: false };
+    _mcpQuestions.set('fond', [{ resolve: function(v) { st.answered = v; } }]);
+    _mcpQuestions.set('autre', [{ resolve: function(v) { st.other = v; } }]);
+    st.gen = { convId: 'fond', kind: 'stream', abort: { abort: function() { st.aborted = true; } } };
+    _activeGenerations.set('fond', st.gen);
+    return st;
+  }
+  function teardown() {
+    _activeGenerations.clear();
+    _mcpQuestions.clear();
+    _pendingSyncActions = [];
+  }
+  it('routage : la suppression d\'une conversation non affichée le dit (deleted)', function() {
+    var ctx = { tabId: 'me', currentConvId: 'c1', activeSpaceId: 's' };
+    var env = makeEnvelope('conv-deleted', 'other', { convId: 'fond', spaceId: 's' });
+    expect(routeMessage(env, ctx).deleted).toBe(true);
+    var upd = makeEnvelope('conv-updated', 'other', { convId: 'fond', spaceId: 's' });
+    expect(routeMessage(upd, ctx).deleted).toBe(undefined);
+  });
+  it('question abandonnée, stream interrompu ; témoin d\'une autre conversation intact', function() {
+    var st = setup();
+    try {
+      applySyncDecision({ action: 'render-list', convId: 'fond', spaceId: 's', deleted: true });
+      expect(st.answered).toBe(null);
+      expect(st.aborted).toBe(true);
+      expect(st.other).toBe('pas de réponse');
+    } finally { teardown(); }
+  });
+  it('simple mise à jour (sans deleted) : rien d\'arrêté', function() {
+    var st = setup();
+    try {
+      applySyncDecision({ action: 'render-list', convId: 'fond', spaceId: 's' });
+      expect(st.answered).toBe('pas de réponse');
+      expect(st.aborted).toBe(false);
+    } finally { teardown(); }
+  });
+});
+
+// Relecture M1-2, chemin `conv-gone` : la conversation affichée est supprimée
+// dans un autre onglet pendant qu'une génération de CET onglet attend la
+// réponse à une question de son serveur. Sans l'abandon, la question restait
+// en attente pour toujours et l'action en file derrière la génération.
+// La génération reste au registre (son `finally` ne tourne pas ici) : la
+// décision est donc mise en file, ce que le test vérifie aussi.
+describe('conv-gone : génération qui attend une question (relecture M1-2)', function() {
+  function setup(withStream) {
+    _activeGenerations.clear();
+    _pendingSyncActions = [];
+    var st = { answered: 'pas de réponse', other: 'pas de réponse', aborted: false };
+    _mcpQuestions.set('gone', [{ resolve: function(v) { st.answered = v; } }]);
+    _mcpQuestions.set('autre', [{ resolve: function(v) { st.other = v; } }]);
+    st.gen = { convId: 'gone', kind: 'stream', abort: withStream ? { abort: function() { st.aborted = true; } } : null };
+    _activeGenerations.set('gone', st.gen);
+    return st;
+  }
+  function teardown() {
+    _activeGenerations.clear();
+    _mcpQuestions.clear();
+    _pendingSyncActions = [];
+  }
+  it('stream en cours : question abandonnée, stream interrompu, action en file', function() {
+    var st = setup(true);
+    try {
+      applySyncDecision({ action: 'conv-gone', convId: 'gone' });
+      expect(st.answered).toBe(null);
+      expect(_mcpQuestions.has('gone')).toBe(false);
+      expect(st.aborted).toBe(true);
+      expect(_pendingSyncActions.map(function(a) { return a.action; })).toEqual(['conv-gone']);
+    } finally { teardown(); }
+  });
+  it('entre deux tours (pas de stream) : question abandonnée, arrêt demandé', function() {
+    var st = setup(false);
+    try {
+      applySyncDecision({ action: 'conv-gone', convId: 'gone' });
+      expect(st.answered).toBe(null);
+      expect(st.gen.stopRequested).toBe(true);
+    } finally { teardown(); }
+  });
+  it('témoin : la question d\'une autre conversation reste posée', function() {
+    var st = setup(true);
+    try {
+      applySyncDecision({ action: 'conv-gone', convId: 'gone' });
+      expect(st.other).toBe('pas de réponse');
+      expect(_mcpQuestions.has('autre')).toBe(true);
+    } finally { teardown(); }
+  });
+});

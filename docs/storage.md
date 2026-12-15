@@ -578,6 +578,17 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   diffusée par `settings-updated` (clé `mcp-skill-approvals`) et relue sur
   l'événement `storage`. Les approbations de SESSION des skills `dynamic` ne
   sont pas ici : en mémoire, propres à l'onglet (`mcp-skills.js`).
+- `miaou-mcp-local-keys` : clefs d'appairage des serveurs `local` du proxy
+  (relecture croisée d'AY, A1), `{ <URL de carte>: <clef> }`, écrite par
+  `saveLocalPairingKey` à l'issue de `miaou/local/pair` et posée en en-tête
+  `Miaou-Local-Key` sur chaque requête vers cette URL (`mcpRpcAttempt`, relue à
+  chaque requête, sans cache : un autre onglet peut appairer). Par URL et non
+  par nom de carte : deux cartes vers le même proxy partagent la clef.
+  **Hors `EXPORT_KEYS`** : un secret de ce navigateur, à refaire ailleurs (un
+  code du terminal du proxy suffit). Purgée par `pruneLocalPairingKeys` après
+  la suppression ou l'enregistrement d'une carte : une URL qu'aucune carte ne
+  désigne plus perd sa clef (seconde relecture, n° 24). En clair, comme les
+  clefs d'API : un programme qui lit le profil du navigateur la lit aussi.
 - `miaou-api-servers` : tableau de backends API (chat completions) `[{ id, name,
   url, key, model, disabled, vision, contextWindows, promptOrder, modelVisibility,
   handcraftedModels }]`. Remplace les champs plats `url`/`key`/`model` de

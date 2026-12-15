@@ -417,6 +417,8 @@ body[data-wide-tables="off"] .table-bleed { --table-bleed: 0px; }
 .tool-ack-preview .ack-label { flex: 1; overflow-wrap: break-word; }
 .tool-ack-preview.ack-error .ack-icon { color: var(--err); }
 .tool-ack-preview.ack-error .ack-label { color: var(--err-soft); }
+.tool-ack-preview.ack-danger { border-left-color: var(--err); }
+.ack-all-accepted { flex-shrink: 0; font-size: 10.5px; color: var(--err); border: 1px solid var(--err); border-radius: 100px; padding: 0 6px; white-space: nowrap; }
 .tool-trace .ack-head-error, .tool-trace .ack-head-error code { color: var(--err-soft); }
 .msg-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .att-chip { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: var(--r-sm); padding: 4px 8px; font-size: 12px; color: var(--text-2); max-width: 220px; }

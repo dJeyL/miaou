@@ -807,7 +807,11 @@ check('et il a REMPLACÉ l\'annonce d\'avant le geste',
 // manifeste à null. Changer de conversation et revenir EFFACE le symptôme —
 // toute tentative passant par la sidebar le rate, ce qui a fait attribuer le
 // défaut à la visibilité de l'onglet.
-const pillTokens = (s) => { const m = /(\d+)\s*tok/.exec(s || ''); return m ? +m[1] : null; };
+// Compte arrondi de la pilule (compactTokenCount : « 845 », « 13,9k », « 145k »).
+const pillTokens = (s) => {
+  const m = /(\d+(?:,\d)?)(k|M)?\s*tok/.exec(s || '');
+  return m ? parseFloat(m[1].replace(',', '.')) * (m[2] === 'M' ? 1e6 : m[2] === 'k' ? 1e3 : 1) : null;
+};
 check('témoin : la pilule portait bien un compte avant le geste',
   pillTokens(outcome.pillBefore) !== null);
 check('la pilule BAISSE après l\'évacuation',

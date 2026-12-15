@@ -6,15 +6,25 @@ continue en arrière-plan reste, du point de vue de l'utilisateur, une
 conversation partie dans les ténèbres — c'est l'affordance minimale sans
 laquelle T-1 est invisible.
 
-## Deux états, une métaphore
+## Trois états, une métaphore
 
 | État | Sens | Taille | Opacité | Animation |
 |------|------|--------|---------|-----------|
 | `working` | une génération est en vol sur cette conversation | 5px | .45 (état bas de `waiter-pulse`) | `waiter-pulse`, 1s, infinie |
 | `unread` | la génération a fini pendant qu'on regardait ailleurs | 7px | 1 | aucune |
+| `asking` | un serveur MCP attend une réponse de l'utilisateur, en cours d'appel (lot AY) | 7px | pilotée par `waiter-pulse` | `waiter-pulse`, 1s, infinie |
 
-Les deux états sont **mutuellement exclusifs dans le temps** (working → unread
-→ rien) et se distinguent par le **mouvement**, jamais par la couleur : la
+`asking` (ajouté au lot AY) combine les deux axes restés libres : grande comme
+`unread` (il y a un geste à faire), pulsante comme `working` (l'appel est
+suspendu, pas fini). Animation figée, la taille la distingue de `working` et
+l'opacité basse d'`unread`. Elle allume aussi la pastille de l'application
+(`syncAppBadge`), comme `unread`. Source : `mcpQuestionPendingFor`
+(mcp-elicit.js), lu par `convBadgeState` et, pour les boucles d'agrégation qui
+parcourent le registre, par `generationBadgeState` — même prédicat.
+
+Les états sont **mutuellement exclusifs dans le temps** (working → unread
+→ rien, `asking` s'intercalant dans `working` le temps d'une question) et se
+distinguent par le **mouvement** et la taille, jamais par la couleur : la
 distinction survit donc aux daltonismes et au contraste faible.
 
 **La pastille EST le `.waiter-dot`** du patienteur (chat.css) — pas « le même
@@ -22,7 +32,7 @@ genre de chose », littéralement le même objet, avec la même sémantique (« 
 travaille »), le même token `--accent` (qui suit palette ET thème sans un octet
 de configuration), et la même keyframe. Une métaphore = un usage.
 `.activity-dot` (sidebar.css) n'ajoute que ce qui diffère : les marges, le
-`display: inline-block` (voir pièges ci-dessous) et les deux états.
+`display: inline-block` (voir pièges ci-dessous) et les états.
 
 Deux pistes ont été écartées, motifs consignés dans le brief : orange/vert
 invariables (casse le lot S — une pastille orange fixe hurlerait dans Encre et
@@ -66,10 +76,10 @@ Même discipline que `spaceConvIds` (piège 18) : chaque question a UNE fonction
   `excludeConvId` retire le sous-arbre de la conversation **affichée**
   (hamburger — cf. plus bas).
 - **`resolveActivityBadge(states)`** (utils.js, **pure et testée**) — la règle
-  de résolution : `unread` présent → `'unread'` ; sinon `working` présent →
-  `'working'` ; sinon `null`.
+  de résolution : `asking` présent → `'asking'` ; sinon `unread` présent →
+  `'unread'` ; sinon `working` présent → `'working'` ; sinon `null`.
 
-**Pas de troisième état visuel.** Une pastille « unread + working » serait un
+**Pas d'état visuel composé.** Une pastille « unread + working » serait un
 vocabulaire supplémentaire, qui n'existerait qu'en agrégation. Le détail se lit
 au dépliage, où chaque ligne porte son propre état.
 

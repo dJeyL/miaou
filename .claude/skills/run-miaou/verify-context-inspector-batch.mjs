@@ -104,7 +104,7 @@ check('A : pilule mise à jour dès la capture de début de tour (pas figée sur
 check('B : manifest de fin de tour > manifest de début de tour (tool-ack + réponse assistant comptés)',
   roundTrip.manifestTokensAfterFinal > roundTrip.manifestTokensAtStart);
 check('B : pilule de fin de tour reflète le total recalculé',
-  roundTrip.pillAfterFinal.startsWith(`≈ ${roundTrip.manifestTokensAfterFinal} tok`));
+  roundTrip.pillAfterFinal.startsWith(`≈ ${await page.evaluate((n) => compactTokenCount(n), roundTrip.manifestTokensAfterFinal)} tok`));
 console.log(`  info  tokens début=${roundTrip.manifestTokensAtStart} fin=${roundTrip.manifestTokensAfterFinal}`);
 
 // ── C. Hint à trois états ────────────────────────────────────────────────────

@@ -268,6 +268,15 @@ Détail : [docs/skills.md](docs/skills.md).
   proxy sous `/app/`) et tenu en mémoire seulement par le proxy : MIAOU le
   demande, le garde pour la session de l'onglet et le renvoie quand le proxy
   redémarre — cf. `docs/mcp.md`.
+- Un outil peut **poser une question** en cours d'appel (une approbation, une
+  précision) : MIAOU l'affiche en carte dans le fil, l'appel reprend avec la
+  réponse — cf. `docs/mcp.md`.
+- Avec le serveur `local` du proxy (fichiers, dépôts git et commandes
+  confinées de l'ordinateur), chaque conversation choisit son **mode** dans une
+  pilule du composer, de « Lecture seule » à « Tout accepter », ouvre ou non le
+  **réseau** à ses commandes, et garde ses accords « toujours » ; une écriture
+  de fichier ou une commande se **défait** (et se refait) depuis sa trace —
+  cf. `docs/mcp.md`.
 - Le proxy de miaou-mcp-servers, lancé par son superviseur avec `self_update`,
   propose ses mises à jour : MIAOU les annonce, les déclenche, attend le retour
   du proxy et se recharge s'il est servi par lui — cf. `docs/mcp.md`.

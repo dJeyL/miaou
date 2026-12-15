@@ -3581,6 +3581,37 @@ describe('searchHelpContent', function() {
   });
 });
 
+describe('compactTokenCount', function() {
+  it('sous 1000 : tel quel', function() {
+    expect(compactTokenCount(845)).toBe('845');
+    expect(compactTokenCount(999)).toBe('999');
+  });
+  it('sous 100k : une décimale, « ,0 » retiré', function() {
+    expect(compactTokenCount(1000)).toBe('1k');
+    expect(compactTokenCount(13961)).toBe('14k');
+    expect(compactTokenCount(13600)).toBe('13,6k');
+    expect(compactTokenCount(89697)).toBe('89,7k');
+  });
+  it('une centaine de tokens en moins se voit sous 100k', function() {
+    expect(compactTokenCount(13961) === compactTokenCount(13850)).toBe(false);
+  });
+  it('à partir de 100k : millier entier', function() {
+    expect(compactTokenCount(99960)).toBe('100k');
+    expect(compactTokenCount(145300)).toBe('145k');
+    expect(compactTokenCount(999499)).toBe('999k');
+  });
+  it('ce qui s\'arrondirait à 1000k passe en millions, virgule décimale', function() {
+    expect(compactTokenCount(999500)).toBe('1M');
+    expect(compactTokenCount(1234567)).toBe('1,2M');
+  });
+  it('entrée invalide ou nulle → 0', function() {
+    expect(compactTokenCount(0)).toBe('0');
+    expect(compactTokenCount(-5)).toBe('0');
+    expect(compactTokenCount('x')).toBe('0');
+    expect(compactTokenCount(null)).toBe('0');
+  });
+});
+
 describe('shortenModelLabel', function() {
   it('nom qui tient dans le budget : intact', function() {
     expect(shortenModelLabel('gemma3:4b', 40)).toBe('gemma3:4b');
@@ -3669,6 +3700,12 @@ describe('resolveActivityBadge (lot T-2)', function() {
 
   it('unread gagne même noyé dans plusieurs working', function() {
     expect(resolveActivityBadge(['working', 'working', 'unread', 'working'])).toBe('unread');
+  });
+
+  it('asking (question MCP en attente) gagne sur unread et working, quel que soit l\'ordre', function() {
+    expect(resolveActivityBadge(['asking'])).toBe('asking');
+    expect(resolveActivityBadge(['unread', 'working', 'asking'])).toBe('asking');
+    expect(resolveActivityBadge(['asking', 'unread'])).toBe('asking');
   });
 
   it('les nulls ne pèsent pas (surface sans état)', function() {

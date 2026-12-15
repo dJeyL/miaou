@@ -625,6 +625,28 @@ describe('resolveMcpSkillServer / resolveSkillReadTarget', function() {
   it('serveur inconnu : refus qui liste les serveurs à skills', function() {
     expect(resolveSkillReadTarget({ server: 'x', uri: BENCH_ENTRY.uri }, cats).error).toContain('« autre », « mort », « proxy »');
   });
+  it('ni slug ni uri : refus qui nomme les deux formes et les skills MCP servies', function() {
+    var t = resolveSkillReadTarget({}, cats);
+    expect(t.kind).toBe(undefined);
+    expect(t.error).toContain('slug pour une skill locale');
+    expect(t.error).toContain('server et uri pour une skill MCP');
+    expect(t.error).toContain('miaou__skills__read avec server « proxy » et uri « ' + BENCH_ENTRY.uri + ' »');
+    expect(t.error).toContain('server « autre » et uri « ' + SPEC_NORM.uri + ' »');
+    expect(resolveSkillReadTarget({ slug: '  ', server: 'proxy' }, cats).error).toContain('Arguments manquants');
+  });
+  it('ni slug ni uri, sans serveur de skills : le slug seul est demandé', function() {
+    var t = resolveSkillReadTarget({}, {});
+    expect(t.error).toContain('Argument manquant : passe slug');
+    expect(t.error.indexOf('uri') < 0).toBe(true);
+  });
+  it('ni slug ni uri : liste des skills MCP bornée', function() {
+    var many = [];
+    for (var i = 0; i < SKILL_READ_MISSING_LISTED + 2; i++) many.push({ name: 's' + i, uri: 'skill://s' + i + '/SKILL.md' });
+    var t = resolveSkillReadTarget({}, { proxy: many });
+    expect(t.error).toContain('skill://s' + (SKILL_READ_MISSING_LISTED - 1) + '/SKILL.md');
+    expect(t.error.indexOf('skill://s' + SKILL_READ_MISSING_LISTED + '/SKILL.md') < 0).toBe(true);
+    expect(t.error).toContain('et 2 autres');
+  });
   it('un slug n\'emporte pas une uri : uri présente = skill MCP', function() {
     expect(resolveSkillReadTarget({ slug: 'bench', uri: BENCH_ENTRY.uri }, cats).kind).toBe('mcp');
   });

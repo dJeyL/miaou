@@ -106,7 +106,7 @@ Type ou `v` inconnu → ignoré silencieusement (compatibilité ascendante).
 | type | payload | comportement récepteur (décision `routeMessage`) |
 |------|---------|--------------------------------------------------|
 | `conv-updated` | `{ convId, spaceId, reason? }` | affichée → `rehydrate` ; sinon → `render-list` |
-| `conv-deleted` | `{ convId, spaceId }` | affichée → `conv-gone` ; sinon → `render-list` |
+| `conv-deleted` | `{ convId, spaceId }` | affichée → `conv-gone` ; sinon → `render-list` avec `deleted: true` (questions MCP abandonnées et génération de cet onglet arrêtée, comme `conv-gone`) |
 | `space-changed` | `{ spaceId }` | `space-list` |
 | `settings-updated` | `{ keys }` | `apply-settings` |
 | `resources-updated` | `{ ids, convId?, spaceId? }` | `invalidate-resources` (`spaceId` : records de bibliothèque d'espace seulement) |
@@ -398,7 +398,8 @@ la troisième dans `applySyncDecision`, multitab.js) :
    contrôle d'existence. Capte tout `saveConversation` concurrent.
 2. **Jeton de séquence** `_openConvSeq` : un appel supplanté pendant son await
    abandonne avant d'écrire `currentThread`/DOM (le plus récent, qui relit le
-   store le plus frais, gagne). Réentrance bornée.
+   store le plus frais, gagne). Réentrance bornée. `resetToEmpty` l'incrémente
+   aussi : un départ vers l'accueil supplante l'ouverture en vol.
 3. **Filet `readonly-off`** : à la fin de génération d'un pair, relance une
    rehydratation plutôt que de se reposer sur le seul `conv-updated` final.
 

@@ -195,7 +195,12 @@ tour d'outils (MCP distant, `js__eval`…), il vaut `null` — rien à annuler d
 l'instant. `abortStream` pose alors `gen.stopRequested = true` ; `runConversation`
 (api.js) le consulte à la frontière de tour suivante et sort par le même chemin
 que `result.aborted` (l'outil déjà en vol n'est jamais coupé, seul le tour
-suivant ne part pas). `setStopping(true)` (ui.js) désactive le bouton composer
+suivant ne part pas). Les appels RESTANTS du tour en cours ne partent pas non plus
+(relecture A6) : la boucle consulte `gen.stopRequested` avant chaque appel et rend
+`TOOL_NOT_RUN_AFTER_STOP` (un résultat par appel, ack `tool_failed`) ; et
+`askMcpQuestion` ne pose plus de question après un Stop (réponse nulle, comme une
+question abandonnée). Avant, une écriture libre ou une question approuvée après le Stop
+s'exécutait encore. `setStopping(true)` (ui.js) désactive le bouton composer
 et pulse son icône pendant cette attente, pour qu'un reclic soit impossible
 plutôt que silencieusement sans effet.
 

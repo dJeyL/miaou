@@ -307,6 +307,21 @@ if (window.requestAnimationFrame) {
           <div class="ij-caption"><span class="ij-beacon"></span><span id="ij-caption-text"></span></div>
           <div class="ij-chips" id="ij-chips"></div>
         </div>
+        <!-- Bandeau du mode « Tout accepter » (mcp-local.js) : au-dessus du
+             champ, là où l'on tape la consigne exécutée sans question. -->
+        <div class="local-danger-bar" id="local-danger-bar" hidden>
+          <span class="local-beacon"></span>
+          <span class="local-bar-txt"><strong>Tout accepter</strong>&nbsp;: le modèle <span id="local-danger-bar-verbs">écrit, committe et supprime</span> sans demander dans <span id="local-danger-bar-roots"></span><span id="local-danger-bar-net"></span>.</span>
+          <button type="button" class="mb-btn" onclick="onLocalDangerBarBack()">Revenir à «&nbsp;Demander&nbsp;»</button>
+        </div>
+        <!-- Bandeau du réseau ouvert (mcp-local.js) : l'interrupteur « Internet
+             et réseau local » ouvre le réseau aux commandes. Absent sous « Tout
+             accepter », dont le bandeau le dit déjà. -->
+        <div class="local-net-bar" id="local-net-bar" hidden>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          <span class="local-bar-txt"><strong>Réseau ouvert</strong>&nbsp;: les commandes de cette conversation joignent Internet et le réseau local.</span>
+          <button type="button" class="mb-btn" onclick="onLocalNetBarCut()">Couper</button>
+        </div>
         <div class="input-wrap" id="input-wrap">
           <!-- Autocomplétion des skills (slash-commande) — peuplée par onComposerInput.
                Positionnée en absolu au-dessus de l'input : recouvre le fil
@@ -323,7 +338,11 @@ if (window.requestAnimationFrame) {
           </div>
           <!-- Sélecteurs (modèle, MCP, raisonnement — optionnels, réglables) et
                compteur de contexte, puis le bouton d'envoi/stop : rangée basse du
-               cadre de saisie, sous un filet pleine largeur. -->
+               cadre de saisie, sous un filet pleine largeur. Les libellés
+               `pill-wide-N` / `pill-short-N` sont les deux formes d'une même
+               pilule : la courte ne s'affiche qu'au palier N de compaction
+               (`tight-N` sur la rangée, posé par fitComposerRow, ui.js). La
+               forme longue garde son id et son texte complet. -->
           <div class="composer-selectors" id="composer-selectors">
             <div class="composer-model" id="composer-model" hidden>
               <button type="button" class="composer-model-btn" id="composer-model-btn" onclick="toggleComposerModelMenu()" data-tip="Modèle de cette conversation">
@@ -344,15 +363,22 @@ if (window.requestAnimationFrame) {
                      (vocabulaire d'icônes). Pas de width/height : le CSS la règle
                      comme les autres glyphes de pilule. -->
                 <svg class="mcp-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>
-                <span id="composer-mcp-label">MCP</span>
+                <span id="composer-mcp-label" class="pill-wide-1">MCP</span><span id="composer-mcp-label-short" class="pill-short-1"></span>
                 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="model-menu" id="composer-mcp-menu"></div>
             </div>
+            <!-- Mode « fichiers de l'ordinateur » (serveur `local`, mcp-local.js) :
+                 présente seulement si un serveur `local` est actif dans la
+                 conversation. Contenu du bouton posé par syncLocalModeUI. -->
+            <div class="pill-select" id="composer-local" hidden>
+              <button type="button" class="pill-select-btn is-default" id="composer-local-btn" onclick="toggleComposerLocalMenu(event)" data-tip="Fichiers de l’ordinateur&nbsp;: mode de cette conversation"></button>
+              <div class="model-menu" id="composer-local-menu"></div>
+            </div>
             <div class="pill-select" id="composer-reasoning" hidden>
               <button type="button" class="pill-select-btn" id="composer-reasoning-btn" onclick="toggleComposerReasoningMenu()" data-tip="Niveau de raisonnement de cette conversation">
                 <svg class="reasoning-icon" viewBox="0 0 16 16" fill="currentColor"><mask id="reasoning-cloud-dots"><rect width="16" height="16" fill="white"/><circle cx="5.2" cy="7.1" r="0.8" fill="black"/><circle cx="8" cy="7.1" r="0.8" fill="black"/><circle cx="10.8" cy="7.1" r="0.8" fill="black"/></mask><g mask="url(#reasoning-cloud-dots)"><circle cx="5.3" cy="6.9" r="2.9"/><circle cx="8.7" cy="5.5" r="3.2"/><circle cx="11.3" cy="7.7" r="2.6"/><circle cx="7.9" cy="8.3" r="2.8"/></g><circle cx="4.7" cy="12.3" r="1.3"/><circle cx="2.9" cy="14.7" r="0.8"/></svg>
-                <span id="composer-reasoning-label">raisonnement</span>
+                <span id="composer-reasoning-label" class="pill-wide-2">raisonnement</span><span id="composer-reasoning-label-short" class="pill-short-2"></span>
                 <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
               </button>
               <div class="model-menu" id="composer-reasoning-menu"></div>
@@ -363,7 +389,7 @@ if (window.requestAnimationFrame) {
                    (warn 80 %, over 100 %). Deux grammaires distinctes pour deux
                    questions distinctes — cf. docs/compaction.md. -->
               <svg class="ctx-counter-compact" id="ctx-counter-compact" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 12h18"/></svg>
-              <span id="ctx-counter-label">≈ 0 tok</span>
+              <span id="ctx-counter-label" class="pill-wide-2">≈ 0 tok</span><span id="ctx-counter-label-short" class="pill-short-2"></span>
               <span class="ctx-counter-cache" id="ctx-counter-cache" hidden></span>
             </button>
             <button class="send-btn" id="send-btn" onclick="onSendBtn()" data-tip="Envoyer">
@@ -1021,6 +1047,42 @@ if (window.requestAnimationFrame) {
     <h2 id="stall-dialog-title" class="stall-dialog-title">Le serveur ne répond plus</h2>
     <p id="stall-dialog-desc" class="stall-dialog-desc">Rien n'arrive du serveur. Le modèle peut être en train de se charger ou de lire un long contexte. «&nbsp;Attendre&nbsp;» relance l'écoute ; «&nbsp;Abandonner&nbsp;» arrête la réponse en gardant ce qui a déjà été reçu.</p>
     <ul class="stall-rows"></ul>
+  </dialog>
+
+  <!-- Activation de « Tout accepter » (mcp-local.js) : même gabarit que la
+       modale de silence. Focus sur « Annuler » à l'ouverture ; les racines
+       sont posées par openLocalDangerDialog. Échap ferme sans rien changer. -->
+  <dialog id="local-danger-dialog" class="stall-dialog local-danger-dialog" aria-labelledby="local-danger-title">
+    <h2 id="local-danger-title" class="stall-dialog-title"><span class="local-beacon"></span>Activer «&nbsp;Tout accepter&nbsp;»&nbsp;?</h2>
+    <p class="stall-dialog-desc">Dans cette conversation, le modèle agira sans rien demander, avec les droits de la session&nbsp;:</p>
+    <ul>
+      <li>il écrit, déplace et supprime des fichiers dans <span id="local-danger-roots"></span>&nbsp;;</li>
+      <li>il indexe, committe et change de branche, <b>hooks compris</b>, <span id="local-danger-hooks">qui s'exécutent sans confinement</span>&nbsp;;</li>
+      <li id="local-danger-shell" hidden>il lance des commandes, <b>réseau ouvert</b><span id="local-danger-wide"></span>&nbsp;;</li>
+      <li>une page web ou un fichier lu par le modèle peut lui dicter ces gestes.</li>
+    </ul>
+    <p class="stall-dialog-desc">Push et clone restent soumis à approbation. Le mode survit au rechargement de cette conversation, pas à une nouvelle conversation.</p>
+    <div class="stall-row-actions">
+      <button type="button" class="mb-btn" id="local-danger-cancel" onclick="closeLocalDangerDialog()">Annuler</button>
+      <button type="button" class="mb-btn local-danger-btn" onclick="confirmLocalDangerMode()">Activer «&nbsp;Tout accepter&nbsp;»</button>
+    </div>
+  </dialog>
+
+  <!-- Ouverture du réseau aux commandes (mcp-local.js) : même gabarit, en
+       ambre (un risque, pas le mode dangereux). Focus sur « Annuler » ;
+       Échap ferme sans rien changer. La fermeture se fait sans modale. -->
+  <dialog id="local-net-dialog" class="stall-dialog local-net-dialog" aria-labelledby="local-net-title">
+    <h2 id="local-net-title" class="stall-dialog-title"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>Ouvrir l’accès réseau&nbsp;?</h2>
+    <p class="stall-dialog-desc">Dans cette conversation, les commandes lancées par le modèle pourront joindre Internet et le réseau local&nbsp;:</p>
+    <ul>
+      <li>télécharger et installer (<code>npm install</code>, <code>pip install</code>, <code>git</code> par HTTPS)&nbsp;;</li>
+      <li>envoyer ce qu’elles lisent dans les racines à n’importe quel serveur&nbsp;: une page ou un fichier lu par le modèle peut le lui dicter.</li>
+    </ul>
+    <p class="stall-dialog-desc">Le reste du bac à sable ne change pas&nbsp;: écriture limitée aux racines, identifiants fermés, agent SSH et Docker injoignables. Chaque commande reste soumise au mode (en «&nbsp;Demander&nbsp;», une question chacune). Le réglage survit au rechargement de cette conversation, pas à une nouvelle conversation.</p>
+    <div class="stall-row-actions">
+      <button type="button" class="mb-btn" id="local-net-cancel" onclick="closeLocalNetDialog()">Annuler</button>
+      <button type="button" class="mb-btn local-net-btn" onclick="confirmLocalNetwork()">Ouvrir le réseau</button>
+    </div>
   </dialog>
 
   <!-- Inspecteur d'appel d'outil (lot Z) : détail complet d'UN appel, ouvert

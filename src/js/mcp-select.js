@@ -392,6 +392,11 @@ function mcpDisabledOnScreen() {
 // d'objet. Appelée à chaque changement de serveurs (connect/disconnect), à
 // l'ouverture d'une conversation et à l'application des réglages.
 function syncMcpSelectorUI() {
+  // Pilule du mode `local` (mcp-local.js) : elle dépend des mêmes faits
+  // (serveurs connectés, sélection de la conversation affichée), donc des
+  // mêmes moments. Avant tout retour anticipé : le sélecteur MCP masqué ne
+  // masque pas le mode, qui protège des écritures.
+  if (typeof syncLocalModeUI === 'function') syncLocalModeUI();
   const box = $('composer-mcp');
   if (!box) return;
   const settings = loadSettings();
@@ -402,6 +407,10 @@ function syncMcpSelectorUI() {
   const active = countActiveMcp(tree, mcpDisabledOnScreen());
   const label = $('composer-mcp-label');
   if (label) label.textContent = mcpSelectorLabel(active);
+  // Forme courte (palier 1 de fitComposerRow) : le nombre seul, la clé à
+  // molette suffit à dire « MCP ».
+  const short = $('composer-mcp-label-short');
+  if (short) short.textContent = mcpSelectorLabel(active).split(' ')[0];
   // Aucun serveur actif : même teinte effacée que le raisonnement sur « défaut »
   // (`.is-default`), la pilule ne signale alors rien d'ajouté au contexte.
   const btn = $('composer-mcp-btn');

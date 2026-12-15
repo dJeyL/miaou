@@ -135,6 +135,13 @@ let currentConvReasoningEffort = '';  // override de reasoning_effort de la conv
 // la génération en vol a la sienne, figée à sa création (`gen.mcpDisabled`), et
 // `mcpDisabledFor` la préfère pour tout ce qui construit un payload.
 let currentConvMcpDisabled = null;
+// Mode « fichiers de l'ordinateur » (serveur `local`) de la conversation
+// affichée : `{ mode, grants }` (mcp-local.js). Version d'écran, posée à
+// l'ouverture et à chaque geste ; seule à exister avant le premier envoi, où
+// `ensureConversation` la recopie. `null` : la conversation suit son record
+// (ou, vierge, le défaut « Demander »). Jamais figée par une génération : le
+// mode est relu à chaque appel d'outil (`localStateFor`).
+let currentConvLocal = null;
 let pendingAttachments = [];   // pièces jointes du composer, en attente d'envoi (cf. §Pièces jointes)
 let attachIngestInFlight = 0;  // ingestions en cours (garde anti-course : envoi refusé tant que ≠ 0)
 let _sendResolving = false;    // verrou anti double-envoi pendant l'await resolveSend — cf. sendMessage
@@ -689,6 +696,9 @@ function registerGeneration(gen) {
   // bouton resterait offert jusqu'au prochain rendu du fil, c'est-à-dire
   // précisément pendant la fenêtre qu'on veut fermer.
   syncLastAssistantActions();
+  // « défaire » des écritures `local` du fil affiché : grisé pendant que sa
+  // conversation génère (mcp-local-restore.js).
+  if (typeof syncLocalRestoreUI === 'function') syncLocalRestoreUI();
   // Quatrième surface (lot AE, étape 8) : le verrou de la conversation
   // AFFICHÉE. Une compaction locale doit verrouiller SON onglet — les trois
   // rappels ci-dessus ne le font pas, et `setSending` (qui borde une
@@ -778,6 +788,9 @@ function unregisterGeneration(gen) {
   // retour la rendrait permanente pour la session — le prédicat serait juste,
   // et l'affordance perdue.
   syncLastAssistantActions();
+  // Symétrique aussi : « défaire » redevient offert, et les écritures de ce
+  // tour, peintes avant leur résultat, reçoivent le leur.
+  if (typeof syncLocalRestoreUI === 'function') syncLocalRestoreUI();
   // Symétrique du verrou local posé par registerGeneration (étape 8) : sans
   // cette levée, l'onglet qui vient de compacter resterait en lecture seule
   // jusqu'au prochain recalcul fortuit — et le geste, qui n'a pas d'autre
@@ -1016,7 +1029,17 @@ function ackDisplayedConvOnReturn() {
 // `convs` optionnel : propagé jusqu'à hasWorkingAgent pour que les agrégats,
 // qui balaient déjà toutes les conversations, ne relisent pas la liste à chaque
 // ligne (le balayage deviendrait quadratique).
+// État d'une génération du registre, pour les boucles d'agrégation qui le
+// lisent sans passer par `convBadgeState` : `working`, sauf question d'un
+// serveur MCP en attente (même prédicat que `convBadgeState`).
+function generationBadgeState(gen) {
+  return (typeof mcpQuestionPendingFor === 'function' && mcpQuestionPendingFor(gen.convId)) ? 'asking' : 'working';
+}
+
 function convBadgeState(convId, convs) {
+  // Une question d'un serveur MCP attend l'utilisateur (lot AY) : l'emporte sur
+  // `working`, qu'elle suspend — c'est la seule des trois qui demande un geste.
+  if (typeof mcpQuestionPendingFor === 'function' && mcpQuestionPendingFor(convId)) return 'asking';
   if (isGenerating(convId) || hasWorkingAgent(convId, convs)) return 'working';
   return _unreadConvs.has(convId) ? 'unread' : null;
 }
@@ -1075,7 +1098,7 @@ function spaceBadgeState(spaceId) {
   const states = [];
   const seen = new Set();
   for (const gen of _activeGenerations.values()) {
-    if (gen.spaceId === spaceId) { states.push('working'); seen.add(gen.convId); }
+    if (gen.spaceId === spaceId) { states.push(generationBadgeState(gen)); seen.add(gen.convId); }
   }
   const convs = listAllConversations();
   const inSpace = spaceConvIds(spaceId, convs);   // piège 18 : LE prédicat, jamais c.spaceId relu ici
@@ -1131,7 +1154,7 @@ function aggregateBadgeState(excludeSpaceId, excludeConvId) {
   for (const gen of _activeGenerations.values()) {
     if (excludeSpaceId != null && gen.spaceId === excludeSpaceId) continue;
     if (hidden.has(gen.convId)) continue;
-    states.push('working');
+    states.push(generationBadgeState(gen));
     seen.add(gen.convId);
   }
   const convs = listAllConversations();
@@ -1198,6 +1221,9 @@ function attachGenerationToScreen(gen) {
   // partiel, streamInto le remplace (il coupe le patienteur lui-même).
   if (gen.partialReasoning) flushReasoning(wrap, gen.partialReasoning);
   if (gen.partialContent) streamInto(wrap, gen.partialContent);
+  // Question d'un serveur MCP posée pendant le tour en cours (lot AY) : sa carte
+  // vit hors du fil persisté, elle est repeinte au bas du fil reconstruit.
+  if (typeof renderMcpQuestionCard === 'function') renderMcpQuestionCard();
   // Ouvrir une conversation qui génère amène au fond ET lève le plafond : on
   // vient explicitement REGARDER ce travail, l'énoncé n'est plus ce qu'on
   // cherche à garder à l'écran. Le plafond se réarmera au tour suivant
@@ -1252,6 +1278,10 @@ function persistGeneration(gen) {
   if (!gen || !gen.convId) return;
   const conv = loadConversation(gen.convId);
   if (!conv) return;   // conversation supprimée pendant la génération : ne pas la ressusciter
+  // Règle du dernier geste (mcp-local-restore.js) : une écriture du modèle
+  // périme le bilan « défait » d'une restauration de même portée. Appliquée au
+  // point d'écriture du fil, pour que le record dise ce que l'écran dit.
+  if (typeof settleLocalRestores === 'function') settleLocalRestores(gen.thread);
   const projected = projectThreadToMessages(gen.thread);
   if (generationWouldTruncate(conversationMessageCount(gen.convId), projected)) {
     // Trace explicite : ce refus est un symptôme, pas un fonctionnement normal.
@@ -1604,7 +1634,7 @@ function payloadToolDefsJson() {
 // propre override, et la ligne « Modèle : » lui annonçait sinon le modèle de
 // l'écran. Omis (simulation et rejeu du manifeste, qui décrivent l'écran) :
 // repli sur `activeModel()`.
-function contextBlockParts(matches, model) {
+function contextBlockParts(matches, model, localNotes) {
   const now = new Date();
   const dateStr = now.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -1616,12 +1646,17 @@ function contextBlockParts(matches, model) {
   // le référentiel une fois pour toutes. Le redire à chaque tour le faisait
   // payer deux fois pour la même information.
   // Mode bare : jamais de résumés ; date/modèle seulement si demandés.
+  // Restaurations de fichiers locaux faites par l'utilisateur depuis le tour
+  // précédent (mcp-local-restore.js) : un état du disque, pas un décor — le
+  // mode bare les garde.
+  const localRestores = typeof localRestoreNotesBlock === 'function' ? localRestoreNotesBlock(localNotes) : '';
   if (bareModeActive()) {
-    return { contextDateModel: _bareMode.dateModel ? lines.join('\n') : '', summaries: '' };
+    return { contextDateModel: _bareMode.dateModel ? lines.join('\n') : '', summaries: '', localRestores: localRestores };
   }
   return {
     contextDateModel: lines.join('\n'),
     summaries: buildSummaryBlock(matches || []),
+    localRestores: localRestores,
   };
 }
 
@@ -1636,9 +1671,9 @@ function contextBlockParts(matches, model) {
 // garder ici le faisait repayer à chaque envoi. Ce bloc-ci ne garde que ce qui
 // change d'un TOUR à l'autre — l'heure, et les résumés, qui dépendent du
 // message envoyé.
-function buildContextBlock(matches, model) {
-  const dp = contextBlockParts(matches, model);
-  const parts = [dp.contextDateModel, dp.summaries].filter(Boolean);
+function buildContextBlock(matches, model, localNotes) {
+  const dp = contextBlockParts(matches, model, localNotes);
+  const parts = [dp.contextDateModel, dp.summaries, dp.localRestores].filter(Boolean);
   // Vide seulement en mode bare sans date/modèle : pas de bloc du tout.
   if (!parts.length) return '';
   const inner = parts.join('\n\n');
@@ -2010,9 +2045,9 @@ function computeContextManifestNow() {
 // simulables après coup — audit §9). expandThread tolère un thread se
 // terminant par un groupe de tool-acks sans réponse assistant qui le clôt
 // (tour en cours) : pas de lookahead exigeant une suite.
-function recomputeLastContextManifest(matches, midTurn) {
+function recomputeLastContextManifest(matches, midTurn, localNotes) {
   const sysParts = systemMessageParts();
-  const dynParts = contextBlockParts(matches);
+  const dynParts = contextBlockParts(matches, undefined, localNotes);
   const threadMsgs = expandThread(resolveRecallImages(resolveResourceRefs(currentThread)));
   _lastContextManifest = buildContextManifest(sysParts, dynParts, threadMsgs, payloadToolDefsJson(), null, activePromptOrder());
   _lastContextManifestMidTurn = !!midTurn;
@@ -2082,7 +2117,10 @@ function projectConvMessages(conv) {
 //     LE bug multi-onglets « toujours en retard d'un tour ».
 //  2. Un appel devenu obsolète pendant son await (un openConversation plus
 //     récent a démarré) abandonne avant de toucher currentThread/DOM : le plus
-//     récent, qui relira le storage le plus frais, gagne.
+//     récent, qui relira le storage le plus frais, gagne. Le départ vers
+//     l'accueil (`resetToEmpty`) le rend obsolète aussi : sans quoi l'ouverture
+//     en vol finit par-dessus l'accueil, et la conversation créée au premier
+//     envoi hérite du mode `local` de la quittée (lot AY).
 let _openConvSeq = 0;
 async function openConversation(id, reveal) {
   if (!loadConversation(id)) return;   // existence seulement ; le contenu est relu après l'await
@@ -2155,6 +2193,9 @@ async function openConversation(id, reveal) {
   // « suit les défauts globaux » quand elle n'en porte pas. Copie défensive
   // (`.slice`) : la variable d'écran ne doit jamais aliasing le record chargé.
   currentConvMcpDisabled = Array.isArray(conv.mcpDisabled) ? conv.mcpDisabled.slice() : null;
+  // Mode `local` : celui du record (un agent suit sa racine, lue par
+  // `localStateFor` : la variable d'écran ne vaut que pour une racine).
+  currentConvLocal = isRootConversation(conv) ? localStateOfConv(conv) : null;
   needTitle = !conv.title;   // conversation rouverte sans titre (streaming arrêté, etc.) : retitrer à la reprise
   // convLabel, pas `conv.title` nu (lot X-1) : un agent n'est jamais titré, son
   // libellé EST son agentIntent. Prédicat unique, partagé avec le bandeau.
@@ -2192,6 +2233,10 @@ async function openConversation(id, reveal) {
   // vient d'afficher — vide si elle n'en a pas. APRÈS setSending, qui remet le
   // composer dans le mode de CETTE conversation.
   renderInterjectionRail();
+  // Question d'un serveur MCP en attente (lot AY) : celle de la conversation
+  // affichée a sa carte dans le fil (rerenderCurrentThread l'a repeinte), celle
+  // qu'on quitte passe en toast.
+  syncMcpQuestionSurfaces();
   // Lecture seule (X-1e) : un agent dont le travail est terminé ne reçoit plus
   // de message. Recalculé ici parce que la cause dépend de la conversation
   // AFFICHÉE, contrairement au readonly cross-onglets qui dépend des pairs.
@@ -2217,6 +2262,9 @@ async function openConversation(id, reveal) {
 }
 
 function resetToEmpty() {
+  // Une ouverture en vol (`init` rouvre sans `await` au rechargement) abandonne
+  // à son retour d'await, avant toute écriture d'écran (invariant 2 d'openConversation).
+  ++_openConvSeq;
   clearCompactionUndoneBanner();   // l'avis décrit la conversation qu'on quitte (ui.js)
   // Soft-lock : on quitte la conv affichée (le cas échéant) vers l'accueil.
   if (currentConvId) { announceConvClosed(currentConvId); resetPeerState(); }
@@ -2235,6 +2283,7 @@ function resetToEmpty() {
   // L'accueil n'a pas de file (X-1e) : le rail se vide, les puces éventuelles de
   // la conversation quittée restent dans sa file, pas à l'écran.
   renderInterjectionRail();
+  syncMcpQuestionSurfaces();   // une question de la conversation quittée passe en toast
   // Lecture seule (X-1e) : recalcul APRÈS `currentConvId = null`, jamais avant.
   // `resetPeerState()` plus haut appelle déjà `applyReadonlyState`, mais il
   // s'exécute alors que `currentConvId` désigne ENCORE la conversation qu'on
@@ -2249,6 +2298,7 @@ function resetToEmpty() {
   currentConvModel = '';   // nouvelle conversation → modèle par défaut
   currentConvReasoningEffort = '';   // nouvelle conversation → reasoning_effort par défaut
   currentConvMcpDisabled = null;     // nouvelle conversation → suit les défauts globaux du sélecteur MCP
+  currentConvLocal = null;           // nouvelle conversation → « Demander », sans mémoire d'une conversation à l'autre
   needTitle = false;
   // Titre du welcome courant AVANT vidage : Nouvelle conversation répétée depuis
   // l'écran d'accueil re-tire un accueil DIFFÉRENT (changement visible).
@@ -2498,6 +2548,12 @@ function deleteConv(id) {
     // garde, c'est une fuite.
     abortStream(child.id);
   }
+  // La conversation elle-même (relecture M1-2) : une génération qui attend la
+  // réponse à une question de son serveur (lot AY) ne finirait jamais — toast
+  // persistant sans action, pastilles allumées. Questions abandonnées d'abord
+  // (abortStream ne le fait pas quand un stream est en cours), puis arrêt.
+  if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(id);
+  abortStream(id);
   deleteConversation(id);
   deleteSummaryEntry(id);   // l'index de résumé devient orphelin sinon
   deleteResourcesByConversation(id).catch(function() {});   // cascade IDB (hard-delete)
@@ -2531,7 +2587,14 @@ function ensureConversation() {
   if (currentConvId) return;
   const id = 'c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
   const manualTitle = $('conv-title').textContent.trim();
-  saveConversation({ id, title: manualTitle, timestamp: Date.now(), messages: [], spaceId: activeSpaceId });
+  const conv = { id, title: manualTitle, timestamp: Date.now(), messages: [], spaceId: activeSpaceId };
+  // Mode `local` choisi avant le premier message : il n'existait qu'à l'écran.
+  if (currentConvLocal && !localStateIsDefault(currentConvLocal)) {
+    conv.localMode = normalizeLocalMode(currentConvLocal.mode);
+    conv.localGrants = normalizeLocalGrants(currentConvLocal.grants);
+    if (currentConvLocal.network === true) conv.localNetwork = true;
+  }
+  saveConversation(conv);
   currentConvId = id;
   currentThread = [];
   needTitle = !manualTitle;   // titre déjà saisi → pas d'auto-titrage
@@ -2821,6 +2884,7 @@ async function onSaveMcpCard(cardEl, originalName) {
     renameMcpSkillSessionApprovals(originalName, name);
   }
   upsertMcpServer(server);
+  pruneLocalPairingKeys();    // URL changée : la clef de l'ancienne n'a plus de carte
   disconnectMcpServer(name);
   // Carte désactivée ou renommée : ses skills ne sont plus « à approuver »
   // sous ce nom, le toast persistant ne doit pas les annoncer encore.
@@ -2839,6 +2903,7 @@ async function onDeleteMcpCard(cardEl, originalName) {
     updateMcpSkillApprovals(all => removeMcpSkillApprovals(all, originalName));
     removeMcpSkillSessionApprovals(originalName);
     pruneVolatileSecrets();   // valeurs gardées en session : supprimées avec la carte
+    pruneLocalPairingKeys();  // clef d'appairage `local` de son URL, si plus aucune carte n'y pointe
     syncMcpSkillApprovalToast(false);
   }
   renderMcpServers();
@@ -3770,6 +3835,10 @@ function abortStream(convId) {
   if (gen.abort) { gen.abort.abort(); return; }
   gen.stopRequested = true;
   if (genOwnsScreen(gen)) setStopping(true);
+  // Un appel d'outil qui attend la réponse de l'utilisateur à une question de
+  // son serveur (lot AY) ne finirait jamais seul : l'abandonner rend la main à
+  // la boucle, qui honore le Stop à la frontière de tour.
+  if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(convId);
 }
 
 // Résout une saisie utilisateur (littéral) en payload d'envoi. CHEMIN UNIQUE de
@@ -4562,6 +4631,9 @@ async function dispatchSend(matches, continuation) {
   // before initialization ») qui avortait tout envoi.
   const gen = createGeneration(currentConvId, currentThread, { model, serverName, serverId, reasoningEffort });
   registerGeneration(gen);
+  // Lignes « l'utilisateur a défait … » en attente (mcp-local-restore.js) :
+  // prises par CETTE génération, portées par toutes ses requêtes du tour.
+  gen.localNotes = typeof takeLocalRestoreNotes === 'function' ? takeLocalRestoreNotes(gen.convId) : [];
   // Titrage précoce (lot AA, niveau 2). Émis ICI, sans être attendu : c'est le
   // seul point où le modèle est résolu, où `gen` existe, et où le fetch de
   // titrage peut partir AVANT celui de la génération — un await l'inverserait.
@@ -4595,7 +4667,7 @@ async function dispatchSend(matches, continuation) {
   // même endroit pour l'inspecteur de contexte : le réécrire ici ferait décrire
   // à la barre un découpage que le payload ne suit pas.
   const lastUserIdx = lastAuthenticUserIndex(threadMsgs);
-  const dynParts = contextBlockParts(matches, gen.model);
+  const dynParts = contextBlockParts(matches, gen.model, gen.localNotes);
   // Photo du thread AVANT injection du préfixe dynamique, pour le manifeste de
   // contexte (plus bas) : buildContextManifest compte déjà `dynParts` en entrées
   // séparées — lui passer le thread préfixé recompterait les blocs dynamiques
@@ -4605,7 +4677,7 @@ async function dispatchSend(matches, continuation) {
   // passent naturellement un thread sans préfixe : même convention ici.
   const manifestThreadMsgs = threadMsgs.slice();
   // Bloc vide en mode bare sans date/modèle : rien à préfixer.
-  const ctxBlock = buildContextBlock(matches, gen.model);
+  const ctxBlock = buildContextBlock(matches, gen.model, gen.localNotes);
   if (lastUserIdx >= 0 && ctxBlock) {
     // Le préfixe éphémère ne porte plus que ce qui bouge VRAIMENT d'un tour à
     // l'autre : date/heure, résumés injectés (fonction du message envoyé),
@@ -4881,7 +4953,7 @@ async function dispatchSend(matches, continuation) {
         // ferait afficher le contexte d'une autre conversation dans la pilule et
         // le drawer.
         if (owns) {
-          recomputeLastContextManifest(matches, true);
+          recomputeLastContextManifest(matches, true, gen.localNotes);
           applyUsageToLastManifest(usage);
           syncContextCounter();
         }
@@ -5071,7 +5143,7 @@ async function dispatchSend(matches, continuation) {
           }
           persistGeneration(gen);
           if (genOwnsScreen(gen)) {
-            recomputeLastContextManifest(matches);
+            recomputeLastContextManifest(matches, false, gen.localNotes);
             applyUsageToLastManifest(usage);
             syncContextCounter();
           }
@@ -5129,7 +5201,7 @@ async function dispatchSend(matches, continuation) {
         }
         persistGeneration(gen);
         if (genOwnsScreen(gen)) {
-          recomputeLastContextManifest(matches);
+          recomputeLastContextManifest(matches, false, gen.localNotes);
           applyUsageToLastManifest(usage);
           syncContextCounter();
         }
@@ -5158,7 +5230,7 @@ async function dispatchSend(matches, continuation) {
         }
         persistGeneration(gen);
         if (genOwnsScreen(gen)) {
-          recomputeLastContextManifest(matches);
+          recomputeLastContextManifest(matches, false, gen.localNotes);
           applyUsageToLastManifest(usage);
           syncContextCounter();
           // Widget inline : la question est déjà dans la bulle ci-dessus, la carte

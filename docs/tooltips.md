@@ -100,7 +100,13 @@ plusieurs serveurs sélectionnables ; `activeModelTip`, ui.js).
   seule (`tipKeyHides` : Shift, Ctrl, Alt, Meta). Le listener est en **capture**
   sur `document` : il passe avant l'autocomplétion, les éditions et toute la
   cascade Échap. Échap sur une bulle visible est **consommé** — la bulle se
-  ferme, rien d'autre. Sans bulle visible, Échap passe tel quel.
+  ferme, rien d'autre. Sans bulle visible, Échap passe tel quel. Exception :
+  une modale (`<dialog>` ouvert par `showModal`) est ouverte et le porteur est
+  hors d'elle (`tipOwnerBehindModal`) — bulle affichée avant l'ouverture,
+  pointeur resté dessus. La bulle se ferme et Échap passe à la modale, où est
+  le focus : sinon le premier Échap ne fermait que la bulle d'un élément
+  inerte. Une bulle n'est d'ailleurs jamais affichée pour un tel porteur
+  (`showTipNow`) ; la règle d'Échap couvre la bulle déjà là.
 - **Texte vivant** : `setTip` sur le porteur de la bulle affichée met son texte à
   jour en place. Si la bulle a été masquée (clic) et que le pointeur est
   toujours sur le porteur, un `setTip` la réaffiche avec le nouveau texte (état

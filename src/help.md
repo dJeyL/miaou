@@ -690,6 +690,125 @@ Ce même retour dans MIAOU rafraîchit au passage les serveurs qui vont bien, de
 temps en temps — de quoi voir apparaître un outil ajouté de leur côté sans rien
 faire. Là encore, le glyphe de la carte donne le même résultat immédiatement.
 
+**Quand un serveur pose une question.** Un outil peut avoir besoin de ta
+réponse en cours d'appel : ton accord avant d'écrire un fichier, ou une
+précision. MIAOU l'affiche en carte au bas de la conversation, avec les choix
+du serveur (« Autoriser cette fois », « Refuser »…) ou un petit formulaire ;
+rien n'est envoyé sans ton clic. L'appel reprend avec ta réponse, et la trace
+de l'outil la garde (« autorisé une fois », « refusé »). Tu peux continuer à
+écrire pendant ce temps : ton message attend la fin de l'appel. Le bouton
+d'arrêt abandonne la question, l'appel n'aboutit pas. Si la conversation n'est
+pas affichée, une notification et une pastille sur la conversation te le
+signalent. Une question restée trop longtemps sans réponse (une dizaine de
+minutes) est reposée par le serveur, à relire avant de répondre. Un agent ne
+peut pas te poser de question : une action qui demande ton accord lui est
+refusée, et il le signale dans son compte rendu.
+
+**Fichiers de l'ordinateur : le mode de la conversation.** Le serveur `local`
+du proxy de miaou-mcp-servers donne au modèle tes fichiers et tes dépôts git,
+dans les dossiers choisis dans sa configuration (les « racines »). Il ne marche
+qu'avec MIAOU ouvert depuis le proxy (son adresse `/app/`), pas en fichier
+ouvert directement, et une fois MIAOU **appairé** avec le proxy : la première
+fois, un message te demande le code que le terminal du proxy affiche à son
+démarrage ; saisi une fois, il n'est plus redemandé dans ce navigateur. Un
+programme de la machine qui n'a pas cette clef ne peut pas s'en servir à ta
+place (une commande lancée par le modèle, notamment) ; la clef est gardée en
+clair dans les données de ce navigateur, comme tes clefs d'API. Quand il est actif, une pilule à glyphe de dossier apparaît
+dans la rangée du composer : elle règle ce que le modèle peut écrire sans te
+demander, pour cette conversation seulement.
+- **Lecture seule** : il lit, n'écrit rien.
+- **Demander** (le défaut de toute nouvelle conversation) : chaque écriture,
+  fichier ou git, passe par une question.
+- **Fichiers libres** : il écrit les fichiers sans demander ; git reste sur
+  question.
+- **Bac à sable** : fichiers et git local sans demander.
+- **Tout accepter** : tout sans demander, hooks de commit et commandes
+  compris, réseau ouvert. Une fenêtre
+  te le fait confirmer, un bandeau rouge reste au-dessus du champ tant qu'il
+  est actif (avec « Revenir à Demander »), et chaque action faite ainsi est
+  marquée « tout accepté » dans sa trace, exports compris.
+Envoyer sur un dépôt distant (push) et cloner restent toujours une question.
+Chaque racine a un plafond fixé par la configuration du proxy : un dossier
+plafonné reste à son plafond quel que soit le mode, et le menu de la pilule
+le dit (« ramenée à … »), avec l'état git de chaque racine. Un mode au-dessus
+de tous les plafonds est grisé. Sur une question git, « Toujours dans cette
+conversation » autorise cette opération (indexer, commit…) pour la suite de la
+conversation : l'accord s'affiche dans la pilule et se retire depuis son menu.
+Le mode et les accords sont gardés avec la conversation ; un agent suit ceux
+de la conversation qui l'a lancé. Changer de mode vaut dès l'action suivante,
+même pendant une réponse en cours.
+
+**Commandes.** Si la configuration du proxy l'active, le modèle lance aussi
+des commandes bash dans les racines (sous Windows, voir plus bas). Elles
+tournent dans un bac à sable du système, quel que soit le mode : elles
+n'écrivent que dans les racines et dans un dossier de travail propre à la
+conversation (sous macOS, « Tout accepter » les laisse écrire ailleurs aussi,
+sauf identifiants et dossier du proxy), ne lisent aucun identifiant, et n'ont
+pas de réseau tant qu'il n'est pas ouvert (ci-dessous). Le mode les gouverne
+comme les écritures : une question chacune en « Demander » et en « Fichiers
+libres », sans question en « Bac à sable » et « Tout accepter » ; en « Lecture
+seule », elles tournent sans question mais n'écrivent nulle part. La question montre
+la commande en entier, son dossier, le bac à sable, des avertissements
+indicatifs, et ce que « défaire » pourra remettre ensuite (le dépôt git du
+dossier seulement). « Toujours dans cette conversation » y vaut pour cette
+commande exacte dans ce dossier ; une autre commande redemande. Le lien
+« élargir… » au bout de cette ligne montre la commande en mots : cliquer sur un
+mot accorde toutes les commandes simples qui commencent ainsi, quels qu'en soient
+les arguments (marquées « préfixe » dans la pilule) ; les premiers mots d'un
+lanceur comme `uv run` ou `npx` sont grisés, puisqu'ils laisseraient passer
+n'importe quel programme. Une commande composée (`;`, `|`, `&&`, `$`…) ne s'accorde
+qu'exacte. La trace d'une
+commande affiche son code de sortie (« signal N » si elle a été tuée, un code
+hexadécimal « 0x… » pour une erreur du système sous Windows, « délai
+dépassé » si elle a dépassé le temps permis), « bloqué » quand le bac à sable a
+refusé quelque chose (sous macOS seulement, liste non exhaustive : un clic
+montre des exemples), « dépôt défait » quand un dépôt git créé par la commande
+a été retiré (seul l'outil git_init en crée un), et « lien retiré » quand un
+lien posé dans une racine vers les dossiers de travail a été supprimé. Le menu
+de la pilule dit quel bac à sable tourne et ce qu'il signale ; si la
+configuration demande les commandes sans qu'elles puissent tourner (faute de
+bac à sable ou de bash), il dit pourquoi.
+
+**Commandes sous Windows.** Il n'y a pas de bac à sable : une commande lit
+tout ce que tu peux lire, identifiants compris, et le réseau reste ouvert ;
+seule l'écriture hors des racines (et du dossier de travail de la
+conversation) est refusée. Chaque commande passe donc par une question, en
+« Bac à sable » aussi ; « Lecture seule » n'en lance aucune, et « Tout
+accepter » les lance sans question. La question le dit dans un encadré ambre.
+Un accord « toujours » y est permis, mais il exécute ensuite sans question ce
+que le modèle écrit dans le projet (un fichier de tests, un script) : la
+question et la pilule le rappellent (« sans bac à sable »). L'interrupteur
+réseau reste visible, ouvert et figé. Pour que l'écriture soit bornée, le
+serveur marque les racines en intégrité basse : une modification durable des
+dossiers, que le menu liste, retirée quand la racine sort de la configuration.
+
+**Accès réseau des commandes.** Le menu de la pilule porte un interrupteur
+« Internet et réseau local », coupé par défaut, pour cette conversation
+seulement. L'ouvrir passe par une fenêtre de confirmation : les commandes
+pourront alors télécharger, mais aussi envoyer ce qu'elles lisent à n'importe
+quel serveur, sur la consigne d'une page ou d'un fichier lu par le modèle. Un
+bandeau ambre reste au-dessus du champ tant qu'il est ouvert, avec « Couper »,
+et la pilule porte un globe. « Tout accepter » ouvre le réseau de lui-même ;
+« Lecture seule » le coupe ; une configuration du proxy qui interdit « Tout
+accepter » l'interdit aussi. Sous Windows, il est toujours ouvert. Un accord « toujours » donné réseau ouvert porte
+un globe dans la pilule et vaut aussi réseau coupé ; donné réseau coupé, la
+même commande redemande quand le réseau est ouvert.
+
+**Défaire une écriture de fichier.** La trace d'une écriture de fichier
+(créer, modifier, déplacer, supprimer), d'un « git restore » ou d'une commande
+lancée dans un dépôt git (hors « Lecture seule ») porte un lien « défaire ». Il demande confirmation sous la trace, puis remet l'état d'avant
+cet appel : dans un dépôt git, tout l'arbre de travail du dépôt revient —
+changements faits depuis par le modèle ou à la main compris, fichiers apparus
+depuis supprimés (fichiers ignorés exceptés), index git inchangé ; hors dépôt,
+les seuls fichiers de l'appel. Si un commit a suivi, la confirmation le dit :
+il reste dans l'historique. Après coup, la trace affiche « défait » avec le
+nombre de fichiers remis et supprimés, et « refaire » remet l'état d'avant ce
+« défaire ». Ce bilan s'efface dès qu'un geste plus récent touche le même dépôt
+dans la conversation (une autre restauration, ou une écriture du modèle) : le
+lien redevient « défaire ». Le modèle est prévenu au message suivant. Pas de
+« défaire » sur indexer ni sur commit (la restauration ne touche ni l'index ni
+l'historique), ni pendant que le modèle répond, ni dans le fil d'un agent.
+
 **Quand un serveur demande une autorisation.** Certains serveurs compagnons
 donnent accès à des services qui exigent que tu t'identifies — un espace de
 notes, un agenda, une messagerie. Tu n'as pas besoin d'attendre un échec pour
@@ -1390,6 +1509,14 @@ Quelques repères pour te déplacer dans MIAOU :
   tous ces choix : tant qu'il est masqué, aucun serveur n'est coupé, dans
   aucune conversation ; les cases reprennent effet quand on le réaffiche.
   Voir le sujet `mcp` pour ce que change un serveur décoché.
+- **Mode des fichiers de l'ordinateur** (affiché seulement quand le serveur
+  `local` du proxy est actif dans la conversation) : la pilule au glyphe de
+  dossier, juste après celle des serveurs MCP, donne le mode de la
+  conversation (« Demander », « Fichiers libres »…), un globe « réseau » quand
+  les commandes joignent le réseau, et le nombre d'accords « toujours » ; en
+  rouge avec un voyant clignotant sous « Tout accepter ». Son menu porte aussi
+  l'interrupteur d'accès réseau des commandes.
+  Voir le sujet `mcp`.
 - **Modèles d'un serveur** (Paramètres › Connexion › Gérer les serveurs API,
   sur chaque fiche) : un
   tableau repliable « Modèles » liste tous les modèles du serveur, avec ce que

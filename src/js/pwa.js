@@ -57,7 +57,8 @@ function appBadgeAction(lit, shown) {
 
 function syncAppBadge() {
   if (typeof navigator === 'undefined' || typeof navigator.setAppBadge !== 'function') return;
-  const lit = aggregateBadgeState(null, null) === 'unread'
+  const agg = aggregateBadgeState(null, null);
+  const lit = agg === 'unread' || agg === 'asking'
     || (typeof stallAttentionLit === 'function' && stallAttentionLit());
   const action = appBadgeAction(lit, _appBadgeLit);
   if (!action) return;

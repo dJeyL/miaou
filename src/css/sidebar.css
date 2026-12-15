@@ -610,6 +610,7 @@
    survit donc aux daltonismes et au contraste faible :
      working = pulsant, 5px, opacité basse (une activité)
      unread  = statique, 7px, opacité pleine (une notification en attente)
+     asking  = pulsant, 7px (une question attend une réponse, lot AY)
 
    Reduced-motion : le kill-switch global (html[data-motion="reduced"],
    base.css) fige animation-duration à 0.01ms — jamais `none`, doctrine lot N.
@@ -637,6 +638,12 @@
   width: 7px; height: 7px; opacity: 1;
   animation: none;   /* seul état sans mouvement : une notification n'est pas une activité */
 }
+/* asking (lot AY) : une question d'un serveur MCP attend l'utilisateur. Grande
+   comme `unread` (il y a quelque chose à faire) et pulsante comme `working`
+   (l'appel est suspendu, pas fini) : la seule combinaison des deux axes qui
+   restait libre. Animation figée : la taille la distingue de working, l’opacité
+   basse d’unread. */
+.activity-dot.asking { width: 7px; height: 7px; }
 /* Ligne d'Espace : la pastille occupe la colonne du ✓, qui n'est visible que
    sur l'Espace sélectionné — sans largeur réservée, elle se calerait à des
    abscisses différentes d'une ligne à l'autre et la colonne paraîtrait bancale. */

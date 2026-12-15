@@ -182,7 +182,19 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   `miaou/lifecycle`, config modifiée, redémarrage, retour par `instance` —,
   cf. `docs/mcp.md`, points 22 et 24 ;
   `mcp-secrets.js` porte les mots de passe volatils tenus par le proxy —
-  extension `miaou/volatile-secrets` —, cf. `docs/mcp.md`, point 23).
+  extension `miaou/volatile-secrets` —, cf. `docs/mcp.md`, point 23 ;
+  `mcp-elicit.js` porte les questions d'un serveur en cours d'appel —
+  élicitation, carte au bas du fil —, la boucle de rejeu restant dans
+  `callRemoteTool`, cf. `docs/mcp.md`, point 26 ; `mcp-local.js` porte le
+  mode de la conversation pour les serveurs `local` — `_meta` de
+  `tools/call`, accords, réseau des commandes, pilule, menu, modales, et la
+  présentation sans bac à sable (textes de Windows, ou sans promesse pour un
+  repli inconnu) —, cf. `docs/mcp.md`, points 27, 30
+  et 31 ;
+  `mcp-local-card.js` porte la carte d'approbation riche de ces serveurs, cf.
+  points 28 et 31 ; `mcp-local-restore.js` porte « défaire / refaire » de leurs
+  écritures — `miaou/local/restore`, règle du dernier geste — et les marques
+  d'un ack de commande, cf. points 29 et 30).
 
   **Les deux listes ne sont recopiées nulle part** — la seule énumération est
   celle de `build.py` (constantes en tête de fichier), à lire là-bas. Elles
@@ -621,10 +633,10 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   par conversation, drain à la frontière de tour ou en fin d'échange, puces du
   composer, bulle `_acksOnly` (piège 27), reflux et file échouée.
 - **`docs/mcp.md`** — agrégation MCP distante (`mcp.js` contre `tools.js`) :
-  transport, handshake et révision 2026-07-28 (`server/discover`), erreurs
-  `REF_UNKNOWN` et `AUTHORIZATION_REQUIRED`, `_meta`, `instructions`, pastille et
-  reprise, skills servies, sélecteur par conversation (`mcp-select.js`), extensions
-  du proxy : mise à jour et cycle de vie (`mcp-update.js`), secrets (`mcp-secrets.js`).
+  transport, handshake, révision 2026-07-28 (`server/discover`), `REF_UNKNOWN`,
+  `AUTHORIZATION_REQUIRED`, `_meta`, `instructions`, pastille et reprise, skills
+  servies, sélecteur (`mcp-select.js`), questions (`mcp-elicit.js`), extensions :
+  `mcp-update.js`, `mcp-secrets.js`, `local` (`mcp-local*.js`, appairage).
 - **`docs/model-props.md`** — propriétés déclarées des modèles (fenêtre,
   capacités, niveaux de raisonnement) lues dans les réponses `/models`,
   `/api/tags`, `/api/show`, `/api/ps` ; `resolveContextWindow`,

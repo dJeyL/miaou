@@ -194,17 +194,65 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   ship a build for `github-main`/public consumption without
   `build.py --no-config` first (see project `CLAUDE.md` →
   "Synchronisation main → github-main").
-- **No versioned verify talks to the real MCP proxy any more.** The only two
-  that did, `archives/verify-docs-extract.mjs` (reuses the proxy on 8765) and
-  `archives/verify-res-docs-wiring.mjs` (spawns its own on 8799), exercise the
-  server path of `mcp_docs`, disabled by default since lot V-5 — they exit with
-  code 3 and say so unless run deliberately with `--obsolete-ok` (their header
-  says how). They are kept as runnable archives, outside the replayed set
-  (`ls verify-*.mjs` at this level does not see them). Like `untracked/`, the
+- **Some verifies talk to a REAL MCP proxy.** These spawn their own from the
+  sibling miaou-mcp-servers checkout, on a throwaway config and a dedicated
+  port: `verify-volatile-secrets.mjs` (18765), `verify-mcp-elicit.mjs`
+  (18822), `verify-mcp-local-mode.mjs` (18823), `verify-mcp-skills.mjs`
+  (18824, `bench` only), `verify-mcp-local-card.mjs` (18825),
+  `verify-mcp-local-restore.mjs` (18826), `verify-mcp-local-shell.mjs`
+  (18827, `local` with its `shell` family), `verify-mcp-local-windows.mjs`
+  (18828, same, with the Windows `sandbox` rewritten in route) — `ls verify-mcp-*.mjs` for the
+  current set, this list is not its source. All but skills
+  serve MIAOU under the proxy's `/app/` (needed by anything it guards by
+  origin). They test the working tree of miaou-mcp-servers, committed or not.
+  `verify-mcp-skills.mjs` reused the proxy on 8765 until 2026-12-12 and went
+  red whenever Julien's config served more skills; `MCP_PROXY_URL` still
+  points it at a running proxy, deliberately. A spawned proxy without
+  `miaou_dist` answers 404 to the `/app/version.json` probe a `file://` page
+  makes (pwa.js, `probeServedApp`), which the browser logs as a console error:
+  set `miaou_dist` in the throwaway config.
+  Two older ones, `archives/verify-docs-extract.mjs` (reuses the proxy on 8765)
+  and `archives/verify-res-docs-wiring.mjs` (spawns its own on 8799), exercise
+  the server path of `mcp_docs`, disabled by default since lot V-5 — they exit
+  with code 3 and say so unless run deliberately with `--obsolete-ok` (their
+  header says how). They are kept as runnable archives, outside the replayed
+  set (`ls verify-*.mjs` at this level does not see them). Like `untracked/`, the
   sub-directory shifts paths by one level (`../../../..` to the repo root).
   If you do run them and they fail with "Le proxy MCP ne répond pas", check
   which port the proxy is actually on (`lsof -nP -iTCP -sTCP:LISTEN | grep -i
   python`) before suspecting the app.
+- **A verify that spawns its own proxy must be able to die cleanly, and so
+  must every call in it that the server could answer with a question.** The
+  proxy is spawned `detached` (its own process group) and stopped by a
+  `process.on('exit')` handler. That handler does not run on a signal: a
+  script killed by a timeout leaves the proxy listening on its port, its temp
+  roots behind, and the next run fails to bind. Two rules, both in
+  `verify-mcp-local-mode.mjs`: (1) route `SIGINT`/`SIGTERM` through
+  `process.exit` so the `exit` handler runs; (2) a regression bench that
+  replays the verify must `terminate()` it on timeout (SIGTERM), never
+  `subprocess.run(timeout=…)`, which SIGKILLs. And any `callRemoteTool` driven
+  from `page.evaluate` that a broken mode could turn into an elicitation must
+  be raced against a timer (then `cancelMcpQuestions`): otherwise the
+  question waits for a human forever, and the script hangs instead of
+  reporting a red. Paid on 2026-12-12: an injected regression cascaded into
+  the agent scenario, the bench hit its 400 s timeout, killed node, and left
+  an orphan proxy on 18823 to find and stop by hand. The tell: a replay that
+  runs far longer than the green run, then `lsof -iTCP:<port>` still
+  answering.
+- **A visible tooltip swallows Escape, and `page.click` leaves the pointer on
+  what it clicked.** `onTipKeyDown` (tooltips.js) listens in CAPTURE on
+  `document`: Escape over a visible bubble hides the bubble and stops there, by
+  design (in front of a drawer, the first Escape only closes the bubble). A
+  verify that clicks a button (`#send-btn`…) and later presses Escape to close
+  something races that button's hover delay: when the bubble shows first, the
+  Escape is consumed and the check accuses the dialog or drawer. Paid on
+  2026-12-13 (`verify-mcp-local-shell.mjs`): red about one run in ten, ~40
+  looped runs, two probes and two instrumentations before reading the capture
+  handler. The tell: the keydown reaches the element (`e.target` correct), the
+  handler never runs. Before an Escape, `await page.mouse.move(2, 2)`, then
+  `hideTip()` and wait for `!tipIsVisible()`. (Since that day a bubble whose
+  owner is behind an open modal is neither shown nor allowed to keep Escape;
+  the drawer case stands.)
 - **A `scrollTop` written by the script right after opening a conversation is
   taken back.** `renderThread` arms `stickToBottomWhileSettling` (ui.js), a
   ResizeObserver that re-glues the thread to the bottom on every height change
@@ -252,6 +300,16 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   like an app bug ("the thread doesn't render after reload") and is expensive to
   diagnose precisely because everything else is green. Add ~400ms after the class
   for the fade before screenshotting. Model in place: `verify-ack-errors.mjs`.
+- **After `page.setViewportSize`, the layout has not followed yet.** A
+  `getBoundingClientRect` read right after it can return the OLD position: the
+  `local` pill measured at y = 826 in a 700-px-high window. A `page.mouse.click`
+  at those coordinates lands outside the page, nothing opens, and the next wait
+  times out with no red check. It happens about one run in two, so a single green
+  run proves nothing. Paid on 2026-12-13 (`verify-mcp-local-panel.mjs`, section C):
+  four runs and a probe (`elementFromPoint` → `null`, rect below `innerHeight`).
+  After resizing, wait for a terminal state of the new layout before measuring
+  or clicking, e.g.
+  `waitForFunction(() => el.getBoundingClientRect().bottom <= innerHeight)`.
 - **`locator.click()` on a `position: sticky` element scrolls the page first.**
   Playwright scrolls the target into view before clicking, and for a stuck
   element that means towards its STATIC position: clicking the export's sticky
@@ -303,6 +361,16 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   observing; likewise wait for the node to leave before reading a log that
   should end on its removal. Paid the same day (`verify-volatile-secrets.mjs`,
   phases E and J): two reds, then a third, on correct code, two extra runs.
+- **A `page.reload()` wipes every patch the script made with `page.evaluate`.**
+  Overrides such as `window.mcpRemoteSkillGateRefusal = () => null` (neutralising
+  the skill gate) live in the page's globals; after a reload the app's own
+  definitions are back. A scenario appended AFTER a block that reloads therefore
+  runs unpatched: in `verify-mcp-local-shell.mjs` the first tool call of the new
+  scenario was refused (« lis d'abord la skill MCP… ») and the expected card never
+  came, a red that accused the card. Paid on 2026-12-13 (one run and a probe).
+  Either put new scenarios before the reloading block, or re-apply every
+  `page.evaluate` patch right after the post-reload boot wait — grep the script
+  for `window.` assignments to list them.
 - **There is no localStorage state across driver runs** — Playwright
   launches a fresh, empty profile each time (`chromium.launch()` with no
   persistent context), so the app always boots to "Nouvelle
@@ -450,6 +518,16 @@ proves nothing — the list grows, so it is deliberately not counted here:
   the containment directly (`0 <= x && x < limit`) and printing the limit
   alongside the value, so a passing run still shows the margin against the
   viewport it must fit in.
+
+- **A capture log read by its last element.** `sentMeta[sentMeta.length - 1]`
+  (what the last `tools/call` carried) reads the PREVIOUS gesture's entry when
+  the gesture under test sent nothing. Paid on 2026-12-13
+  (`verify-mcp-local-shell.mjs`): after a reload had wiped the skill-gate
+  patch, MIAOU refused the call client-side, and the "last" `_meta` was still
+  the earlier call's — another conversation, a more permissive mode. Read as
+  the new conversation inheriting a dangerous mode, it cost a whole session to
+  clear. Record the length before the gesture, assert it grew (by exactly the
+  expected count), then read the new entry; never `log[log.length - 1]` alone.
 
 A third way a verify misleads, and the hardest to read: **a fixture that
 manufactures the very defect the check is looking for.** Here the assertion is

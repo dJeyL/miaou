@@ -909,8 +909,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       `-32020` un `Mcp-Name` absent ou différent de l'URI, mesuré), valeur passée par `encodeMcpHeaderValue` (port de
       `encode_header_value` : enveloppe `=?base64?…?=` hors ASCII imprimable,
       sans quoi `fetch` lève sur un nom accentué). Enveloppe `params._meta`
-      (`io.modelcontextprotocol/protocolVersion`, `…/clientCapabilities` vide —
-      l'extension Skills n'exige aucune capacité client —, `…/clientInfo`), `params` COPIÉ et jamais
+      (`io.modelcontextprotocol/protocolVersion`, `…/clientCapabilities` —
+      vide, sauf l'élicitation sur un `tools/call` (point 26) —, `…/clientInfo`), `params` COPIÉ et jamais
       muté, un `_meta` existant conservé. Ni `Mcp-Session-Id`, ni
       `initialize`, ni `notifications/initialized`. `Mcp-Param-*` n'est pas
       émis : un upstream tiers qui annoterait `x-mcp-header` serait refusé (hors
@@ -949,9 +949,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       `_meta["io.modelcontextprotocol/serverInfo"]` (la clé
       apparaît aussi dans le `_meta` de `tools/list` et `tools/call`, que
       `unauthorizedUpstreamsFromList` et `webMetaFromResult` ignorent puisqu'ils
-      ne lisent que leur propre clé), `ttlMs`/`cacheScope`, et
-      `resultType: "input_required"` (MIAOU ne déclarant ni elicitation ni
-      sampling, le serveur refuse en `-32021`, lu comme erreur applicative).
+      ne lisent que leur propre clé), et `ttlMs`/`cacheScope`. `resultType: "input_required"` est traité depuis le
+      lot AY (point 26).
     - **Tests** : les purs en QuickJS (test-tools.js, une ligne de verdict par
       cas) ; le chemin async ne l'est pas (point 3). Vérifié sur le fil contre
       le proxy migré (branche moderne, AUTHORIZATION_REQUIRED entre deux proxys)
@@ -1521,6 +1520,443 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       refus d'un appel à un outil coupé sans appel réseau, avec un outil autorisé
       pour témoin, et sélection en sommeil sous sélecteur masqué (bloc 11).
       Rejoué contre huit régressions injectées, rouge à chaque fois.
+
+26. **Questions d'un serveur en cours d'appel (élicitation, `mcp-elicit.js`,
+    lot AY).** En révision 2026-07-28, un outil qui a besoin d'une réponse de
+    l'utilisateur (une approbation d'écriture du serveur `local`, une
+    précision) rend un `InputRequiredResult` — `resultType: "input_required"`,
+    `inputRequests` par clé, `requestState` opaque — à la place de son
+    résultat. Le client répond, puis REJOUE l'appel, mêmes arguments, avec
+    `inputResponses` (mêmes clés) et le `requestState` tel quel. Rien n'est en
+    vol côté serveur entre deux rounds.
+    - **Déclaration** : `elicitation: { form: {} }` dans les capacités client
+      du seul `tools/call` (`mcpToolCallCapabilities`, passé par
+      `callRemoteTool` à `mcpRequestShape`). Pas sur `resources/read` ni
+      `prompts/get`, dont personne ne lirait la question. Rien pour un
+      **agent** (personne ne regarde son fil) ni hors conversation : le
+      serveur répond `-32021`, rendu au modèle par
+      `mcpQuestionUnavailableText` (à l'agent : rien n'a été fait, le dire
+      dans son compte rendu). Legacy : rien déclaré, rien traité (la question
+      y serait une requête du serveur dans le flux SSE du POST). Un
+      `input_required` reçu malgré tout (serveur qui ignore `-32021`, ou
+      ère legacy) n'est jamais présenté : même texte
+      `mcpQuestionUnavailableText`, aucune carte (relecture M1-3). L'ère jugée
+      est la dernière CONNUE de l'appel : `_remoteStatus[…].era` repasse à
+      `null` pendant une reconnexion (retour de focus), et lue nue elle
+      faisait refuser une question légitime, accord consommé (seconde
+      relecture, n° 15) ; `legacy` constaté refuse toujours.
+    - **Boucle** : dans `callRemoteTool`, sous UNE ligne d'ack. Au plus
+      `MCP_INPUT_ROUNDS_MAX` rounds. Un rejeu refusé en `-32602` (question
+      expirée après 600 s derrière le proxy, ou proxy redémarré, sa clé de
+      scellement avec lui) repart SANS réponse : le serveur repose sa
+      question, la carte porte une mention d'expiration ; jamais de réponse
+      réappliquée d'office, ce qui est approuvé a pu changer. Au plus
+      `MCP_INPUT_EXPIRED_REPLAYS_MAX` fois par appel. L'attente de l'humain
+      tient entre deux requêtes : le délai par requête (point 5) ne la borne
+      pas.
+    - **Carte** : au bas du fil de la conversation de la génération
+      (piège 28), sous le voile d'`ask_confirmation` (`syncConfirmOverlay`,
+      qui sert les deux), repeinte au rebranchement de l'écran
+      (`renderMcpQuestionCard`). Conversation non affichée : toast qui y mène
+      et pastille `asking` (`docs/badges.md`). Aucun bouton focalisé ; un
+      message tapé pendant la question est une interjection mise en file
+      (`docs/interjections.md`), drainée après l'appel. Un seul champ énuméré
+      requis = boutons (forme d'une approbation, libellés de MIAOU pour
+      `once`/`conversation`/`refuse`) ; sinon formulaire tiré du schéma
+      (`normalizeElicitationForm` : chaîne énumérée ou libre, nombre,
+      booléen, tableau énuméré ; tout autre champ, ou le mode URL, fait
+      échouer l'appel plutôt que poser une question incomplète).
+      `conversation` n'est offert que si MIAOU sait garder l'accord
+      (`mcpGrantSupported`, mcp-local.js : opération git locale d'un serveur
+      `local`, point 27). Stop : `abortStream`
+      abandonne la question (`cancelMcpQuestions`), rien n'est renvoyé.
+      Supprimer la conversation (`deleteConv`, Espace compris) l'abandonne
+      aussi, puis arrête sa génération ; supprimée dans un autre onglet
+      (`conv-gone`), pareil pour une génération de cet onglet (relecture M1-2 :
+      génération suspendue pour toujours, toast et pastilles allumés), y
+      compris sur une conversation NON affichée ici : `render-list` porte alors
+      `deleted: true` et multitab.js abandonne ses questions et arrête sa
+      génération (seconde relecture, n° 14).
+    - **Trace** : verdict sur l'ack, champ `approval` (persisté, hors
+      émission) — `once`, `conversation`, `refuse`, `declined`, `sent`,
+      `stopped` — lu en queue (`refreshAckTail`), le refus en rouge doux.
+    - **Hors périmètre** : la carte riche du serveur `local` (point 28) ; les
+      questions ne sont posées que dans l'onglet qui génère. Le mode de la
+      conversation et ses accords : point 27.
+    - **Vérifié** : `verify-mcp-elicit.mjs`, contre un VRAI proxy lancé par le
+      script avec le serveur `local` sur un dépôt jetable, MIAOU sous `/app/`,
+      modèle stubé (garde de skill MCP levée en page). Chaque mécanisme rejoué
+      sans lui : capacité, abandon au Stop, rejeu après expiration, toast,
+      état `asking`, verdict transmis, voile — tous rouges.
+27. **Mode de la conversation pour les serveurs `local` (`mcp-local.js`, lot
+    AY).** Le serveur `local` d'un proxy de miaou-mcp-servers écrit fichiers
+    et dépôts git sous le MODE que MIAOU pose sur chaque `tools/call`, dans
+    `_meta["miaou/local"] = { mode, conversation, grants, network }` (point 30
+    pour `network` et les accords de commande)
+    (contrat : miaou-mcp-servers, `docs/miaou-contract.md`, « Serveurs
+    `local` »). Le serveur applique le plus restrictif du mode, du plafond de
+    chaque racine touchée et de sa config (`dangerous_modes`).
+    - **Découverte** : extension `miaou/local` du `DiscoverResult` (moderne
+      seulement), `localDeclared` sur `_remoteStatus`, puis
+      `miaou/local/status` lu à la connexion et à chaque ouverture du menu
+      (`readLocalStatus`, `_localStatus` par carte). Un outil reçoit le
+      `_meta` si son préfixe d'upstream est une clef du dernier statut LISIBLE
+      (`_localCardStatusForMeta`, champ `last` : gardé à travers un échec de
+      lecture et sans exiger une carte `ok` — relecture A2 : le serveur refuse
+      un appel `local` sans `_meta`, et un proxy qui redémarre faisait passer
+      « Lecture seule » à « Demander ») ; une carte connectée qui ne déclare
+      plus l'extension n'en a plus. La pilule et « défaire » gardent, eux, la
+      carte `ok` et le statut frais (`localServesTool`, `_localCardStatus`).
+    - **Appairage** (relecture A1) : le proxy ne sert ses outils `local`,
+      `miaou/local/*` et son redémarrage qu'à un MIAOU appairé. Refus
+      `LOCAL_PAIRING_REQUIRED` (lecture du statut, ou appel d'outil :
+      `noteLocalPairingRequired` depuis `callRemoteTool`) → toast persistant à
+      formulaire (`syncLocalPairingToasts`, `buildLocalPairForm`) : le code
+      que le terminal du proxy affiche, échangé par `miaou/local/pair`
+      (`pairLocalServer`) contre une clef gardée par URL de carte
+      (`miaou-mcp-local-keys`, storage.js, HORS export ; purgée quand plus
+      aucune carte ne désigne son URL, `pruneLocalPairingKeys` — seconde
+      relecture, n° 24) et posée en
+      `Miaou-Local-Key` sur chaque requête vers cette URL (`mcpRpcAttempt`).
+      L'appel refusé n'est pas rejoué. `status` est sous garde d'origine : il n'est
+      demandé que depuis MIAOU servi par le même proxy (`localStatusReachable`,
+      prédicat des secrets volatils) ; en `file://` ou d'une autre origine,
+      ni appel (le refus serait un 400 au journal), ni pilule, ni `_meta`.
+    - **État** : champs de conversation `localMode`, `localGrants` et
+      `localNetwork` (point 30), absents = « Demander », sans accord, réseau
+      coupé (`localStateOfConv`, normalisés : un mode
+      illisible ne libère jamais plus que `ask`). Variable d'écran
+      `currentConvLocal` (main.js), posée à l'ouverture, seule à exister
+      avant le premier envoi, recopiée par `ensureConversation`. Point
+      d'écriture unique `setLocalState` (écran + `persistConversationField`).
+      Aucune mémoire d'une conversation à l'autre, ni par Espace.
+    - **Lecture** : `localStateFor(ctx)`, relue à CHAQUE round de
+      `callRemoteTool` (`localCallMetaFor`) et jamais figée par la génération,
+      à l'inverse de la sélection MCP (point 25) : « Revenir à Demander » doit
+      freiner un modèle lancé dès l'appel suivant. Un agent suit le mode et
+      les accords de sa racine (`localOwnerConvId`) ; `conversation` reste
+      son propre id. Son élicitation n'étant pas déclarée (point 26), ce que
+      son mode ne libère pas lui est refusé.
+    - **Accords** : réponse `conversation` à une question (`noteLocalGrant`,
+      avant le rejeu, qui le porte déjà) : opérations git locales
+      (`LOCAL_GRANT_LABELS` ; jamais push ni clone) et commandes exactes
+      (point 30), seul ce que `localGrantFor` sait tirer de l'opération et de la
+      carte. Retirés depuis le menu, par leur clé (`localGrantKey`, en JSON :
+      relecture M2-3, `cwd` et commande concaténés par `\n` faisaient se
+      confondre deux accords, et le réseau ouvert de l'un passait à l'autre).
+    - **Surfaces** : pilule `#composer-local` (présente si un serveur `local`
+      est actif dans la sélection MCP de la conversation affichée ;
+      `syncLocalModeUI`, appelée par `syncMcpSelectorUI`), neutre pour
+      `ask`/`read-only`, accent sinon, rouge `--err` à gyrophare pour
+      `unrestricted`. Libellé : mode, globe « réseau » si le réseau des
+      commandes est ouvert, nombre d'accords, séparés par des puces
+      `.local-sep` de même style ; quand le nom du modèle manque de place
+      (palier 1 de `fitComposerRow`, ui.js), globe seul et double coche suivie
+      du nombre, le `textContent` restant celui de la forme longue. Les deux
+      paliers de la rangée (MCP en nombre seul, puis raisonnement et
+      compteur abrégés) et la place du modèle :
+      `.claude/skills/run-miaou/verify-composer-pill-row.mjs`, rouge sur le
+      code d'avant et sans l'observation des pilules voisines. Menu : modes (grisés avec leur raison au-dessus de tous
+      les plafonds ou interdits par la config, `localModeLock`), racines
+      (plafond effectif `max_mode`, « ramenée à » quand le mode le dépasse,
+      état git), accords. Panneau en deux colonnes de 340 px (lot AY, après
+      E13) : à gauche ce qu'on règle (modes, réseau), à droite ce qu'on
+      consulte ou retire (commandes, racines, accords) ; la colonne du mode
+      fixe la hauteur, la droite défile (`.local-col-scroll` en absolu) ; une
+      colonne sous 760 px de large. Centré sur le cadre `.input-wrap` et borné
+      à la fenêtre, hauteur bornée à l'espace au-dessus de la pilule
+      (`placeComposerLocalMenu`, `localMenuLeft`, recalculé au
+      redimensionnement). Racines et accords pliés au-delà de
+      `LOCAL_FOLD_AT` (`localFoldList` : les deux premiers, « N autres · tout
+      voir », « replier ») ; total dans le titre dès trois ; chaque ouverture
+      repart pliée, un re-rendu garde l'état. Clavier (seul menu du
+      compositeur à en avoir, avec celui des modèles) : ouvert par Entrée ou
+      Espace (`detail` nul), le focus va au mode choisi ; modes en groupe radio
+      (un arrêt, ↑/↓ entre les modes proposés, Entrée/Espace choisit) ; Tab
+      parcourt réseau, « tout voir », « retirer » ; Échap ferme et rend le
+      focus à la pilule ; un focus qui sort ferme le panneau. Actions à la
+      souris sur `mousedown` (le champ garde le focus), au clavier par
+      `_localAct` ; focus et défilement survivent au re-rendu (clé
+      `data-kb`, sinon l'élément de même rang). La pilule, resynchronisée à
+      chaque ouverture (statut relu) sous le pointeur, n'est réécrite (contenu,
+      `setTip`) que si elle change : sinon son infobulle, masquée par le clic,
+      revenait sans délai par-dessus le panneau (défaut antérieur au panneau,
+      visible depuis qu'il est centré). Vérifié par
+      `verify-mcp-local-panel.mjs` (statut stubé, sans proxy : géométrie à
+      1400 et 740 px, pliage par vrais clics, clavier, infobulle), rejoué contre
+      sept régressions injectées (pas de pliage, aligné sur la pilule, colonne
+      droite qui pousse la hauteur, focus non rendu, `setTip` ou contenu
+      réécrits à chaque synchronisation, clavier inopérant) : toutes rouges. « Tout accepter » passe par une modale native
+      (`#local-danger-dialog`, focus sur « Annuler », Escape = « Annuler » ;
+      ses touches ne remontent pas aux raccourcis globaux, comme pour la
+      modale de silence) ; tant qu'il est actif,
+      bandeau `#local-danger-bar` au-dessus du champ, avec retour à
+      « Demander ». Il nomme les racines par leur nom court
+      (`localShortRoots` : dernier dossier, remonté pour les homonymes,
+      chemin entier s'il n'a qu'un ou deux dossiers, `/` et `\` séparateurs),
+      chemin entier en infobulle ; au-delà de trois, les deux premières puis
+      « et N autres », chemins cachés en infobulle. La modale garde les
+      chemins entiers.
+    - **Marque « tout accepté »** : champ d'ack `allAccepted` (persisté, hors
+      émission, exports compris) posé quand le résultat d'écriture rend le
+      mode EFFECTIF `unrestricted` (`_meta["miaou/local"].mode` du serveur)
+      sans question posée (`localRanUnrestricted`), pour un outil servi par
+      un serveur `local` seulement (`localServesTool`, relecture M2-4). Jamais
+      d'après le mode envoyé : un plafond de racine a pu l'abaisser.
+    - **Vérifié** : `verify-mcp-local-mode.mjs`, vrai proxy lancé par le script,
+      deux racines jetables (dépôt plafonné à « Tout accepter », dossier à
+      « Fichiers libres »), MIAOU sous `/app/`, modèle stubé. Rejoué contre
+      six régressions injectées (aucun `_meta`, marque sur le mode envoyé,
+      accord non gardé, mode d'une conversation vierge perdu, agent sans sa
+      racine, pilule non resynchronisée) : toutes rouges.
+28. **Carte d'approbation du serveur `local` (`mcp-local-card.js`, lot
+    AY-2c).** Le proxy joint à l'`InputRequiredResult` les données de chaque
+    question sous `_meta["miaou/local"].questions.<clé>` ; `answerMcpInputRequests`
+    les lit (`localQuestionCardOf`, outil servi par un `local` seulement) avec le
+    mode de la conversation de ce round, et `buildMcpQuestionCard` rend la carte
+    riche à la place du `message` : titre par opération, mode EFFECTIF au chip,
+    chemin absolu tel que le serveur l'envoie, diff replié à
+    `LOCAL_CARD_DIFF_LINES` (14) lignes et sa coupe serveur en mention, fichiers,
+    commits, avertissements au ton « warning » (dossiers créés, hooks, historique
+    complet, modifications perdues, racine plafonnée quand le mode effectif est
+    sous celui de la conversation), « Détail technique » replié (empreintes,
+    « arbre indexé » d'un commit — `tree`, le `write-tree` de la question, que
+    le serveur compare à l'exécution (seconde relecture, n° 7) —, commande,
+    hooks ; chevron des acks), ligne « pourquoi » (jamais un conseil
+    de mode qu'un plafond rendrait faux, « Toujours » expliqué seulement s'il est
+    offert). Vue pure `localQuestionView`, testée en QuickJS. Sans carte (legacy,
+    proxy plus ancien) : `message` tel quel et « Détail structuré non reçu ».
+    Formulaire générique d'un autre serveur inchangé.
+    - **Vérifié** : `verify-mcp-local-card.mjs` (vrai proxy sur 18825, deux
+      racines jetables, repli par `_meta` retiré en route), rejoué contre cinq
+      régressions injectées (carte non transmise, diff non replié, plafond non
+      dit, repli sans mention, hooks de l'arbre non dits) : toutes rouges. La
+      bascule de mode en pleine génération (point 27) est mesurée par le
+      scénario H de `verify-mcp-local-mode.mjs`, rouge sous un mode figé par
+      génération.
+29. **Défaire / refaire une écriture `local` (`mcp-local-restore.js`, lot
+    AY-2d).** Le `_meta["miaou/local"]` du résultat d'une écriture porte le
+    jeton d'instantané (`checkpoint`) et la portée d'une restauration
+    (`repositories` pour une écriture de fichier, `repository` pour une
+    écriture git, `paths`) ; `callRemoteTool` en tire le champ d'ack
+    `localWrite` (`localWriteOf`, persisté, hors émission). « défaire » est
+    offert sur `write`, `edit`, `move`, `delete`, `git_restore` et `bash`
+    seulement (`LOCAL_UNDOABLE_OPS`) : la restauration ne touche ni l'index ni
+    HEAD, le libellé mentirait sur `git_add` et `git_commit`. Une commande
+    hors dépôt (`repositories` vide) n'a rien d'instantané à remettre : pas de
+    « défaire » ; sa ligne au modèle nomme la commande (`localWrite.command`).
+    - **Geste** : confirmation EN LIGNE sous l'ack (`toggleLocalRestoreConfirm`,
+      textes purs `localRestoreConfirmText`), avertissement quand un ack
+      `git_commit` de même portée suit l'appel ; puis `miaou/local/restore`
+      (`{server: <upstream>, checkpoint}`, garde d'origine du proxy) et champ
+      d'ack `localRestore` : `{state: 'undone', at, restored, removed, undo}`,
+      ou `{state: 'redone', at}` après « refaire » (jeton `undo`, sans
+      confirmation). Échec (`LOCAL_RESTORE_FAILED`, injoignable) : dit dans la
+      confirmation.
+    - **Règle du dernier geste** (`localRestoreView`, `localStaleRestores`) :
+      un bilan « défait » ne vaut que tant qu'aucun geste plus récent de portée
+      recouvrante (`localScopesOverlap` : même dépôt, même chemin, ou chemin
+      dans un dépôt de l'autre) n'a eu lieu — restauration, refaire, ou
+      écriture du modèle (décision D4). Portée : les acks de la CONVERSATION
+      seulement ; une restauration d'une autre conversation sur le même dépôt,
+      ou une modification à la main, n'y sont pas vues. `settleLocalRestores`
+      retire les bilans périmés aux points d'écriture du fil
+      (`persistGeneration`, geste de restauration) : l'état persisté est celui
+      que montrent l'écran et les exports (« Défait par l'utilisateur »).
+    - **Indisponible** (`localRestoreBlockReason`, bouton grisé avec sa raison)
+      pendant que la conversation génère — donc aussi pendant une question
+      ouverte —, serveur non connecté ou MIAOU hors `/app/` ; absent dans le
+      fil d'un agent. `syncLocalRestoreUI` repeint aux deux bouts d'une
+      génération (les acks d'un tour, peints avant leur résultat, reçoivent
+      alors leur « défaire ») et à la lecture de `status`.
+    - **Au modèle** : une ligne par geste (`localRestoreNoteText`), en attente
+      dans le champ de conversation `localRestoreNotes`, prise par la
+      génération suivante (`takeLocalRestoreNotes`, `gen.localNotes`) et posée
+      dans `<miaou_context>` pour toutes les requêtes de ce tour (part
+      `localRestores` de `contextBlockParts`, entrée `local_restores` de
+      l'inspecteur). Mode bare compris : c'est un état du disque. Une ligne
+      nomme l'outil ET les chemins de l'appel : deux « défaire » du même
+      outil dans le même dépôt ne se confondent pas.
+    - **Vérifié** : `verify-mcp-local-restore.mjs` (vrai proxy sur 18826, un
+      dépôt et un dossier jetables, une conversation en « Bac à sable »),
+      rejoué contre cinq régressions injectées (bilans périmés gardés au
+      record, `localWrite` non persisté, lignes non transmises, garde de
+      génération retirée, avertissement de commit absent) : toutes rouges.
+
+30. **Commandes confinées et accès réseau (`bash` du serveur `local`, lots
+    AY-3b et AY-3c).** Côté serveur : outil `bash` confiné par Seatbelt (macOS)
+    ou Landlock (Linux), famille `shell` coupée par défaut ; sous Windows, sans
+    bac à sable depuis AY-4 (point 31). Forme validée par la maquette d'AY-3.
+    - **Statut** : `normalizeLocalStatus` lit `families.shell` (`shell`) et
+      `sandbox` (`available`, `kind`, `reportsDenials`, `reason`,
+      `unrestrictedWide` ; absent = indisponible) et `shell_off` (`shellOff` :
+      cause d'une famille DEMANDÉE puis désactivée — bac à sable absent ou
+      bash introuvable —, absent sinon). `localShellEntries` : les serveurs
+      actifs à commandes. La section « Commandes » du menu (`localSandboxOf`)
+      parle du bac à sable d'un serveur à commandes, ou de l'indisponibilité
+      d'un serveur qui publie `shellOff`, et se tait sinon : jamais sur le seul
+      `sandbox`, publié que la famille soit demandée ou non (un Windows sans
+      commandes demandées ne dit rien ; arbitrage du 2026-12-13, la maquette
+      ne distinguait pas).
+    - **Carte** : `operation: "bash"` dans `localQuestionView` — commande en
+      entier (`cmd`, chasse fixe sans ligatures), dossier, bac à sable et réseau
+      (« réseau ouvert » en ambre), écriture permise, `warnings` en liste
+      neutre « À savoir (indicatif, ne décide rien) » (consultatifs : ni
+      encadré « warning » ni rouge), portée de « défaire » tirée de
+      `checkpoint_scope` (vide : « Défaire impossible »), « Détail technique
+      (commande) ». La ligne sous « Toujours » dit la commande EXACTE dans ce
+      dossier, et le réseau quand la carte le dit ouvert.
+    - **Accord par préfixe (E13)** : forme « bloc + élargir… » de la maquette
+      d'AY-3 (scénarios 20-22). Quand la carte porte `words` et `min_prefix`
+      (publiés par le serveur, jamais recalculés : MIAOU ne découpe pas la
+      commande) et qu'une coupe reste avant le dernier mot (`localCardPrefix`),
+      un lien « élargir… » termine la ligne de « Toujours » (`wireLocalPrefix`).
+      Il remplace le bloc par les mots en boutons : allumés = dans l'accord,
+      grisés avant `min_prefix` (lanceur générique, option (a) d'E13, l'aide
+      dit pourquoi), le dernier = l'accord exact, qui reste le défaut. La ligne
+      dit la portée (`localPrefixWhy`), l'encadré ambre « Portée de l'accord »
+      (mots en boutons, ligne « Toujours » et aide passés par `localVisible`,
+      comme le bloc qu'ils remplacent : un U+202E y renversait la portée lue ;
+      `words` part intact au serveur — seconde relecture, n° 2),
+      s'ajoute pour un préfixe (`localPrefixHints` : arguments libres,
+      développements `~`, `{a,b}`, globs). « revenir à la commande exacte »
+      replie et remet l'exact. Pas de lien sur une commande composée (le
+      serveur n'y publie pas de mots). La coupe vit dans `q.grant.cut`, objet
+      partagé avec `answerMcpInputRequests`, remise à l'exact à chaque rendu
+      de la carte (une carte redessinée ne garde pas un préfixe invisible).
+    - **Accord de commande** : `{tool: 'bash', command, cwd}` recopiés de la
+      carte (`localGrantFor`), plus `network: 'open'` quand la carte disait
+      `sandbox.network: "open"` ; donné ainsi il vaut aussi réseau coupé, donné
+      réseau coupé le serveur repose la question réseau ouvert. Deux accords
+      de la même commande au même dossier n'en font qu'un, ouvert s'il l'était
+      dans l'un (`normalizeLocalGrants`). Par préfixe (E13) : `{tool: 'bash',
+      prefix: [mots], cwd}`, mots recopiés de `words` (`localGrantFor` avec la
+      coupe, préfixe seulement entre `min_prefix` et l'avant-dernier mot) ;
+      jamais `command` ET `prefix` ; clé distincte de celle d'une commande de
+      même texte. Pilule : « Commande « … » dans <dossier> », ou marque
+      « préfixe » et « Commandes commençant par « … » dans <dossier> » (mots
+      cités par `localWordsText`, un mot à blanc ou guillemet entre
+      apostrophes), coupés à `LOCAL_GRANT_COMMAND_MAX`, libellé entier au
+      survol ; globe pour un accord réseau ouvert. `answerMcpInputRequests`
+      rend la carte de la question répondue « Toujours » (`grantCard`) et la
+      coupe (`grantCut`) à `noteLocalGrant`.
+    - **Réseau** : champ de conversation `localNetwork` (vrai strict), écrit
+      par `setLocalState` comme le mode, recopié par `ensureConversation` ;
+      `network: "open"` posé dans le `_meta` quand il est vrai, tel quel (le
+      serveur l'ignore en `read-only` et sous `dangerous_modes: false`). Réseau
+      EFFECTIF pour l'affichage : `localNetworkEffective` (« Tout accepter »
+      l'ouvre, « Lecture seule » le coupe, `dangerous_modes: false` sur chaque
+      serveur à commandes l'interdit — `localNetworkLock`). Interrupteur
+      `.toggle` dans le menu, sous les modes, ambre (`--callout-warning`)
+      quand il est ouvert, figé avec sa raison (`LOCAL_NETWORK_LOCK_TEXTS`) ;
+      l'ouverture passe par `#local-net-dialog` (même gabarit que celle de
+      « Tout accepter », ambre, focus sur « Annuler », touches retenues), la
+      fermeture non. Bandeau `#local-net-bar` avec « Couper » ; sous « Tout
+      accepter », seul le bandeau rouge, complété (`local-danger-bar-verbs`,
+      `local-danger-bar-net`). La valeur choisie survit au passage par « Tout
+      accepter » ou « Lecture seule ».
+    - **Modale de « Tout accepter »** : `localDangerDialogTexts` — hooks
+      « confinés comme les commandes » là où un bac à sable tourne, ligne des
+      commandes réseau ouvert, et ce qu'elles écrivent (hors des racines sous
+      macOS, `unrestrictedWide`). Descriptions des modes : `shellDesc` quand un
+      serveur actif lance des commandes, celles d'AY-2 sinon (écart à la
+      maquette, qui les changeait toujours, retenu le 2026-12-13 : sans la
+      famille, elles parleraient de commandes qui n'existent pas).
+    - **Ack** : champ `localShell` (`localShellOf`, persisté, hors émission) :
+      `exitCode` (négatif : signal ; null : tuée à l'échéance), `network`,
+      `denied` et `undone` (`{count, samples}` chacun : refus observés ; dépôt
+      créé puis défait, lien retiré). Le serveur range les deux dans `blocked`,
+      refus d'abord : un geste défait parmi les exemples dit que tous les refus
+      sont nommés et que le reste est défait ; sans geste défait parmi eux, le
+      reste compte en refus. Marques posées par
+      `appendLocalShellMarks` (depuis `refreshAckTail` et à la construction de
+      l'ack), juste après le libellé : « code N » (rouge doux s'il n'est pas
+      nul), « signal N » pour un code négatif (`localShellExitText`, valeur
+      brute du serveur dans l'infobulle), « code 0x… » au-delà de -64
+      (`LOCAL_SHELL_SIGNAL_MAX` : un NTSTATUS de serveur Windows, rendu signé
+      par Python, jamais un signal), « délai dépassé », « bloqué · n » et « dépôt défait · n »
+      en ton « warning », dépliables sous l'ack (opération en français,
+      `LOCAL_SHELL_OP_LABELS`, cible en clair, « … et n autres », note non
+      exhaustive). `blocked` absent : aucune marque, jamais « 0 ». Absentes des
+      exports, comme « défaire ». Le libellé reste celui de tout appel MCP
+      (`mcp_call` : intention du modèle, fil d'Ariane replié), pas
+      « Commande › <commande> » de la maquette — écart retenu le 2026-12-13,
+      comme pour AY-2 dont les libellés « Fichier modifié › … » n'ont pas été
+      appliqués non plus : la commande est dans le détail et sur la carte.
+    - **Commit à hooks confinés** : la carte lit `hooks_sandboxed` — « confinés
+      dans le bac à sable » au lieu de « sans confinement », et « Toujours »
+      sans la réserve « tant qu'aucun hook ne s'en mêle » (le serveur traite
+      alors le commit comme les autres écritures git).
+    - **Vérifié** : `verify-mcp-local-shell.mjs` (vrai proxy sur 18827, famille
+      `shell`, un dépôt et un dossier sans git jetables, état du serveur hors du
+      clone) : carte, accord exact puis réseau ouvert, interrupteur et modale,
+      verrous, bandeaux, marques d'ack sur un vrai refus Seatbelt et un dépôt
+      « bare » défait, rechargement. Rejoué contre six régressions injectées
+      (`network` absent du `_meta`, accord sans le réseau de la carte, carte non
+      transmise à l'accord, deux bandeaux sous « Tout accepter », marques non
+      posées à la réponse, réseau effectif en « Lecture seule ») : toutes
+      rouges. Une infobulle visible consomme Échap (tooltips.js) : le script
+      écarte le pointeur avant de tester la modale. `verify-mcp-local-card.mjs`, scénario E :
+      hooks confinés, trois choix.
+
+31. **Commandes sans bac à sable : Windows (lot AY-4b).** Côté serveur (AY-4a) :
+    `bash` sous Windows sans bac à sable, chaque commande approuvée sauf en
+    `unrestricted` et sous un accord « toujours », lancée en intégrité basse
+    (écriture limitée aux racines, aux dossiers de travail et aux dossiers que
+    Windows laisse en intégrité basse — relecture S4-10 — ; lecture et réseau
+    ouverts), refusée en `read-only`. Forme validée par la maquette d'AY-4b
+    (`MAQUETTE-AY4.md`, scénarios 29, 30, 31, 33).
+    - **Statut** : `_localSandbox` lit en plus `fallback` (`"integrity-levels"`
+      sous Windows ; ignoré quand `available` est vrai) et `labeled` (racines
+      étiquetées par le serveur). `localSandboxMissing(sb)` : pas de bac à
+      sable mais un `fallback`, prédicat unique de la présentation sans bac à
+      sable. Ses TEXTES viennent de `localNoSandboxTexts(fallback)`
+      (`LOCAL_NO_SANDBOX_TEXTS`) : ceux de Windows pour `"integrity-levels"`
+      seulement ; tout autre `fallback` (proxy plus récent que MIAOU, repli
+      hors Windows du lot à part F7) reçoit des textes sans promesse — pas de
+      « Windows », pas d'écriture bornée aux racines, la commande « a tes
+      droits, en lecture comme en écriture », ligne « Écriture » de la carte
+      « aucune limite connue de MIAOU ». Décision du 2026-12-14 (écart F7) :
+      les deux dépôts se mettent à jour séparément, et les textes de Windows
+      sous-estimeraient le risque d'un repli sans filet d'écriture.
+    - **Menu** : section « Commandes » « Pas de bac à sable (Windows) » en
+      ambre, ce qui en tient lieu, et les racines étiquetées (modification
+      durable de l'arbre de l'utilisateur), omises tant que `labeled` est vide.
+      Descriptions des modes (`localModeDesc`) : « Lecture seule » sans
+      commande, « Bac à sable » à commandes approuvées, « Tout accepter » à
+      écriture limitée aux racines. Accords de commande marqués « sans bac à
+      sable », avertissement F3 au survol (`grantWarn`).
+    - **Réseau** : `localNetworkLock` rend `'no-sandbox'` quand AUCUN serveur à
+      commandes n'a de bac à sable (avant `config` : le serveur pose `network:
+      "open"` partout sous Windows) ; réseau effectif ouvert, interrupteur
+      VISIBLE, coché, figé, avec sa raison (décision du 2026-12-14 : explicite
+      plutôt que masqué). Ni globe dans la pilule ni bandeau ambre
+      (`localNetworkFlagged`) : ils signalent un choix qu'on peut couper, et la
+      section « Commandes » dit déjà le réseau ouvert. Un poste mêlant un
+      serveur Windows et un serveur à bac à sable n'est pas prévu (un serveur
+      `local` tourne sur la machine de l'utilisateur, décision du 2026-12-14) :
+      la présentation habituelle s'y applique alors.
+    - **Carte** (`localQuestionView`, `sandbox.fallback` de la carte) : ligne
+      « Bac à sable » « aucun (Windows) · réseau ouvert », encadré ambre de la
+      phrase de F4 (section `unboxed`, `cardSentence`, la même
+      que le message texte du serveur), avertissement F3 sous la ligne de
+      « Toujours » (`whyWarn`, posé par `appendLocalWhyWarn` depuis
+      `mcp-elicit.js` et `wireLocalPrefix`), seulement quand « Toujours » est
+      offert. « élargir… » reste offert ; l'encadré « Portée de l'accord » dit
+      qu'aucun bac à sable ne s'applique et répète F3 (`localPrefixHints`).
+    - **Modale de « Tout accepter »** : hooks « qui s'exécutent sans
+      confinement » (jusque-là, tout serveur à commandes les disait confinés),
+      commandes « écriture limitée aux racines ; lecture et réseau ouverts,
+      sans question ».
+    - **Vérifié** : `verify-mcp-local-windows.mjs` (vrai proxy sur 18828, une
+      racine jetable). Le proxy tournant sous macOS ou Linux, le script réécrit
+      en route ce qu'un serveur Windows publierait (`sandbox` du statut et de la
+      carte), rien d'autre. Couvert : carte avec et sans préfixe, accord, pilule,
+      interrupteur, absence de globe et de bandeau, modale. `REG=1` (réécriture
+      sans `fallback`) : 13 rouges ; code d'avant le lot : 15 rouges ; cinq
+      régressions injectées (avertissement absent de `mcp-elicit.js` ou perdu au
+      re-rendu du préfixe, accord non marqué, bandeau sur le réseau effectif,
+      hooks dits confinés) : toutes rouges.
 
 ## `mcp_docs` : un fallback offline, pas un serveur de base (lot V-4)
 

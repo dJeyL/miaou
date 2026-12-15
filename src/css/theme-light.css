@@ -61,6 +61,8 @@ html[data-theme="light"] {
   --ok:                    #267a4e;
   --err:                   #c42828;
   --err-soft:              #b04a4a;              /* label d'ack en échec — adouci (cf. base.css) */
+  --err-bd:                rgba(196, 40, 40, .4);  /* mode « Tout accepter » (cf. base.css) */
+  --err-dim:               rgba(196, 40, 40, .08);
   --callout-note:          #0969da;              /* encadrés : teintes GitHub claires (cf. base.css) */
   --callout-tip:           #1a7f37;
   --callout-important:     #8250df;
