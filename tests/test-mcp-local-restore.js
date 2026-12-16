@@ -222,3 +222,37 @@ describe('commande (bash)', function() {
     expect(ackEnrichmentFields({ localShell: { exitCode: 0 } }).localShell).toEqual({ exitCode: 0 });
   });
 });
+
+describe('localDiffOf / localGitDiffParts', function() {
+  var diff = '--- a.txt\n+++ a.txt\n@@ -1 +1 @@\n-x\n+y\n';
+  it('écriture de fichier : diff du _meta gardé', function() {
+    ['write', 'edit', 'move', 'delete'].forEach(function(op) {
+      expect(localDiffOf(lmeta({ diff: diff, checkpoint: 't' }), 'local__' + op)).toBe(diff);
+    });
+  });
+  it('autre outil, diff absent, vide, d\'un autre type ou hors plafond : null', function() {
+    expect(localDiffOf(lmeta({ diff: diff }), 'local__git_commit')).toBe(null);
+    expect(localDiffOf(lmeta({ checkpoint: 't' }), 'local__edit')).toBe(null);
+    expect(localDiffOf(lmeta({ diff: '' }), 'local__edit')).toBe(null);
+    expect(localDiffOf(lmeta({ diff: 3 }), 'local__edit')).toBe(null);
+    expect(localDiffOf(lmeta({ diff: new Array(LOCAL_DIFF_MAX + 2).join('x') }), 'local__edit')).toBe(null);
+    expect(localDiffOf(null, 'local__edit')).toBe(null);
+  });
+  it('git_diff : en-tête, diff, notices de pagination finales séparés', function() {
+    var p = localGitDiffParts('Dépôt : /r ; diff index → arbre de travail — 40 lignes\n' + diff +
+      '[lignes 1 à 5 sur 40 ; suite : line_start=6]\n');
+    expect(p.header).toBe('Dépôt : /r ; diff index → arbre de travail — 40 lignes');
+    expect(p.diff).toBe(diff.replace(/\n$/, ''));
+    expect(p.notes).toEqual(['[lignes 1 à 5 sur 40 ; suite : line_start=6]']);
+    expect(parseUnifiedDiff(p.diff).numbered).toBe(true);
+  });
+  it('git_diff : sortie vide sans changement, ligne seule sans en-tête', function() {
+    var p = localGitDiffParts('Dépôt : /r ; diff\n(sortie vide)');
+    expect(parseUnifiedDiff(p.diff).changes).toBe(false);
+    expect(localGitDiffParts('une ligne').header).toBe('');
+  });
+  it('persistés sur l\'ack et portés par l\'enrichissement', function() {
+    expect(ACK_COPY_FIELDS.indexOf('localDiff') >= 0 && ACK_COPY_FIELDS.indexOf('localGitDiff') >= 0).toBe(true);
+    expect(ackEnrichmentFields({ localDiff: diff, localGitDiff: true })).toEqual({ localDiff: diff, localGitDiff: true });
+  });
+});

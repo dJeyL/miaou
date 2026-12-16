@@ -626,9 +626,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   d'une mono (tabular-nums de l'inspecteur), export en statu quo.
 - **`docs/generations.md`** — générations en vol (piège 28) : registre
   `_activeGenerations`, `persistCurrent` contre `persistGeneration` et sa garde
-  anti-troncature, `genOwnsScreen`, points d'écriture partagés
-  (`pushGenToolAck`…), étape annoncée (`setGenPhase`), et le non-vu du bouton
-  « aller tout en bas » reporté sur le badge.
+  anti-troncature, `genOwnsScreen`, points d'écriture partagés (`pushGenToolAck`…),
+  étape annoncée (`setGenPhase`), non-vu du bouton « aller tout en bas » reporté
+  sur le badge, bulles d'une réponse regroupées (`assistantGroup`).
 - **`docs/interjections.md`** — messages tapés pendant une génération : file
   par conversation, drain à la frontière de tour ou en fin d'échange, puces du
   composer, bulle `_acksOnly` (piège 27), reflux et file échouée.
@@ -657,7 +657,8 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   manifeste, service worker (`src/pwa/sw.js`), détection de nouvelle version
   (`checkForNewVersion`, `reloadBlockReason`), Réglages › Application, Ctrl+N
   dans l'appli installée, `theme-color` (`syncThemeColor`).
-- **`docs/rendering.md`** — rendu des blocs de code (Mermaid, hauteur bornée),
+- **`docs/rendering.md`** — blocs de code (Mermaid, diff lisible `parseUnifiedDiff`/
+  `buildDiffRowEls` partagé avec carte `local`, inspecteur et export, hauteur bornée),
   débordement des grands tableaux (`--table-bleed`, `wrapWideTables`), rendu
   par blocs pendant le streaming (`renderStreamBlocks`), encadrés `> [!NOTE]`
   (`splitCalloutQuote`, override `blockquote` de marked).

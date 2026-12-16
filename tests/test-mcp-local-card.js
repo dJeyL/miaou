@@ -21,7 +21,7 @@ describe('localQuestionCardOf', function() {
   });
 });
 
-describe('localCardDiff / localDiffLineKind', function() {
+describe('localCardDiff', function() {
   it('notice de coupe du serveur → mention, retirée des lignes', function() {
     var d = localCardDiff('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n[diff coupé à 64000 caractères]');
     expect(d.cut).toBe(64000);
@@ -32,10 +32,6 @@ describe('localCardDiff / localDiffLineKind', function() {
     expect(localCardDiff('-a\n+b\n').lines).toEqual(['-a', '+b']);
     expect(localCardDiff('')).toBe(null);
     expect(localCardDiff(null)).toBe(null);
-  });
-  it('classes : en-têtes avant +/-', function() {
-    expect(['--- a/x', '+++ b/x', '@@ -1 +1 @@', '+a', '-b', ' c'].map(localDiffLineKind))
-      .toEqual(['file', 'file', 'hunk', 'add', 'del', 'ctx']);
   });
 });
 
@@ -158,6 +154,13 @@ describe('localQuestionView : git', function() {
     expect(add.title).toBe('Indexer des fichiers');
     expect(sec(add, 'files')[0].items.length).toBe(2);
     expect(add.why.indexOf('les indexations') >= 0).toBe(true);
+  });
+  it('git_add : lettre d\'état par fichier comme un commit ; chemins nus d\'un proxy d\'avant sans lettre', function() {
+    var add = localQuestionView({ operation: 'git_add', mode: 'ask', repository: '/r', requested: ['.'],
+      files: [{ status: 'M', path: 'a' }, { status: 'D', path: 'b' }, { status: 'A', path: 'c' }, { path: 3 }, null] }, 'ask');
+    expect(sec(add, 'files')[0].items).toEqual([{ status: 'M', path: 'a' }, { status: 'D', path: 'b' }, { status: 'A', path: 'c' }]);
+    var old = localQuestionView({ operation: 'git_add', mode: 'ask', repository: '/r', requested: ['.'], files: ['a'] }, 'ask');
+    expect(sec(old, 'files')[0].items).toEqual([{ status: '', path: 'a' }]);
   });
   it('mode illisible : pas de mode affiché, pas d\'avertissement inventé', function() {
     var v = localQuestionView({ operation: 'git_clone', mode: 'yolo', url: 'u', path: 'p' }, 'unrestricted');

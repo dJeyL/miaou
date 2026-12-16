@@ -595,7 +595,7 @@ if (window.requestAnimationFrame) {
         <div class="check-row">
           <div class="label-col">
             <label>Coloration syntaxique</label>
-            <span class="hint">Colore les blocs de code via Prism.</span>
+            <span class="hint">Colore les blocs de code via Prism. Les diffs gardent leurs couleurs.</span>
           </div>
           <label class="toggle">
             <input type="checkbox" id="set-highlight" checked onchange="onToggleHighlight()">
@@ -612,6 +612,19 @@ if (window.requestAnimationFrame) {
           </div>
           <label class="toggle">
             <input type="checkbox" id="set-pin-sent-message" checked onchange="onTogglePinSentMessage()">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
+      </div>
+      <div class="field">
+        <div class="check-row">
+          <div class="label-col">
+            <label>Une seule bulle par réponse</label>
+            <span class="hint">Les étapes d'une réponse qui appelle des outils (texte, appels, suite du texte) s'affichent dans une seule bulle, sous un seul en-tête. Copier, télécharger, régénérer et le raisonnement portent alors sur la réponse entière.</span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="set-merge-turns" checked onchange="onToggleMergeTurns()">
             <span class="track"></span>
             <span class="thumb"></span>
           </label>

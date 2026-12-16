@@ -1452,6 +1452,46 @@ Application → `miaou` → `resources`.
     décroissante, recharger : les deux sont retenus. Un second onglet ouvert
     sur la bibliothèque ne change pas de vue avant d'être rechargé.
 
+## Diff lisible
+
+Le pur (`parseUnifiedDiff`, `isDiffLang`) est couvert en QuickJS ; ce qui suit
+touche le DOM. Fixture : `seed-fixtures.js` seed-25.
+
+1. **Diff de git** (premier bloc) : une ligne par fichier (`config/app.toml`,
+   puis `docs/old-name.md → docs/new-name.md` marqué « renommé »), aucune ligne
+   `diff --git`, `index`, `---`, `+++` ni `@@` visible ; le second hunk
+   s'ouvre sur un séparateur `[logging]` ; gouttière à deux colonnes
+   (1-4 / 1-5, puis 40-42 / 41-43) ; « Pas de saut de ligne en fin de
+   fichier » en italique.
+2. **Diff écrit à la main** (deuxième bloc) et **comptes faux** (troisième) :
+   couleurs et signes, aucune gouttière.
+3. **Bloc sans changement** (quatrième) : rendu Prism ordinaire.
+4. **Copier / télécharger** sur le premier bloc : le presse-papiers et le
+   fichier contiennent le diff BRUT, en-têtes compris. Une sélection à la
+   souris sur la vue ne ramasse ni numéros ni signes.
+5. **Défilement horizontal** sur une ligne longue (fenêtre étroite) : la
+   gouttière reste collée à gauche et masque le texte qui passe dessous ; les
+   fonds vert et rouge couvrent toute la largeur défilée.
+6. **Bascule « coloration syntaxique » coupée** : les diffs gardent leur
+   rendu ; le quatrième bloc perd sa coloration Prism.
+7. **Thème clair** : teintes lisibles, gouttière opaque.
+8. **Streaming** : demander un diff à un modèle ; la vue se construit au fil
+   du texte, sans clignotement de la gouttière entre deux hunks.
+9. **Carte d'approbation `local`** (`edit` en mode `ask`) : mêmes lignes que
+   le fil, sans ligne de fichier (le chemin est en tête de carte), numéros
+   présents, repli à 14 lignes et « Afficher les n lignes suivantes »
+   inchangés.
+10. **Téléchargement** d'un bloc `diff` : fichier en `.diff` (`.patch` pour un
+    bloc `patch`), à l'écran comme dans l'export interactif.
+11. **Export HTML** de seed-25, ouvert avec et sans JavaScript : même rendu
+    qu'à l'écran dans les deux thèmes ; copier rend le diff brut.
+12. **Inspecteur, `git_diff`** (loupe d'un appel `local__git_diff` sur un dépôt
+    modifié) : en-tête « Dépôt : … » en ligne, diff lisible numéroté ; avec
+    `line_start` qui coupe un hunk, la notice `[…]` sous le bloc et les numéros
+    gardés.
+13. **Inspecteur, écriture** (loupe d'un `local__edit`) : section « Diff » sous
+    la réponse, même rendu ; un appel antérieur à ce champ n'en a pas.
+
 ## Rendu pendant le streaming (sélection et défilement)
 
 Le pur (`streamBlockKeepCount`, `appendOnlySuffix`) est couvert en QuickJS ; ce
@@ -1475,6 +1515,28 @@ bornée), sur un modèle assez lent pour avoir le temps d'agir.
    (titres, tableau, liste, bloc de code coloré, lien).
 6. **Raisonnement.** Sur un modèle à raisonnement, déplier le panneau et
    sélectionner une ligne pendant qu'il s'écrit : la sélection tient.
+
+## Une seule bulle par réponse (`mergeAssistantTurns`)
+
+Sur un modèle à raisonnement, demander une tâche qui fait écrire du texte, appeler
+un outil, puis répondre (au moins deux tours d'outils avec du texte entre eux).
+Réglage coché (défaut) :
+
+1. **En direct.** Chaque étape s'ajoute sous la précédente sans nouvel en-tête ;
+   l'écart entre deux étapes est celui d'une même bulle. L'icône du raisonnement
+   apparaît sur l'unique en-tête dès la première pensée, y compris quand elle
+   arrive à la deuxième étape ; panneau déplié, il continue de s'écrire.
+2. **Actions.** En fin de réponse, copier : le presse-papier contient tous les
+   textes, dans l'ordre. Télécharger : un seul en-tête `### MIAOU`, puis la trace
+   d'outils et le texte de chaque étape. « Régénérer » est sur l'en-tête unique et
+   refait toute la réponse.
+3. **Rechargement.** Recharger la page : même rendu, et le panneau de
+   raisonnement de l'en-tête contient tout le raisonnement de la réponse.
+4. **Coupures.** Glisser un message pendant la réponse : deux groupes, chacun
+   avec son en-tête, « Régénérer » sur celui du dernier. Une frontière de
+   compaction coupe aussi.
+5. **Décocher** (Paramètres) : le fil revient à une bulle par étape, en direct
+   compris, et dans un second onglet ouvert sur la même conversation.
 
 ## Infobulles (lot AH)
 

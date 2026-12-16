@@ -365,6 +365,29 @@ body[data-wide-tables="off"] .table-bleed { --table-bleed: 0px; }
 .code-copy:hover, .code-dl:hover { color: var(--text); background: var(--surface-2); }
 .code-copy--checked { color: var(--accent) !important; }
 .body pre code { display: block; padding: 13px 14px !important; font-family: var(--mono) !important; font-size: 11.5px !important; line-height: 1.6 !important; overflow-x: auto; background: transparent !important; text-shadow: none !important; }
+/* Diff lisible : copie des règles .diff-rows / .diff-view de chat.css (feuille
+   figée, à resynchroniser si l'écran change), sans la hauteur bornée du fil. */
+.diff-rows { --diff-base: var(--code-bg); width: max-content; min-width: 100%; font-family: var(--mono); font-variant-ligatures: none; }
+.diff-rows .ln { display: flex; white-space: pre; background: var(--diff-base); color: var(--text-2); }
+.diff-rows .ln-add { background: color-mix(in srgb, var(--ok) 13%, var(--diff-base)); color: var(--text); }
+.diff-rows .ln-del { background: color-mix(in srgb, var(--err) 13%, var(--diff-base)); color: var(--text); }
+.diff-rows .ln-hunk { background: color-mix(in srgb, var(--accent) 8%, var(--diff-base)); color: var(--text-3); }
+.diff-rows .ln-file { background: color-mix(in srgb, var(--text) 7%, var(--diff-base)); color: var(--text); font-weight: 600; }
+.diff-rows .ln-file:not(:first-child) { border-top: 1px solid var(--border); }
+.diff-rows .ln-note, .diff-rows .ln-text { color: var(--text-3); }
+.diff-rows .ln-note { font-style: italic; }
+.diff-rows .diff-gut { position: sticky; left: 0; display: flex; flex: none; background: inherit; color: var(--text-3); box-shadow: inset -1px 0 var(--border); user-select: none; }
+.diff-rows .ln-add .diff-gut { background: color-mix(in srgb, var(--ok) 22%, var(--diff-base)); }
+.diff-rows .ln-del .diff-gut { background: color-mix(in srgb, var(--err) 22%, var(--diff-base)); }
+.diff-rows .diff-no { box-sizing: content-box; width: calc(var(--diff-w, 1) * 1ch); padding: 0 6px 0 8px; text-align: right; opacity: .8; }
+.diff-rows .diff-sign { flex: none; width: 1ch; padding: 0 6px 0 8px; user-select: none; }
+.diff-rows .ln-add .diff-sign { color: var(--ok); }
+.diff-rows .ln-del .diff-sign { color: var(--err); }
+.diff-rows .diff-txt { padding-right: 14px; }
+.diff-rows .diff-tag { margin-left: 10px; font-family: var(--sans); font-size: 10.5px; font-weight: 400; color: var(--text-3); }
+.diff-view { display: none; padding: 6px 0; overflow-x: auto; font-size: 11.5px; line-height: 1.6; }
+pre.diff-rendered .diff-view { display: block; }
+pre.diff-rendered > code { display: none !important; }
 .reasoning { margin: 0 0 8px; padding: 8px 11px; border-left: 2px solid var(--border-2); background: var(--surface-2); border-radius: 0 6px 6px 0; }
 /* Contenu imbriqué DANS le <summary> (pas en frère) : tout le bloc — en-tête
    ET texte du raisonnement — est une seule zone de clic pliable, nativement,
@@ -596,7 +619,7 @@ html:has(.export-topbar-wrap) { scroll-padding-top: 64px; }
 // existe sans JS (decorateExportPre) : ce script n'ajoute QUE les actions.
 const EXPORT_SCRIPT = `
 (function () {
-  var EXT = { python:'py', py:'py', javascript:'js', js:'js', typescript:'ts', ts:'ts', jsx:'jsx', tsx:'tsx', bash:'sh', sh:'sh', shell:'sh', zsh:'sh', json:'json', html:'html', css:'css', sql:'sql', yaml:'yml', yml:'yml', markdown:'md', md:'md' };
+  var EXT = { python:'py', py:'py', javascript:'js', js:'js', typescript:'ts', ts:'ts', jsx:'jsx', tsx:'tsx', bash:'sh', sh:'sh', shell:'sh', zsh:'sh', json:'json', html:'html', css:'css', sql:'sql', yaml:'yml', yml:'yml', markdown:'md', md:'md', diff:'diff', patch:'patch' };
   var svgCopy = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
   var svgCheck = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>';
   var svgDl = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>';
@@ -1238,6 +1261,9 @@ function decorateExportPre(scope) {
     head.className = 'code-head';
     head.innerHTML = '<span class="code-lang">' + escHtml(lang) + '</span>';
     pre.insertBefore(head, pre.firstChild);
+    // Diff lisible : même vue qu'à l'écran (renderDiffView, ui.js), HTML pur,
+    // lisible sans JS ; le <code> masqué reste la source de copier/télécharger.
+    renderDiffView(pre, code, lang);
   });
 }
 

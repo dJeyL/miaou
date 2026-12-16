@@ -214,15 +214,23 @@ check('6b : un cran de molette vers le bas au fond lève le plafond',
 // raisonnement, une vue au fond y restait plantée. On reste SOUS la hauteur
 // max (sinon le fil ne grandit plus et le cas disparaît), et on écrit par
 // flushReasoning, synchrone, pour ne pas dépendre du throttle de setReasoning.
+//
+// La bulle ouverte ici suit une bulle assistant : avec « Une seule bulle par
+// réponse » (mergeAssistantTurns, actif par défaut) elle en est la SUITE, son
+// panneau est masqué et c'est celui de la tête du groupe qui reçoit le texte
+// (renderReasoningNow). On mesure donc le panneau visible, `__panelHost` — la
+// tête, ou la bulle elle-même si le réglage est décoché. Jusqu'au 2026-12-16 la
+// section dépliait le panneau de la bulle vive, devenu `display: none`.
 const reasoningState = () => page.evaluate(() => {
-  const c = window.__wrap2.querySelector('.reasoning-content');
+  const c = window.__panelHost.querySelector(':scope > .reasoning .reasoning-content');
   return { atBottom: isAtBottom(), scrollHeight: document.getElementById('messages').scrollHeight,
     innerScrolls: c.scrollHeight > c.clientHeight + 1 };
 });
 await page.evaluate(() => {
   window.__wrap2 = startAssistantMessage('test-model', undefined);
+  window.__panelHost = assistantGroupLeader(window.__wrap2);
   flushReasoning(window.__wrap2, 'Raisonnement ligne 0');
-  toggleReasoning(window.__wrap2.querySelector('.reasoning-toggle'));
+  toggleReasoning(window.__panelHost.querySelector(':scope > .meta .reasoning-toggle'));
   releaseScrollCap(currentConvId);
   const m = document.getElementById('messages');
   m.scrollTop = m.scrollHeight;
@@ -230,7 +238,14 @@ await page.evaluate(() => {
 await page.waitForTimeout(150);
 const r0 = await reasoningState();
 check('prémisse 7 : raisonnement déplié, vue au fond', r0.atBottom &&
-  await page.evaluate(() => !window.__wrap2.querySelector('.reasoning').hasAttribute('hidden')));
+  await page.evaluate(() => {
+    const p = window.__panelHost.querySelector(':scope > .reasoning');
+    return !p.hasAttribute('hidden') && p.getClientRects().length > 0;
+  }));
+// Le cas que la section doit couvrir : la bulle vive est bien une suite, et
+// son texte arrive dans le panneau de la tête.
+check('prémisse 7 : la bulle vive suit une bulle assistant (tête distincte)',
+  await page.evaluate(() => window.__panelHost !== window.__wrap2));
 let reasoning = 'Raisonnement ligne 0';
 for (let i = 1; i <= 12; i++) {
   reasoning += '\nRaisonnement ligne ' + i;

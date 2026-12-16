@@ -1646,7 +1646,10 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       confondre deux accords, et le réseau ouvert de l'un passait à l'autre).
     - **Surfaces** : pilule `#composer-local` (présente si un serveur `local`
       est actif dans la sélection MCP de la conversation affichée ;
-      `syncLocalModeUI`, appelée par `syncMcpSelectorUI`), neutre pour
+      `syncLocalModeUI`, appelée par `syncMcpSelectorUI` ; une carte `ok` qui
+      se reconnecte — revérification au retour sur l'onglet — garde
+      `localDeclared` pendant le handshake, sans quoi pilule et bandeaux
+      disparaissaient le temps de celui-ci), neutre pour
       `ask`/`read-only`, accent sinon, rouge `--err` à gyrophare pour
       `unrestricted`. Libellé : mode, globe « réseau » si le réseau des
       commandes est ouvert, nombre d'accords, séparés par des puces
@@ -1716,7 +1719,13 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     mode de la conversation de ce round, et `buildMcpQuestionCard` rend la carte
     riche à la place du `message` : titre par opération, mode EFFECTIF au chip,
     chemin absolu tel que le serveur l'envoie, diff replié à
-    `LOCAL_CARD_DIFF_LINES` (14) lignes et sa coupe serveur en mention, fichiers,
+    `LOCAL_CARD_DIFF_LINES` (14) lignes et sa coupe serveur en mention — lignes
+    rendues par `buildDiffRowEls`, comme les blocs ```` ```diff ```` du fil :
+    numéros, en-têtes fondus, ligne de fichier omise quand il est seul
+    (`docs/rendering.md`, « Diff lisible ») ; après exécution, l'inspecteur
+    d'appel montre le diff d'une écriture de fichier (champ d'ack `localDiff`,
+    `localDiffOf`, persisté, hors émission) et le résultat d'un `git_diff`
+    (`localGitDiff`) dans le même rendu —, fichiers,
     commits, avertissements au ton « warning » (dossiers créés, hooks, historique
     complet, modifications perdues, racine plafonnée quand le mode effectif est
     sous celui de la conversation), « Détail technique » replié (empreintes,
@@ -1730,7 +1739,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     - **Vérifié** : `verify-mcp-local-card.mjs` (vrai proxy sur 18825, deux
       racines jetables, repli par `_meta` retiré en route), rejoué contre cinq
       régressions injectées (carte non transmise, diff non replié, plafond non
-      dit, repli sans mention, hooks de l'arbre non dits) : toutes rouges. La
+      dit, repli sans mention, hooks de l'arbre non dits) : toutes rouges. Le
+      scénario D0 (`git_add` : lettres A, M, D colorées comme au commit) est
+      rouge contre un serveur qui envoie des chemins nus. La
       bascule de mode en pleine génération (point 27) est mesurée par le
       scénario H de `verify-mcp-local-mode.mjs`, rouge sous un mode figé par
       génération.

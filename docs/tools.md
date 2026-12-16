@@ -953,6 +953,15 @@ Cas particulier : un handler qui pousse son ack **après** résolution d'une
 Promise (ex. `skills__read`) ne peut pas être enrichi avant que cette Promise
 ne se résolve — `callTool` attend donc cette résolution dans ce cas précis
 avant d'attacher `intent`.
+Certains modèles abrègent le nom en `intent`. Les outils internes ne valident
+pas leurs arguments et l'ignorent sans rien dire (l'ack reste alors sans
+intention) ; un serveur MCP qui refuse les arguments inconnus le rejette dans
+un texte de validation brut. Si le résultat d'un outil distant est en erreur,
+que l'appel portait `intent`, que le schéma de l'outil ne le déclare pas et
+que le traçage est actif, `callTool` ajoute en bloc texte à part une note qui
+renvoie vers `miaou_intent` (`misnamedIntentNote`, utils.js ;
+`withMisnamedIntentNote`, tools.js). Rien n'est renommé : les arguments
+partent tels quels, et un appel réussi ne reçoit aucune note.
 
 Rendu : `mcp_call`, `conversation_list`, `skill_list`, `conversation_read` et
 `skill_read` partagent tous le même rendu à deux niveaux quand `m.intent` est
@@ -1541,6 +1550,11 @@ la whitelist retient — un champ qui n'y est pas n'est pas inspectable.
   `sandbox="allow-scripts"` sans `allow-same-origin`. Aucune seconde voie de
   rendu n'est ouverte ; jamais de SVG d'origine modèle injecté dans le DOM du
   drawer.
+- **Diff lisible** (`docs/rendering.md`) : le résultat d'un `git_diff` d'un
+  serveur `local` (`localGitDiff`) et le diff d'une écriture de fichier
+  (section « Diff », `localDiff` — seuls champs d'ack ajoutés POUR
+  l'inspecteur, persistés depuis leur introduction : une écriture plus
+  ancienne n'a pas de section « Diff »). Rendu en `textContent`, comme le reste.
 - **Présentation par nature, pas brute** : `inspectValueShape` (multiligne →
   bloc), `inspectResultShape` (JSON ré-indenté s'il parse, texte brut sinon),
   `inspectLangForMime` (langue Prism dérivée de `mimeExt`, source unique).

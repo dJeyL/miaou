@@ -1182,6 +1182,19 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
   border-radius: 4px;
   display: block;
 }
+/* Réponse d'un seul tenant (réglage mergeAssistantTurns, ui.js) : une bulle
+   assistant qui en suit IMMÉDIATEMENT une autre en est la suite. Son en-tête et
+   son panneau de raisonnement sont masqués — la tête du groupe porte l'icône,
+   les actions et le raisonnement joint (renderThread, renderReasoningNow) — et
+   l'écart retombe à celui qui sépare deux parties d'une même bulle (10px, cf.
+   la règle .tool-ack + .body) : 14px de marge basse + 6px de gap du fil − 10px.
+   L'adjacence est la règle du JS (assistantGroup) : tout ce qui s'intercale
+   (bulle user, frontière de compaction) coupe le groupe des deux côtés à la
+   fois. Décoché, `data-merge-turns="off"` sur la racine rend l'affichage
+   d'avant à l'identique. */
+:root:not([data-merge-turns="off"]) .msg.assistant + .msg.assistant { margin-top: -10px; }
+:root:not([data-merge-turns="off"]) .msg.assistant + .msg.assistant > .meta,
+:root:not([data-merge-turns="off"]) .msg.assistant + .msg.assistant > .reasoning { display: none; }
 .msg.assistant .body {
   font-size: 14px;
   line-height: 1.68;
@@ -1448,6 +1461,85 @@ pre.mermaid-rendered .code-mmd-toggle { color: var(--accent); }
 .mermaid-view svg { display: block; max-width: 100%; height: auto; margin: 0 auto; }
 pre.mermaid-rendered .mermaid-view { display: block; }
 pre.mermaid-rendered > code { display: none !important; }
+/* ── Diff lisible (blocs ```diff du fil, carte d'approbation `local`) ──
+   Lignes de buildDiffRowEls (ui.js) dans un `.diff-rows`, qui prend la largeur
+   de sa plus longue ligne (fonds pleins au défilement horizontal) et pose
+   `--diff-base`, le fond sur lequel se mélangent les teintes : opaques, pour
+   que la gouttière collante masque le texte qui passe dessous. Sans ligatures :
+   JetBrains Mono rendrait « -> » en flèche, ce qui ment sur les octets. */
+.diff-rows {
+  --diff-base: var(--code-bg);
+  width: max-content;
+  min-width: 100%;
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+.diff-rows .ln {
+  display: flex;
+  white-space: pre;
+  background: var(--diff-base);
+  color: var(--text-2);
+}
+.diff-rows .ln[hidden] { display: none; }
+.diff-rows .ln-add { background: color-mix(in srgb, var(--ok) 13%, var(--diff-base)); color: var(--text); }
+.diff-rows .ln-del { background: color-mix(in srgb, var(--err) 13%, var(--diff-base)); color: var(--text); }
+.diff-rows .ln-hunk { background: color-mix(in srgb, var(--accent) 8%, var(--diff-base)); color: var(--text-3); }
+.diff-rows .ln-file { background: color-mix(in srgb, var(--text) 7%, var(--diff-base)); color: var(--text); font-weight: 600; }
+.diff-rows .ln-file:not(:first-child) { border-top: 1px solid var(--border); }
+.diff-rows .ln-note,
+.diff-rows .ln-text { color: var(--text-3); }
+.diff-rows .ln-note { font-style: italic; }
+.diff-rows .diff-gut {
+  position: sticky;
+  left: 0;
+  display: flex;
+  flex: none;
+  background: inherit;
+  color: var(--text-3);
+  box-shadow: inset -1px 0 var(--border);
+  user-select: none;
+}
+.diff-rows .ln-add .diff-gut { background: color-mix(in srgb, var(--ok) 22%, var(--diff-base)); }
+.diff-rows .ln-del .diff-gut { background: color-mix(in srgb, var(--err) 22%, var(--diff-base)); }
+.diff-rows .diff-no {
+  box-sizing: content-box;
+  width: calc(var(--diff-w, 1) * 1ch);
+  padding: 0 6px 0 8px;
+  text-align: right;
+  opacity: .8;
+}
+.diff-rows .diff-sign {
+  flex: none;
+  width: 1ch;
+  padding: 0 6px 0 8px;
+  user-select: none;
+}
+.diff-rows .ln-add .diff-sign { color: var(--ok); }
+.diff-rows .ln-del .diff-sign { color: var(--err); }
+.diff-rows .diff-txt { padding-right: 14px; }
+.diff-rows .diff-tag {
+  margin-left: 10px;
+  font-family: var(--sans);
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--text-3);
+}
+/* Vue du fil : DANS le <pre>, comme `.mermaid-view` ; le <code> masqué reste
+   la source (copier, télécharger, export). Bornée comme le <code> qu'elle
+   remplace, pour que `.code-head` reste en vue. */
+.diff-view {
+  display: none;
+  padding: 6px 0;
+  overflow: auto;
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+pre.diff-rendered .diff-view { display: block; }
+pre.diff-rendered > code { display: none !important; }
+.body .diff-view,
+.tool-block .diff-view { max-height: calc(0.8 * (100vh - 218px)); }
+.inspect-body .diff-view { max-height: 300px; font-size: 10.5px; line-height: 1.55; }
+
 .mermaid-error {
   padding: 4px 12px 8px;
   font-family: var(--mono);

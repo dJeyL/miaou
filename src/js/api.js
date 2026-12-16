@@ -1469,6 +1469,10 @@ async function runConversation(messages, hooks) {
               // Commande d'un serveur `local` : code de sortie et refus du bac
               // à sable (mcp-local-restore.js), persistés sur l'ack.
               localShell: rawResult && rawResult.localShell ? rawResult.localShell : undefined,
+              // Diff d'une écriture de fichier, résultat d'un `git_diff` : rendus
+              // en diff lisible par l'inspecteur d'appel (acks.js).
+              localDiff: rawResult && typeof rawResult.localDiff === 'string' ? rawResult.localDiff : undefined,
+              localGitDiff: rawResult && rawResult.localGitDiff === true ? true : undefined,
             });
           } finally {
             bgActivityEnd(bgTask);

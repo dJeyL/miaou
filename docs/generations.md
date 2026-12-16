@@ -595,6 +595,48 @@ Points à ne pas défaire :
 Vérification : section 8 de `.claude/skills/run-miaou/verify-autoscroll.mjs`,
 sur le vrai chemin d'envoi et un flux SSE tenu chunk par chunk.
 
+### Une seule bulle par réponse (`mergeAssistantTurns`)
+
+Réglage actif par défaut. Un tour d'outils qui produit du texte est finalisé en
+message assistant à part (`onToolTour`, main.js) et une bulle neuve s'ouvre
+pour la suite ; s'y ajoutent les hôtes d'acks `_acksOnly` (piège 27). Le
+réglage ne change RIEN au stockage ni à `expandThread` : il regroupe à
+l'affichage les bulles assistant **contiguës dans le DOM**, et la première
+(`assistantGroupLeader`, ui.js) porte l'en-tête et les actions du groupe
+(`assistantGroup`). Points à ne pas défaire :
+
+- **Une seule règle d'adjacence, lue des deux côtés.** Le CSS
+  (`.msg.assistant + .msg.assistant`, chat.css) masque l'en-tête et le panneau
+  de raisonnement des suites ; le JS remonte les `previousElementSibling`
+  assistant. Tout ce qui s'intercale coupe le groupe pour les deux à la fois :
+  bulle user (envoi, interjection, compte rendu d'agent), frontière de
+  compaction, acks orphelins, carte de question MCP. Une bulle vive ouverte
+  par `startAssistantMessage` rejoint donc la précédente dès sa naissance,
+  sans code au point d'ouverture.
+- **État lu sur la racine, pas dans les réglages** : `data-merge-turns="off"`
+  quand décoché (`applyMergeTurns`, modèle `data-wide-tables`),
+  `mergeTurnsEnabled()` côté JS. Basculer re-rend le fil
+  (`rerenderCurrentThread`, ici comme dans le récepteur multi-onglets) : le
+  raisonnement joint et la place de « Régénérer » en dépendent.
+- **Raisonnement : la tête affiche celui du groupe.** Au rendu, `renderThread`
+  joint (`joinReasoning`) les `reasoning` des messages du groupe dans le
+  panneau de la tête, depuis la DONNÉE — un re-rendu ne joint jamais deux fois.
+  En direct, le texte reçu par `onReasoning` est déjà le cumul de l'échange
+  (`reasoningAcc`, api.js) : `renderReasoningNow` l'écrit tel quel dans la
+  bulle vive ET dans la tête (`writeReasoningPanel`), sans jointure. Les deux
+  formes coïncident parce que seul le message final persiste le raisonnement,
+  cumulé : les messages de tour (`tourMsg`) n'en portent pas. Conséquence
+  héritée : après une interjection, le cumul repart avec le raisonnement
+  d'AVANT elle, donc le groupe qui la suit l'affiche aussi.
+- **Copier / télécharger** concatènent les `dataset.raw` du groupe ; le
+  téléchargement garde la trace d'outils de chaque tour, un seul en-tête.
+- **« Régénérer » sur la tête du dernier groupe** (`syncLastAssistantActions`).
+  La coupe ne change pas : `regenerateKeptLength` garde tout jusqu'au dernier
+  message user, donc le groupe entier repart. « Continuer » reste dans le corps
+  du dernier message, qui est seul à porter `truncated`.
+- **Exports inchangés** : ils re-rendent depuis la donnée avec `EXPORT_CSS`
+  (piège 22), une bulle par message comme avant.
+
 ### Rebranchement : le même chemin que le reload
 
 `attachGenerationToScreen(gen)` rend l'historique via **`renderThread`** — le

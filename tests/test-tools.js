@@ -2885,3 +2885,59 @@ describe('Révision MCP 2026-07-28 — mcpInstructionsFrom (InitializeResult ou 
     expect(mcpInstructionsFrom(null)).toBe(null);
   });
 });
+
+describe('`intent` au lieu de `miaou_intent` : note ajoutée au refus d\'un outil distant', function() {
+  var schema = { type: 'object', properties: { text: { type: 'string' } } };
+  it('misnamedIntentNote : texte seulement si `intent` passé, non déclaré, traçage actif', function() {
+    expect(misnamedIntentNote({ text: 'a', intent: 'x' }, schema, true).indexOf('`miaou_intent`') >= 0).toBe(true);
+    expect(misnamedIntentNote({ text: 'a', intent: 'x' }, schema, false)).toBe(null);
+    expect(misnamedIntentNote({ text: 'a', miaou_intent: 'x' }, schema, true)).toBe(null);
+    expect(misnamedIntentNote({ intent: 'x' }, { type: 'object', properties: { intent: {} } }, true)).toBe(null);
+    expect(misnamedIntentNote({ intent: 'x' }, null, true) === null).toBe(false);
+    expect(misnamedIntentNote(null, schema, true)).toBe(null);
+  });
+  function mount(reply) {
+    var saved = { call: callDocsInflatedRemoteTool };
+    var seen = {};
+    localStorage.clear();
+    saveMcpServers([{ id: 's1', name: 'bench', url: 'http://x/mcp', enabled: true }]);
+    _remoteTools['bench'] = [{ name: 'bench__echo', description: '', inputSchema: schema }];
+    callDocsInflatedRemoteTool = function(server, toolName, args) {
+      seen.args = args;
+      return Promise.resolve(reply);
+    };
+    return { seen: seen, done: function() {
+      callDocsInflatedRemoteTool = saved.call;
+      delete _remoteTools['bench'];
+      localStorage.clear();
+    } };
+  }
+  var refusal = { content: [{ type: 'text', text: 'Extra inputs are not permitted' }], isError: true };
+  it('refus du serveur : texte d\'origine intact, note en bloc à part', function() {
+    var m = mount(refusal);
+    try {
+      var r = runAsync(callTool('bench__echo', { text: 'a', intent: 'dire bonjour' }, {}));
+      expect(r.isError).toBe(true);
+      expect(r.content.length).toBe(2);
+      expect(r.content[0].text).toBe('Extra inputs are not permitted');
+      expect(r.content[1].text.indexOf('`intent` ne fait pas partie') >= 0).toBe(true);
+      expect(refusal.content.length).toBe(1);
+      // Les arguments partent tels quels : MIAOU ne renomme rien.
+      expect(m.seen.args.intent).toBe('dire bonjour');
+    } finally { m.done(); }
+  });
+  it('appel réussi malgré `intent` (serveur tolérant) : rien d\'ajouté', function() {
+    var m = mount({ content: [{ type: 'text', text: 'a' }], isError: false });
+    try {
+      var r = runAsync(callTool('bench__echo', { text: 'a', intent: 'dire bonjour' }, {}));
+      expect(r.content.length).toBe(1);
+    } finally { m.done(); }
+  });
+  it('appel avec `miaou_intent` en erreur : rien d\'ajouté', function() {
+    var m = mount(refusal);
+    try {
+      var r = runAsync(callTool('bench__echo', { text: 'a', miaou_intent: 'dire bonjour' }, {}));
+      expect(r.content.length).toBe(1);
+    } finally { m.done(); }
+  });
+});

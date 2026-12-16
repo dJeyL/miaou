@@ -26,7 +26,12 @@ téléchargement du fil (`decoratePre`, `downloadMsgMd`) dans `ui.js`.
   `YYYY-MM-DD` déterministe (heure locale, pas d'`Intl`/`toLocaleString`),
   utilisé dans le nom de fichier de l'export HTML.
 - `LANG_TO_EXT` / `langExt(lang)` dans `utils.js` : table langage → extension.
-  Fallback `.txt` si le langage est absent ou inconnu.
+  Fallback `.txt` si le langage est absent ou inconnu. `diff`/`patch` y sont
+  (et dans la table `EXT`, minimale, d'`EXPORT_SCRIPT`).
+- Diff lisible (`docs/rendering.md`) : `decorateExportPre` appelle
+  `renderDiffView`, et `EXPORT_CSS` porte une COPIE des règles
+  `.diff-rows`/`.diff-view` de `chat.css` — même dette que le reste de la
+  feuille figée : à resynchroniser à la main si l'écran change.
 - Bouton `.code-dl` dans `decoratePre` (ui.js) : posé aux côtés de `.code-copy`,
   télécharge le contenu brut du bloc.
 - **`.msg-dl` (bouton download d'un message assistant) porte l'attribut `hidden`

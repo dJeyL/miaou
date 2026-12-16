@@ -71,6 +71,38 @@ function _lrStrings(list) {
   return out;
 }
 
+// Écritures de fichiers dont le résultat joint un diff (`_meta`, clé `diff`).
+const LOCAL_DIFF_OPS = ['write', 'edit', 'move', 'delete'];
+// Plafond de garde : le serveur borne ce diff à 64 000 caractères, notice de
+// coupe comprise. Au-delà, le serveur ne tient pas le contrat : rien n'est
+// gardé plutôt qu'un diff tronqué sans notice.
+const LOCAL_DIFF_MAX = 80000;
+
+// `_meta` du résultat d'une écriture de fichier → champ d'ack `localDiff` : le
+// diff unifié que le serveur joint, ou null. Persisté sur l'ack pour
+// l'inspecteur d'appel ; jamais émis au modèle, qui a le texte du résultat.
+function localDiffOf(meta, toolName) {
+  const block = meta && typeof meta === 'object' ? meta[MCP_LOCAL_META_KEY] : null;
+  if (!block || typeof block !== 'object') return null;
+  if (LOCAL_DIFF_OPS.indexOf(localOperationOf(toolName)) < 0) return null;
+  const d = block.diff;
+  return typeof d === 'string' && d && d.length <= LOCAL_DIFF_MAX ? d : null;
+}
+
+// Texte du résultat de `git_diff` → { header, diff, notes } : la ligne d'en-tête
+// du serveur (dépôt, sens du diff, nombre de lignes), le diff lui-même, et les
+// notices de pagination `[…]` qui le suivent. Séparés pour que l'inspecteur
+// rende le diff seul en diff lisible : une notice collée après un hunk coupé
+// par la pagination passerait pour une ligne hors compte et effacerait les
+// numéros de ligne.
+function localGitDiffParts(text) {
+  const lines = String(text == null ? '' : text).replace(/\n$/, '').split('\n');
+  const header = lines.length > 1 ? lines.shift() : '';
+  const notes = [];
+  while (lines.length && /^\[.*\]$/.test(lines[lines.length - 1])) notes.unshift(lines.pop());
+  return { header: header, diff: lines.join('\n'), notes: notes };
+}
+
 // `_meta` du résultat d'un appel vers un serveur `local` → champ d'ack
 // `localWrite`, ou null si ce n'est pas une écriture (pas de clé `checkpoint`).
 // `toolName` : `<upstream>__<opération>` (nom côté carte MCP, sans la carte).

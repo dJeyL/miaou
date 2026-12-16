@@ -1,12 +1,14 @@
-# Rendu enrichi des blocs de code — Mermaid & préviz sandboxée (lot E)
+# Rendu enrichi des blocs de code — Mermaid, préviz sandboxée (lot E), diff lisible
 
 Ce document couvre le rendu des diagrammes Mermaid dans le fil de conversation
-(lot E1), la préviz sandboxée des blocs HTML/SVG (lot E2) et la lightbox
-pan/zoom avec exports d'image SVG/PNG (lot E3). L'export HTML standalone avec
+(lot E1), la préviz sandboxée des blocs HTML/SVG (lot E2), la lightbox
+pan/zoom avec exports d'image SVG/PNG (lot E3) et le diff lisible des blocs
+```` ```diff ```` (section dédiée). L'export HTML standalone avec
 SVG Mermaid embarqué (lot E4, `embedExportMermaid`) est documenté dans
 `docs/exports.md` — même posture de sécurité (Mermaid strict, pas de
 re-sanitisation), même conservation de l'id du SVG. À lire avant de toucher
-`renderMermaidUnder`, `ensureMermaid`, `decoratePre` (parties mermaid/aperçu),
+`renderMermaidUnder`, `ensureMermaid`, `decoratePre` (parties mermaid/aperçu/diff),
+`renderDiffView`, `buildDiffRowEls`, `parseUnifiedDiff`,
 la lightbox (`openMermaidLightbox` et voisines) ou le hook thème de
 `applyTheme`.
 
@@ -287,6 +289,68 @@ le record ou reconstruit depuis le `src` data-URI pour le mode outil).
 Téléchargement d'une image = **exclusivement** ce bouton (le clic simple sur
 la vignette/l'image ouvre la lightbox, ne télécharge jamais).
 
+## Diff lisible (blocs ```diff et carte d'approbation `local`)
+
+Un bloc ```` ```diff ```` (ou `patch`, `isDiffLang`) qui contient au moins une
+ligne ajoutée ou supprimée est rendu en diff lisible par `renderDiffView`
+(ui.js), appelé par `decoratePre` : la vue `.diff-view` vit DANS le `<pre>`,
+comme `.mermaid-view`, et `.diff-rendered` masque le `<code>`. Le `<code>`
+reste l'unique source : copier, télécharger, export et conversion `.md` rendent
+le diff BRUT, en-têtes compris (il doit rester applicable par `git apply`).
+L'export HTML et la conversion `.md` → HTML rendent la même vue, en HTML pur
+lisible sans JS : `decorateExportPre` (export.js) appelle `renderDiffView`, et
+`EXPORT_CSS` porte une copie des règles `.diff-rows`/`.diff-view` (feuille
+figée, cf. `docs/exports.md`), sans la hauteur bornée du fil. Un bloc `diff` sans
+changement reste tel quel, sous Prism. Téléchargé, un bloc `diff` ou `patch`
+garde son extension (`LANG_TO_EXT`, et la table `EXT` d'`EXPORT_SCRIPT`).
+
+**Inspecteur d'appel** (`docs/tools.md`) : le résultat d'un `git_diff` d'un
+serveur `local` (ack marqué `localGitDiff` à l'appel) est rendu en diff lisible,
+l'en-tête du serveur au-dessus et ses notices de pagination `[…]` dessous
+(`localGitDiffParts`) : collée au diff, une notice après un hunk coupé par la
+pagination passerait pour une ligne hors compte et effacerait les numéros. Une
+écriture de fichier (`write`, `edit`, `move`, `delete`) gagne une section
+« Diff » : le diff du `_meta` du résultat, gardé sur l'ack (`localDiff`,
+`localDiffOf`), sa notice de coupe en mention (`localCardDiff`).
+
+**Indépendant de la bascule « coloration syntaxique ».** Décision du
+2026-12-16 : la couleur porte le sens d'un diff, elle n'est pas une
+coloration de syntaxe. `renderDiffView` ne lit donc jamais `highlightEnabled`.
+
+**Analyse : `parseUnifiedDiff` (utils.js, pur).** Les en-têtes techniques
+(`diff --git`, `index`, modes, `similarity`, `rename from/to`, `---`/`+++`)
+sont fondus en UNE ligne de fichier par fichier : nom sans les préfixes `a/`
+`b/` (retirés seulement s'ils vont par paire), statut nouveau, supprimé ou
+renommé. Les `@@` deviennent des séparateurs qui ne gardent que le contexte de
+fonction de git ; celui qui ouvre un fichier sans contexte est omis. `\ No
+newline at end of file` et `Binary files … differ` deviennent des notes
+traduites (`buildDiffRowEls`).
+
+**Numéros de ligne seulement si les comptes des `@@` tiennent.** Un modèle
+qui recopie ou écrit un diff se trompe souvent sur ces comptes, et des numéros
+déduits seraient faux sans que rien ne le montre. Au premier hunk qui contient
+plus ou moins de lignes que son en-tête n'en annonce, plus aucun numéro dans
+tout le bloc : les couleurs restent. Exception voulue : un DERNIER hunk
+inachevé en fin de texte garde ses numéros, ceux des lignes affichées étant
+justes ; sans elle, la gouttière clignoterait pendant le streaming à chaque
+hunk en cours d'écriture. Sans aucun `@@` (lignes `+`/`-` écrites à la main),
+classement au premier caractère, jamais de numéros.
+
+**Rendu : `buildDiffRowEls` (ui.js), partagé avec la carte d'approbation
+d'un serveur `local`** (`buildLocalDiffEl`, mcp-local-card.js, `docs/mcp.md`
+point 28), qui omet la ligne de fichier quand il est seul (`hideLoneFile`) :
+le chemin est déjà en tête de carte. Lignes `ln ln-<kind>` dans un
+`.diff-rows` (chat.css) qui prend la largeur de sa plus longue ligne ; teintes
+mélangées sur `--diff-base` (fond du code dans le fil, `--surface` dans la
+carte) pour rester opaques, la gouttière étant collante au défilement
+horizontal ; gouttière et signes non sélectionnables (une sélection à la souris
+ne ramasse que le texte) ; pas de ligatures. `--diff-w` = chiffres du plus
+grand numéro.
+
+**Streaming.** `decoratePre` reconstruit la vue du bloc en cours à chaque
+frame, comme son `<pre>` ; `.diff-view` est dans `INNER_SCROLL_SELECTOR`, son
+défilement interne est donc reporté d'une frame à l'autre.
+
 ## Hauteur bornée des blocs de code
 
 Un bloc de code du fil ne dépasse jamais **80% de la hauteur de lecture** : au
@@ -493,8 +557,10 @@ types y est rédigée en prose ; elle doit suivre `CALLOUT_TITLES`.
 - QuickJS (`tests/test-utils.js`) : `isMermaidLang`, `mermaidThemeFor`,
   `sanitizeMermaidSource`, `isPreviewableLang`, `buildPreviewSrcdoc`,
   `diagramImageName`, `streamBlockKeepCount`, `appendOnlySuffix`,
-  `splitCalloutQuote` — les seuls
-  helpers purs. Le rendu par blocs lui-même (DOM, sélection, défilement) se
+  `splitCalloutQuote`, `isDiffLang`, `parseUnifiedDiff` — les seuls
+  helpers purs. Le diff lisible à l'écran (couleurs, gouttière collante,
+  copie brute) se vérifie à la main : `docs/manual-tests.md`, section « Diff
+  lisible ». Le rendu par blocs lui-même (DOM, sélection, défilement) se
   vérifie à la main : `docs/manual-tests.md`, section « Rendu pendant le
   streaming ». Le rendu, le toggle, le thème, l'iframe, la lightbox et le
   canvas PNG sont du **territoire manuel** : `docs/manual-tests.md` tests 71

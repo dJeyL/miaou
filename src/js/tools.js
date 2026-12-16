@@ -3453,7 +3453,23 @@ function callTool(name, args, ctx) {
   }
   const serverArgs = args ? Object.assign({}, args) : {};
   delete serverArgs.miaou_intent;
-  return callDocsInflatedRemoteTool(server, parsed.toolName, serverArgs, intent, ctx);
+  // `intent` passé au lieu de `miaou_intent` : le refus du serveur reçoit une
+  // note qui dit quoi faire (`misnamedIntentNote`). Les outils internes ne
+  // valident pas leurs arguments, donc rien à y ajouter.
+  const note = misnamedIntentNote(args, remoteToolInputSchema(fullName), !!loadSettings().intentTracing);
+  const pending = callDocsInflatedRemoteTool(server, parsed.toolName, serverArgs, intent, ctx);
+  if (!note) return pending;
+  return pending.then(r => withMisnamedIntentNote(r, note));
+}
+
+// Ajoute la note d'`intent` mal nommé au résultat d'un appel EN ERREUR, dans
+// un bloc texte à part (le texte du serveur reste intact). Rend une copie.
+// Pure.
+function withMisnamedIntentNote(result, note) {
+  if (!result || !result.isError || !note) return result;
+  const content = Array.isArray(result.content) ? result.content.slice() : [];
+  content.push({ type: 'text', text: note });
+  return Object.assign({}, result, { content: content });
 }
 
 // Refus d'un outil distant dont la skill MCP exigée n'a pas été lue, ou null.

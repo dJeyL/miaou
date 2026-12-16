@@ -204,7 +204,11 @@ const waitIdle = () => page.waitForFunction(() => sending === false && _activeGe
 const setMode = (mode) => page.evaluate((m) => setLocalState(currentConvId, { mode: m, grants: [] }), mode);
 // Un scénario = une conversation neuve (le stub n'enchaîne qu'un appel par
 // message user), mode posé avant l'envoi, puis attente de la carte.
+// Scénarios lancés, comparés aux tours d'outil du stub en fin de script : un
+// compte écrit en dur périmait à chaque scénario ajouté.
+let asked = 0;
 const ask = async (tool, args, mode) => {
+  asked++;
   await page.evaluate(() => newConversation());
   await setMode(mode || 'ask');
   await page.fill('#composer-text', 'APPELLE ' + tool + ' ' + JSON.stringify(args));
@@ -314,6 +318,33 @@ check('titre et « de → vers »', c && c.title === 'Déplacer un fichier'
 await choose('Refuser');
 
 // ════════════════════════════════════════════════════════════════════════════
+console.log('\nD0. Indexer');
+// ════════════════════════════════════════════════════════════════════════════
+// Une lettre par fichier, colorée comme au commit : M (config.py, modifié en A),
+// D (supprimé du disque, `remove '…'` de `git add --dry-run`), A (nouveau).
+// Refusé, puis l'arbre remis : D attend config.py seul à indexer.
+const doomed = path.join(repo, 'a-deplacer.txt');
+const fresh = path.join(repo, 'nouveau.txt');
+rmSync(doomed);
+writeFileSync(fresh, 'n\n');
+c = await ask('git_add', { path: repo, paths: ['config.py', 'a-deplacer.txt', 'nouveau.txt'] });
+check('titre « Indexer des fichiers »', c && c.title === 'Indexer des fichiers', c && c.title);
+check('lettre d\'état par fichier', c && JSON.stringify([...c.files].sort()) === '["Anouveau.txt","Da-deplacer.txt","Mconfig.py"]'
+  && JSON.stringify([...c.fileStatus].sort()) === '["st st-A","st st-D","st st-M"]', c && [c.files, c.fileStatus]);
+const addColors = await page.evaluate(() => {
+  const card = document.querySelector('#thread .mcp-question');
+  const col = (v) => { const d = document.createElement('span'); d.style.color = v; card.appendChild(d);
+    const c = getComputedStyle(d).color; d.remove(); return c; };
+  const of = (cls) => { const e = card.querySelector('.lq-files .' + cls); return e ? getComputedStyle(e).color : null; };
+  return { A: of('st-A'), D: of('st-D'), M: of('st-M'), ok: col('var(--ok)'), err: col('var(--err-soft)'), pending: col('var(--pending)') };
+});
+check('lettres colorées comme au commit', addColors.A === addColors.ok && addColors.D === addColors.err && addColors.M === addColors.pending, addColors);
+await choose('Refuser');
+writeFileSync(doomed, 'x\n');
+rmSync(fresh);
+check('refusé : rien d\'indexé', git('diff', '--cached', '--name-only').trim() === '');
+
+// ════════════════════════════════════════════════════════════════════════════
 console.log('\nD. Commit sans hook');
 // ════════════════════════════════════════════════════════════════════════════
 git('add', 'config.py');
@@ -413,7 +444,7 @@ await choose('Refuser');
 
 const realErrors = consoleErrors.filter((t) => !/status of 400/.test(t));
 check('aucune erreur console hors 400 du protocole', realErrors.length === 0, realErrors);
-check('stub sollicité à chaque scénario', stub.toolTurns === 10, stub.toolTurns);
+check('stub sollicité à chaque scénario', asked > 0 && stub.toolTurns === asked, [stub.toolTurns, asked]);
 
 await browser.close();
 console.log(failures.length ? `\n${failures.length} échec(s)` : '\nOK — tout passe');

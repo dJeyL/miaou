@@ -6255,6 +6255,8 @@ async function init() {
   $('set-wide-tables').checked = s.wideTables !== false;
   $('set-conv-model').checked = !!s.showConvModel;
   applyWideTables(s.wideTables !== false);
+  $('set-merge-turns').checked = s.mergeAssistantTurns !== false;
+  applyMergeTurns(s.mergeAssistantTurns !== false);
   $('set-modelselector').checked = !!s.showModelSelector;
   $('set-reasoning-effort').value = s.reasoningEffort || '';
   syncSettingsReasoningLabel();

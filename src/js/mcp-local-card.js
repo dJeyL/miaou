@@ -118,15 +118,6 @@ function localCardDiff(text) {
   return { lines: lines, cut: cut };
 }
 
-// Classe d'une ligne de diff unifié.
-function localDiffLineKind(line) {
-  if (line.startsWith('+++') || line.startsWith('---')) return 'file';
-  if (line.startsWith('@@')) return 'hunk';
-  if (line.startsWith('+')) return 'add';
-  if (line.startsWith('-')) return 'del';
-  return 'ctx';
-}
-
 // Nom du dernier composant d'un chemin (`/` ou `\`).
 function _lcBase(p) {
   const s = String(p).replace(/[\\/]+$/, '');
@@ -216,8 +207,12 @@ function localQuestionView(card, convMode, choices) {
     if (_lcStr(c.nested_in)) warn('Dépôt imbriqué :', 'il sera créé à l’intérieur d’un dépôt existant.', [c.nested_in]);
   } else if (op === 'git_add') {
     kv([['Dépôt', repo], ['Demandé', _lcStrList(c.requested).join(', ')]]);
-    const files = _lcStrList(c.files);
-    if (files.length) sections.push({ kind: 'files', items: files.map(f => ({ status: '', path: f })) });
+    // `{status, path}` comme un commit (lettre A, M ou D) ; un proxy d'avant
+    // envoyait des chemins nus, gardés sans lettre.
+    const files = _lcList(c.files).map(f => typeof f === 'string' ? { status: '', path: f }
+      : f && typeof f.path === 'string' ? { status: typeof f.status === 'string' ? f.status : '', path: f.path } : null)
+      .filter(f => f && f.path);
+    if (files.length) sections.push({ kind: 'files', items: files });
     else note('Rien à indexer : déjà à jour.');
   } else if (op === 'git_commit') {
     kv([['Dépôt', repo], ['Branche', _lcStr(c.branch) || 'HEAD détachée']]);
@@ -471,15 +466,22 @@ function _lcCodes(parent, codes) {
   });
 }
 
+// Lignes rendues par buildDiffRowEls (ui.js), le rendu des blocs ```diff du
+// fil : numéros, signes, en-têtes fondus ; la ligne du fichier est omise quand
+// il est seul, son chemin étant déjà en tête de carte.
 function buildLocalDiffEl(d) {
   const box = _lcEl('div', 'lq-diff');
   const body = _lcEl('div', 'lq-diff-body');
+  const rows = _lcEl('div', 'diff-rows');
+  body.appendChild(rows);
   box.appendChild(body);
+  const parsed = parseUnifiedDiff(d.lines.join('\n'));   // texte d'un fichier
+  const built = parsed ? buildDiffRowEls(parsed, { hideLoneFile: true }) : { els: [], width: 0 };
+  if (built.width) rows.style.setProperty('--diff-w', built.width);
   const hidden = [];
-  d.lines.forEach((l, i) => {
-    const ln = _lcEl('span', 'ln ln-' + localDiffLineKind(l), l || ' ');   // texte d'un fichier
+  built.els.forEach((ln, i) => {
     if (i >= LOCAL_CARD_DIFF_LINES) { ln.hidden = true; hidden.push(ln); }
-    body.appendChild(ln);
+    rows.appendChild(ln);
   });
   if (hidden.length) {
     const more = _lcEl('button', 'lq-diff-more', 'Afficher les ' + hidden.length + ' ligne' + (hidden.length > 1 ? 's' : '') + ' suivante' + (hidden.length > 1 ? 's' : ''));

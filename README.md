@@ -68,6 +68,8 @@ Figtree/Fira Code).
   lightbox pan/zoom et export SVG/PNG — cf. [docs/rendering.md](docs/rendering.md).
 - **Aperçu des blocs HTML et SVG** dans une iframe isolée, sur clic explicite —
   cf. [docs/rendering.md](docs/rendering.md).
+- **Diffs lisibles** : lignes colorées, numéros de ligne, en-têtes techniques
+  fondus en un nom de fichier — cf. [docs/rendering.md](docs/rendering.md).
 - Export d'une réponse ou d'une conversation entière en **Markdown**, ou en
   **fichier HTML autonome** lisible sans JavaScript et partageable hors MIAOU.
   Les traces d'appels d'outils sont incluses — cf. [docs/exports.md](docs/exports.md).

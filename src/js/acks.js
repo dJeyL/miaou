@@ -2366,7 +2366,26 @@ function renderToolInspector(m) {
       // la réponse de l'outil. Séparer les deux évite que la seule présence
       // d'un marqueur décide du format du reste (ou l'inverse).
       const split2 = splitResultResourceMarkers(shape.text);
-      if (split2.body) {
+      // `git_diff` d'un serveur `local` : en-tête du serveur en ligne, diff
+      // lisible, notices de pagination sous le bloc. Sans changement (sortie
+      // vide), rendu ordinaire ci-dessous.
+      const gd = m.localGitDiff && split2.body ? localGitDiffParts(split2.body) : null;
+      const gdParsed = gd ? parseUnifiedDiff(gd.diff) : null;
+      if (gd && gdParsed && gdParsed.changes) {
+        if (gd.header) {
+          const line = document.createElement('p');
+          line.className = 'inspect-line';
+          line.textContent = gd.header;
+          res.appendChild(line);
+        }
+        _inspectCodeBlock(res, gd.diff, 'diff', _inspectBlockName(m, 'resultat'));
+        gd.notes.forEach(t => {
+          const n = document.createElement('p');
+          n.className = 'inspect-note';
+          n.textContent = t;
+          res.appendChild(n);
+        });
+      } else if (split2.body) {
         // Re-typer le corps amputé : retirer un marqueur peut rendre au JSON sa
         // forme parsable (ou la lui retirer), et garder la `lang` calculée avant
         // la scission colorierait le mauvais langage.
@@ -2417,6 +2436,24 @@ function renderToolInspector(m) {
     none.className = 'inspect-empty';
     none.textContent = 'Aucun résultat enregistré pour cet appel.';
     res.appendChild(none);
+  }
+
+  // ── Diff d'une écriture de fichier d'un serveur `local` ──────────────────
+  // Joint par le serveur au `_meta` du résultat (localDiffOf) : le texte du
+  // résultat n'en est que le bilan. Sa notice de coupe devient une mention,
+  // comme sur la carte d'approbation (localCardDiff).
+  if (m.localDiff) {
+    const d = localCardDiff(m.localDiff);
+    if (d) {
+      const sec = _inspectSection(body, 'Diff');
+      _inspectCodeBlock(sec, d.lines.join('\n'), 'diff', _inspectBlockName(m, 'diff'));
+      if (d.cut) {
+        const n = document.createElement('p');
+        n.className = 'inspect-note';
+        n.textContent = 'Diff coupé à ' + d.cut.toLocaleString('fr-FR') + ' caractères par le serveur : le reste n’est pas montré.';
+        sec.appendChild(n);
+      }
+    }
   }
 
   // ── Ressource(s) désignée(s) par l'ack ────────────────────────────────────

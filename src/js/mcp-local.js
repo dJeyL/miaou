@@ -669,10 +669,13 @@ function syncLocalPairingToasts() {
   });
 }
 
-// Carte connectée, extension déclarée, statut lu : ses serveurs `local`.
+// Carte connectée, extension déclarée, statut lu : ses serveurs `local`. Une
+// carte `ok` qui se reconnecte reste servie pendant le handshake
+// (`connectMcpServer` lui garde `localDeclared`) : pilule et bandeaux ne
+// clignotent pas à chaque revérification.
 function _localCardStatus(cardName) {
   const st = typeof getMcpStatus === 'function' ? getMcpStatus(cardName) : null;
-  if (!st || st.state !== 'ok' || !st.localDeclared) return null;
+  if (!st || (st.state !== 'ok' && st.state !== 'connecting') || !st.localDeclared) return null;
   const e = _localStatus[cardName];
   return e && e.status ? e.status : null;
 }

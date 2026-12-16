@@ -6495,3 +6495,119 @@ describe('convertSourceFootnotes — notes numérotées vers web_ref', function(
     expect(convertSourceFootnotes(t)).toBe('Voir [1](https://z.example) et [web_ref:https://a.example].');
   });
 });
+
+describe('isDiffLang', function() {
+  it('diff et patch, sans casse ; rien d\'autre', function() {
+    expect(isDiffLang('diff')).toBe(true);
+    expect(isDiffLang('Patch')).toBe(true);
+    expect(isDiffLang('python')).toBe(false);
+    expect(isDiffLang('')).toBe(false);
+    expect(isDiffLang(undefined)).toBe(false);
+  });
+});
+
+describe('parseUnifiedDiff', function() {
+  function kinds(p) { return p.rows.map(function(r) { return r.kind; }); }
+  function nums(p) { return p.rows.filter(function(r) { return r.kind === 'add' || r.kind === 'del' || r.kind === 'ctx'; })
+    .map(function(r) { return (r.old == null ? '' : r.old) + ':' + (r.new == null ? '' : r.new); }); }
+  var git = 'diff --git a/notes.md b/notes.md\nindex 1111111..2222222 100644\n--- a/notes.md\n+++ b/notes.md\n' +
+    '@@ -2,3 +2,4 @@ ## Section\n un\n-deux\n+DEUX\n+deux bis\n trois\n';
+
+  it('diff de git : en-têtes fondus en une ligne de fichier, numéros des deux côtés', function() {
+    var p = parseUnifiedDiff(git);
+    expect(kinds(p)).toEqual(['file', 'hunk', 'ctx', 'del', 'add', 'add', 'ctx']);
+    expect(p.rows[0].name).toBe('notes.md');
+    expect(p.rows[0].status).toBe(null);
+    expect(p.rows[1].text).toBe('## Section');
+    expect(p.numbered).toBe(true);
+    expect(p.changes).toBe(true);
+    expect(nums(p)).toEqual(['2:2', '3:', ':3', ':4', '4:5']);
+    expect(p.rows[3].text).toBe('deux');
+  });
+  it('numéros (old/new) portés par les seules lignes de diff, jamais par un fichier', function() {
+    var p = parseUnifiedDiff(git + 'diff --git a/p.txt b/q.txt\nrename from p.txt\nrename to q.txt\n');
+    var stray = p.rows.filter(function(r) {
+      return !(r.kind === 'add' || r.kind === 'del' || r.kind === 'ctx') && (r.old != null || r.new != null);
+    });
+    expect(stray.length).toBe(0);
+    var f = p.rows.filter(function(r) { return r.kind === 'file'; });
+    expect(f[1].oldPath + ' ' + f[1].newPath).toBe('p.txt q.txt');
+  });
+  it('premier hunk sans contexte omis, les suivants gardés comme séparateurs', function() {
+    var p = parseUnifiedDiff('--- a/x\n+++ b/x\n@@ -1 +1 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n');
+    expect(kinds(p)).toEqual(['file', 'del', 'add', 'hunk', 'del', 'add']);
+    expect(p.rows[3].text).toBe('');
+    expect(p.numbered).toBe(true);
+    expect(nums(p)).toEqual(['1:', ':1', '9:', ':9']);
+  });
+  it('ligne de contexte vide sans son espace : comptée', function() {
+    var p = parseUnifiedDiff('@@ -1,3 +1,3 @@\n a\n\n-b\n+B\n');
+    expect(kinds(p)).toEqual(['ctx', 'ctx', 'del', 'add']);
+    expect(p.numbered).toBe(true);
+    expect(nums(p)).toEqual(['1:1', '2:2', '3:', ':3']);
+  });
+  it('lignes au-delà du compte d\'un @@ : plus aucun numéro', function() {
+    var p = parseUnifiedDiff('@@ -1 +1 @@\n-a\n+b\n+c\n');
+    expect(p.numbered).toBe(false);
+    expect(kinds(p)).toEqual(['del', 'add', 'add']);
+  });
+  it('hunk interrompu avant son compte par un autre @@ : plus aucun numéro', function() {
+    var p = parseUnifiedDiff('@@ -1,4 +1,4 @@\n-a\n+b\n@@ -9 +9 @@\n-c\n+d\n');
+    expect(p.numbered).toBe(false);
+  });
+  it('dernier hunk inachevé en fin de texte (streaming) : numéros gardés', function() {
+    var p = parseUnifiedDiff('@@ -5,6 +5,6 @@\n x\n-a\n+b\n');
+    expect(p.numbered).toBe(true);
+    expect(nums(p)).toEqual(['5:5', '6:', ':6']);
+  });
+  it('sans @@ : classé au premier caractère, jamais numéroté', function() {
+    var p = parseUnifiedDiff('def f():\n-    return 1\n+    return 2\n  # fin');
+    expect(kinds(p)).toEqual(['ctx', 'del', 'add', 'ctx']);
+    expect(p.rows[0].text).toBe('def f():');
+    expect(p.rows[3].text).toBe(' # fin');
+    expect(p.numbered).toBe(false);
+    expect(p.changes).toBe(true);
+  });
+  it('fichier créé, supprimé, renommé', function() {
+    var p = parseUnifiedDiff('diff --git a/n.txt b/n.txt\nnew file mode 100644\n--- /dev/null\n+++ b/n.txt\n@@ -0,0 +1 @@\n+x\n' +
+      'diff --git a/o.txt b/o.txt\ndeleted file mode 100644\n--- a/o.txt\n+++ /dev/null\n@@ -1 +0,0 @@\n-y\n' +
+      'diff --git a/p.txt b/q.txt\nsimilarity index 100%\nrename from p.txt\nrename to q.txt\n');
+    var files = p.rows.filter(function(r) { return r.kind === 'file'; });
+    expect(files.map(function(f) { return f.status + ' ' + f.name; }))
+      .toEqual(['added n.txt', 'deleted o.txt', 'renamed p.txt → q.txt']);
+    expect(p.numbered).toBe(true);
+  });
+  it('préfixes a/ b/ retirés seulement par paire ; horodatage de diff -u retiré', function() {
+    var p = parseUnifiedDiff('--- a/x.txt\t2026-01-01 10:00:00\n+++ a/x.txt\t2026-01-02 10:00:00\n@@ -1 +1 @@\n-a\n+b\n');
+    expect(p.rows[0].name).toBe('a/x.txt');
+    expect(p.rows[0].status).toBe(null);
+  });
+  it('notes : fin de fichier sans saut de ligne, binaire', function() {
+    var p = parseUnifiedDiff('@@ -1 +1 @@\n-a\n\\ No newline at end of file\n+b\n\\ No newline at end of file\n');
+    expect(kinds(p)).toEqual(['del', 'note', 'add', 'note']);
+    expect(p.numbered).toBe(true);
+    var b = parseUnifiedDiff('diff --git a/i.png b/i.png\nindex 1..2 100644\nBinary files a/i.png and b/i.png differ\n');
+    expect(kinds(b)).toEqual(['file', 'note']);
+    expect(b.rows[1].binary).toBe(true);
+    expect(b.changes).toBe(true);
+  });
+  it('texte hors diff gardé tel quel ; sans changement : changes faux ; vide : null', function() {
+    var p = parseUnifiedDiff('commit abc\nAuthor: X\n\n' + git);
+    expect(kinds(p).slice(0, 4)).toEqual(['text', 'text', 'text', 'file']);
+    expect(parseUnifiedDiff('juste du texte\n et du contexte').changes).toBe(false);
+    expect(parseUnifiedDiff('')).toBe(null);
+    expect(parseUnifiedDiff(null)).toBe(null);
+  });
+  it('fins de ligne CRLF : retirées', function() {
+    var p = parseUnifiedDiff('@@ -1 +1 @@\r\n-a\r\n+b\r\n');
+    expect(p.rows[1].text).toBe('b');
+    expect(p.numbered).toBe(true);
+  });
+});
+
+describe('langExt : diff', function() {
+  it('diff et patch gardent leur extension', function() {
+    expect(langExt('diff')).toBe('diff');
+    expect(langExt('patch')).toBe('patch');
+  });
+});

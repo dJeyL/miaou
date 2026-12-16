@@ -560,6 +560,55 @@ describe('A2 : le `_meta` du mode survit à un statut illisible', function() {
   });
 });
 
+describe('reconnexion d\'une carte : pilule et bandeaux tiennent pendant le handshake', function() {
+  var card = { name: 'proxy', url: 'http://127.0.0.1:8765/mcp', enabled: true };
+  // Handshake suspendu (sonde d'ère qui ne répond pas encore) ou en échec.
+  function withProbe(fn, body) {
+    var saved = { probe: probeMcpEra, sel: syncMcpSelectorUI, ctx: syncContextAfterMcpChange };
+    probeMcpEra = fn;
+    syncMcpSelectorUI = function() {};
+    syncContextAfterMcpChange = function() {};
+    try { body(); } finally {
+      probeMcpEra = saved.probe; syncMcpSelectorUI = saved.sel; syncContextAfterMcpChange = saved.ctx;
+    }
+  }
+  it('carte `ok` revérifiée : ses serveurs `local` restent servis', function() {
+    var m = mountLocalStatus(card);
+    try {
+      runAsync(readLocalStatus(card));
+      withProbe(function() { return new Promise(function() {}); }, function() {
+        connectMcpServer(card);
+        expect(getMcpStatus('proxy').state).toBe('connecting');
+        expect(localServesTool('proxy', 'local__write')).toBe(true);
+        expect(localActiveEntries([]).length).toBe(1);
+      });
+    } finally { m.done(); }
+  });
+  it('handshake en échec : plus rien', function() {
+    var m = mountLocalStatus(card);
+    try {
+      runAsync(readLocalStatus(card));
+      withProbe(function() { return Promise.reject(new Error('HTTP 502')); }, function() {
+        runAsync(connectMcpServer(card));
+        expect(getMcpStatus('proxy').state).toBe('error');
+        expect(localServesTool('proxy', 'local__write')).toBe(false);
+      });
+    } finally { m.done(); }
+  });
+  it('carte en erreur qui se reconnecte : rien avant d\'être établie', function() {
+    var m = mountLocalStatus(card);
+    try {
+      runAsync(readLocalStatus(card));
+      _remoteStatus.proxy = { state: 'error', count: 0, error: 'HTTP 502' };
+      withProbe(function() { return new Promise(function() {}); }, function() {
+        connectMcpServer(card);
+        expect(localServesTool('proxy', 'local__write')).toBe(false);
+        expect(localActiveEntries([]).length).toBe(0);
+      });
+    } finally { m.done(); }
+  });
+});
+
 describe('localStateFor / localCallMetaFor : quelle conversation porte le mode (relecture M2-5)', function() {
   var card = { name: 'proxy', url: 'http://127.0.0.1:8765/mcp', enabled: true };
   function setup() {

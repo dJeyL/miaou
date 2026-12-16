@@ -90,6 +90,11 @@ const ACK_COPY_FIELDS = [
   'localShell',                           // lot AY-3b — commande d'un serveur `local` : {exitCode, network, denied, undone},
                                           // tirée du `_meta["miaou/local"]` du résultat de `bash` (localShellOf). Marques en
                                           // queue d'ack (code, « bloqué · n », « dépôt défait »). Hors émission comme approval.
+  'localDiff',                            // diff unifié d'une écriture de fichier d'un serveur `local` (write, edit, move,
+                                          // delete), tiré du `_meta["miaou/local"]` du résultat (localDiffOf), borné par le
+                                          // serveur à 64 000 caractères. Inspecteur d'appel seulement, hors émission.
+  'localGitDiff',                         // `true` sur un `git_diff` d'un serveur `local` : l'inspecteur rend son résultat
+                                          // en diff lisible (localGitDiffParts). Hors émission.
   'localRestore',                         // lot AY-2d — geste de l'utilisateur sur cette écriture : {state: 'undone', at, restored,
                                           // removed, undo} ou {state: 'redone', at}. Un bilan « défait » périmé par un geste plus
                                           // récent est retiré à l'écriture du fil (settleLocalRestores). Hors émission.
@@ -117,7 +122,7 @@ const ACK_COPY_FIELDS = [
 function ackEnrichmentFields(p) {
   const src = p || {};
   const fields = {};
-  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine', 'approval', 'allAccepted', 'localWrite', 'localShell'];
+  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine', 'approval', 'allAccepted', 'localWrite', 'localShell', 'localDiff', 'localGitDiff'];
   for (const n of names) if (src[n] != null) fields[n] = src[n];
   return fields;
 }
@@ -228,6 +233,24 @@ function stripTraceArgs(args) {
   const out = args && typeof args === 'object' ? Object.assign({}, args) : {};
   delete out.miaou_intent;
   return out;
+}
+
+// Note ajoutée au résultat EN ERREUR d'un outil distant appelé avec `intent`
+// au lieu de `miaou_intent` : certains modèles abrègent le nom, et le serveur
+// refuse alors l'argument inconnu dans un texte de validation brut qui ne dit
+// pas quoi faire. Rien si l'outil déclare lui-même `intent` (argument
+// légitime) ou si le traçage est coupé (`miaou_intent` n'existe alors pas
+// dans les schémas). Le texte ne prétend pas que `intent` est LA cause du
+// refus : un serveur tolérant peut avoir échoué pour autre chose, et la note
+// reste vraie. Rend le texte, ou null. Pure.
+function misnamedIntentNote(args, inputSchema, intentEnabled) {
+  if (!intentEnabled || !args || typeof args !== 'object') return null;
+  if (!Object.prototype.hasOwnProperty.call(args, 'intent')) return null;
+  const props = inputSchema && typeof inputSchema === 'object' && inputSchema.properties;
+  if (props && typeof props === 'object' && Object.prototype.hasOwnProperty.call(props, 'intent')) return null;
+  return 'Note de MIAOU : `intent` ne fait pas partie des arguments de cet outil. '
+    + 'L’intention de l’appel se passe dans `miaou_intent` : relance l’appel avec '
+    + '`miaou_intent` à la place d’`intent`.';
 }
 
 // Clef de répétition d'un tool_call (`TOOL_REPEAT_MAX`, api.js) : le nom et les
@@ -2864,6 +2887,7 @@ const LANG_TO_EXT = {
   php: 'php',
   toml: 'toml', ini: 'ini',
   dockerfile: 'dockerfile',
+  diff: 'diff', patch: 'patch',
 };
 
 function langExt(lang) {
@@ -3173,6 +3197,142 @@ function isPreviewableLang(lang) {
 function isMarkdownLang(lang) {
   const l = String(lang || '').toLowerCase();
   return l === 'markdown' || l === 'md';
+}
+
+// ── Diff unifié lisible ──────────────────────────────────────────────────────
+// Langues d'un bloc de code rendu en diff lisible (renderDiffView, ui.js).
+function isDiffLang(lang) {
+  const l = String(lang || '').toLowerCase();
+  return l === 'diff' || l === 'patch';
+}
+
+const DIFF_HUNK_RE = /^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@ ?(.*)$/;
+const DIFF_META_RE = /^(?:index |new file mode |deleted file mode |old mode |new mode |similarity index |dissimilarity index |rename from |rename to |copy from |copy to )/;
+
+// Diff unifié → { rows, numbered, changes } pour l'affichage, ou null sur un
+// texte vide. Partagé par les blocs ```diff du fil et la carte d'approbation
+// d'un serveur `local` (buildDiffRowEls, ui.js). Lignes typées :
+//   file  { oldPath, newPath, name, status } — en-têtes `diff --git`, méta, `---`/`+++`
+//                                       fondus en une ligne ; status added|deleted|renamed|null
+//   hunk  { text }                    — contexte de fonction après `@@` ; omis
+//                                       quand il est vide et ouvre le fichier
+//   add/del/ctx { text, old?, new? }  — signe retiré du texte
+//   note  { text, binary? }           — `\ No newline…`, `Binary files … differ`
+//   text  { text }                    — tout le reste (en-tête de `git show`…)
+// Numérotation (`numbered`) : seulement si chaque hunk contient exactement les
+// lignes que son `@@` annonce. Un modèle qui recopie ou écrit un diff se trompe
+// souvent sur ces comptes, et des numéros déduits seraient alors faux sans que
+// rien ne le montre : au premier écart, plus aucun numéro. Un dernier hunk
+// inachevé à la fin du texte reste numéroté (bloc en cours de streaming) : ses
+// lignes affichées gardent les bons numéros. Sans aucun `@@`, les lignes sont
+// classées par leur premier caractère et jamais numérotées.
+// `changes` : au moins une ligne ajoutée, supprimée, ou un fichier binaire.
+function parseUnifiedDiff(text) {
+  const src = String(text == null ? '' : text).replace(/\r\n?/g, '\n').replace(/\n$/, '');
+  if (!src) return null;
+  const lines = src.split('\n');
+  const hasHunks = lines.some(l => DIFF_HUNK_RE.test(l));
+  const rows = [];
+  let numbered = hasHunks;
+  let remOld = 0, remNew = 0, oldNo = 0, newNo = 0;
+  let seenHunk = false;
+  let file = null;            // ligne « file » encore ouverte aux méta et à `---`/`+++`
+  let fileHasHunk = false;
+  const openFile = (o, n) => {
+    file = { kind: 'file', oldPath: o, newPath: n, name: '', status: null };
+    rows.push(file);
+    fileHasHunk = false;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const l = lines[i];
+    const c = l.charAt(0);
+    if (remOld > 0 || remNew > 0) {
+      // Ligne de contexte vide : un modèle (ou un copier-coller) retire souvent
+      // l'espace de tête.
+      if (c === ' ' || l === '') {
+        rows.push({ kind: 'ctx', text: l.slice(1), old: oldNo++, new: newNo++ });
+        remOld--;
+        remNew--;
+        if (remOld < 0 || remNew < 0) numbered = false;
+        continue;
+      }
+      if (c === '-') {
+        rows.push({ kind: 'del', text: l.slice(1), old: oldNo++ });
+        if (--remOld < 0) numbered = false;
+        continue;
+      }
+      if (c === '+') {
+        rows.push({ kind: 'add', text: l.slice(1), new: newNo++ });
+        if (--remNew < 0) numbered = false;
+        continue;
+      }
+      if (c === '\\') { rows.push({ kind: 'note', text: l }); continue; }
+      numbered = false;       // hunk interrompu avant son compte
+      remOld = remNew = 0;
+    }
+    if (c === '\\') { rows.push({ kind: 'note', text: l }); continue; }
+    const h = DIFF_HUNK_RE.exec(l);
+    if (h) {
+      oldNo = +h[1];
+      newNo = +h[3];
+      remOld = h[2] == null ? 1 : +h[2];
+      remNew = h[4] == null ? 1 : +h[4];
+      const last = rows[rows.length - 1];
+      if (h[5] || (last && last.kind !== 'file')) rows.push({ kind: 'hunk', text: h[5] || '' });
+      seenHunk = true;
+      fileHasHunk = true;
+      continue;
+    }
+    if (l.startsWith('diff --git ')) {
+      const m = /^diff --git a\/(.*) b\/(.*)$/.exec(l);
+      openFile(m ? m[1] : '', m ? m[2] : '');
+      continue;
+    }
+    if (file && !fileHasHunk && DIFF_META_RE.test(l)) {
+      if (l.startsWith('new file mode ')) file.status = 'added';
+      else if (l.startsWith('deleted file mode ')) file.status = 'deleted';
+      else if (/^(?:rename|copy) from /.test(l)) file.oldPath = l.replace(/^(?:rename|copy) from /, '');
+      else if (/^(?:rename|copy) to /.test(l)) file.newPath = l.replace(/^(?:rename|copy) to /, '');
+      continue;
+    }
+    if (l.startsWith('--- ') && i + 1 < lines.length && lines[i + 1].startsWith('+++ ')) {
+      // Horodatage de `diff -u` (après une tabulation) retiré ; préfixes a/ et
+      // b/ retirés seulement s'ils vont par paire, comme git les écrit.
+      let o = l.slice(4).replace(/\t.*$/, '');
+      let n = lines[i + 1].slice(4).replace(/\t.*$/, '');
+      if ((o.startsWith('a/') || o === '/dev/null') && (n.startsWith('b/') || n === '/dev/null')) {
+        if (o !== '/dev/null') o = o.slice(2);
+        if (n !== '/dev/null') n = n.slice(2);
+      }
+      if (file && !fileHasHunk) { file.oldPath = o; file.newPath = n; }
+      else openFile(o, n);
+      i++;
+      continue;
+    }
+    if (/^Binary files .+ differ$/.test(l)) { rows.push({ kind: 'note', text: l, binary: true }); continue; }
+    if (seenHunk && (c === '+' || c === '-' || c === ' ')) {
+      // Ligne de diff au-delà du compte de son hunk : les numéros ne tiennent plus.
+      numbered = false;
+      rows.push({ kind: c === '+' ? 'add' : c === '-' ? 'del' : 'ctx', text: l.slice(1) });
+      continue;
+    }
+    if (!hasHunks) {
+      if (c === '+') rows.push({ kind: 'add', text: l.slice(1) });
+      else if (c === '-') rows.push({ kind: 'del', text: l.slice(1) });
+      else rows.push({ kind: 'ctx', text: c === ' ' ? l.slice(1) : l });
+      continue;
+    }
+    rows.push({ kind: 'text', text: l });
+  }
+  for (const r of rows) {
+    if (r.kind !== 'file') continue;
+    if (r.oldPath === '/dev/null') { r.status = 'added'; r.name = r.newPath; }
+    else if (r.newPath === '/dev/null') { r.status = 'deleted'; r.name = r.oldPath; }
+    else if (r.oldPath && r.newPath && r.oldPath !== r.newPath) { r.status = r.status || 'renamed'; r.name = r.oldPath + ' → ' + r.newPath; }
+    else r.name = r.newPath || r.oldPath;
+  }
+  const changes = rows.some(r => r.kind === 'add' || r.kind === 'del' || r.binary);
+  return { rows, numbered, changes };
 }
 
 // Document srcdoc de l'iframe de préviz. html → passthrough BYTE-IDENTIQUE

@@ -2319,6 +2319,66 @@ function assistantHead(model, reasoning, ts, server) {
   );
 }
 
+// ── Réponse d'un seul tenant (réglage `mergeAssistantTurns`, actif par défaut)
+// Chaque tour d'outils qui produit du texte est un message assistant à part
+// (onToolTour, main.js), donc une bulle à part. Le réglage ne touche PAS au
+// stockage : il regroupe à l'affichage les bulles assistant CONTIGUËS du fil,
+// et la première du groupe porte l'en-tête et les actions pour toutes.
+//
+// Contiguës au sens du DOM, et c'est délibéré : la même règle d'adjacence sert
+// au CSS (`.msg.assistant + .msg.assistant`, chat.css) et au JS ci-dessous,
+// donc les deux ne peuvent pas diverger. Tout ce qui s'intercale coupe le
+// groupe sans cas particulier — bulle user (envoi, interjection, compte rendu
+// d'agent), frontière de compaction, acks orphelins — et une bulle ouverte en
+// direct par onToolTour rejoint la précédente dès sa naissance.
+//
+// Porté par un attribut sur la racine (`data-merge-turns="off"` quand décoché),
+// comme `data-wide-tables` : le CSS lit l'état sans JS, et le JS le relit au
+// même endroit (`mergeTurnsEnabled`), jamais dans les réglages persistés — une
+// seule source pour l'écran.
+function mergeTurnsEnabled() {
+  return document.documentElement.getAttribute('data-merge-turns') !== 'off';
+}
+
+function applyMergeTurns(enabled) {
+  if (enabled === false) document.documentElement.setAttribute('data-merge-turns', 'off');
+  else document.documentElement.removeAttribute('data-merge-turns');
+}
+
+// Persisté immédiatement (modèle onToggleWideTables), donc exclu de
+// settingsFormDirty. Le fil est re-rendu : le panneau de raisonnement de la
+// tête de groupe (renderThread) et le bouton de régénération
+// (syncLastAssistantActions) dépendent du regroupement.
+function onToggleMergeTurns() {
+  const on = $('set-merge-turns').checked;
+  applyMergeTurns(on);
+  saveSettings({ mergeAssistantTurns: on });
+  rerenderCurrentThread();
+}
+
+function isAssistantMsgEl(el) {
+  return !!el && !!el.classList && el.classList.contains('msg') && el.classList.contains('assistant');
+}
+
+// Première bulle du groupe de `wrap` (elle-même si le réglage est décoché).
+function assistantGroupLeader(wrap) {
+  if (!wrap || !mergeTurnsEnabled()) return wrap;
+  let w = wrap;
+  while (isAssistantMsgEl(w.previousElementSibling)) w = w.previousElementSibling;
+  return w;
+}
+
+// Bulles du groupe dont `wrap` fait partie, dans l'ordre du fil.
+function assistantGroup(wrap) {
+  const lead = assistantGroupLeader(wrap);
+  if (!lead) return [];
+  const out = [lead];
+  if (!mergeTurnsEnabled()) return out;
+  let w = lead.nextElementSibling;
+  while (isAssistantMsgEl(w)) { out.push(w); w = w.nextElementSibling; }
+  return out;
+}
+
 // Bandeau de réponse incomplète (feature C) : texte persistant + bouton
 // « Continuer ». Deux causes possibles, même bandeau : coupe backend (limite
 // de tokens) ou stop manuel avec contenu déjà reçu — d'où le libellé générique.
@@ -2664,17 +2724,6 @@ let _reasonPending = null;
 // appeler par delta sans throttle — d'où setReasoning ci-dessous.
 function renderReasoningNow(wrap, text) {
   if (!text) return;
-  const toggle = wrap.querySelector('.reasoning-toggle');
-  const panel = wrap.querySelector('.reasoning');
-  const content = wrap.querySelector('.reasoning-content');
-  if (!toggle || !panel || !content) return;
-  toggle.removeAttribute('hidden');          // capacité détectée → icône visible
-  // Autoscroll du raisonnement : même doctrine que le fil (isAtBottom) — ne
-  // suivre le bas que si l'utilisateur y était déjà AVANT la réécriture, pour
-  // ne pas arracher la vue d'un lecteur remonté dans un raisonnement en cours.
-  // Mesuré avant l'écriture (qui modifie scrollHeight).
-  const stick = !panel.hasAttribute('hidden') &&
-    content.scrollHeight - content.scrollTop - content.clientHeight <= AUTOSCROLL_TOLERANCE_PX;
   // Le FIL aussi : déplié, le bloc grandit jusqu'à sa hauteur max avant de
   // défiler en interne, et cette croissance repousse le fond du fil. Sans ce
   // suivi, seuls les deltas de contenu faisaient défiler le fil — pendant toute
@@ -2682,6 +2731,31 @@ function renderReasoningNow(wrap, text) {
   // comprise (on redescendait au fond pour rien). Lu avant l'écriture, même
   // raison que streamInto.
   const follow = shouldFollowStream(currentConvId);
+  if (!writeReasoningPanel(wrap, text)) return;
+  // Réponse d'un seul tenant : le panneau visible est celui de la PREMIÈRE
+  // bulle du groupe, les suivantes ont le leur masqué. Le texte reçu ici est
+  // déjà le cumul de l'échange (api.js le joint d'un tour à l'autre), donc il
+  // remplace celui de la tête tel quel, sans jointure. La bulle vive garde
+  // aussi le sien : décocher le réglage en cours de route le retrouve.
+  const lead = assistantGroupLeader(wrap);
+  if (lead !== wrap) writeReasoningPanel(lead, text);
+  if (follow) scrollBottomCapped(currentConvId);
+}
+
+// Écrit `text` dans le panneau de raisonnement d'une bulle et révèle son icône.
+// Rend false si la bulle n'a pas de panneau.
+function writeReasoningPanel(wrap, text) {
+  const toggle = wrap.querySelector(':scope > .meta .reasoning-toggle');
+  const panel = wrap.querySelector(':scope > .reasoning');
+  const content = panel && panel.querySelector('.reasoning-content');
+  if (!toggle || !panel || !content) return false;
+  toggle.removeAttribute('hidden');          // capacité détectée → icône visible
+  // Autoscroll du raisonnement : même doctrine que le fil (isAtBottom) — ne
+  // suivre le bas que si l'utilisateur y était déjà AVANT la réécriture, pour
+  // ne pas arracher la vue d'un lecteur remonté dans un raisonnement en cours.
+  // Mesuré avant l'écriture (qui modifie scrollHeight).
+  const stick = !panel.hasAttribute('hidden') &&
+    content.scrollHeight - content.scrollTop - content.clientHeight <= AUTOSCROLL_TOLERANCE_PX;
   // Ajout en queue plutôt que réécriture quand le texte ne fait que se
   // prolonger (cas du streaming) : réécrire textContent recrée le nœud texte et
   // perd toute sélection en cours. Réécriture complète sinon.
@@ -2689,7 +2763,7 @@ function renderReasoningNow(wrap, text) {
   if (suffix === null) content.textContent = text;
   else if (suffix) content.appendChild(document.createTextNode(suffix));
   if (stick) content.scrollTop = content.scrollHeight;  // suivre si déplié ET déjà en bas
-  if (follow) scrollBottomCapped(currentConvId);
+  return true;
 }
 
 // Alimenté en live par les deltas accumulés, throttlé par fenêtres de ~90 ms
@@ -2727,7 +2801,7 @@ function flushReasoning(wrap, text) {
 // Toggle global (référencé en onclick= inline). Déplie/replie le bloc.
 function toggleReasoning(btn) {
   const wrap = btn.closest('.msg');
-  const panel = wrap && wrap.querySelector('.reasoning');
+  const panel = wrap && wrap.querySelector(':scope > .reasoning');
   if (!panel) return;
   const opening = panel.hasAttribute('hidden');
   if (opening) {
@@ -2741,6 +2815,84 @@ function toggleReasoning(btn) {
   }
   // Pas de scrollBottom() ici : consulter le raisonnement d'un message ancien
   // ne doit pas ramener la vue en bas du fil.
+}
+
+// Lignes d'un diff analysé par parseUnifiedDiff (utils.js) : gouttière à deux
+// colonnes (ancien, nouveau numéro) quand la numérotation tient, signe, texte.
+// Chaque ligne porte `ln ln-<kind>`. Partagé par les blocs ```diff du fil
+// (renderDiffView) et la carte d'approbation d'un serveur `local`
+// (buildLocalDiffEl) ; le conteneur `.diff-rows` reçoit `--diff-w` (chiffres
+// du plus grand numéro) et pose `--diff-base`, le fond sur lequel les teintes
+// se mélangent. opts.hideLoneFile : pas de ligne de fichier s'il n'y en a
+// qu'une (la carte affiche déjà le chemin).
+const DIFF_FILE_TAGS = { added: 'nouveau', deleted: 'supprimé', renamed: 'renommé' };
+function buildDiffRowEls(parsed, opts) {
+  const o = opts || {};
+  const files = parsed.rows.filter(r => r.kind === 'file').length;
+  // Seules les lignes de diff portent des numéros : un champ homonyme d'une
+  // autre ligne (chemins d'un fichier, autrefois) s'afficherait en gouttière.
+  const numberedRow = r => r.kind === 'add' || r.kind === 'del' || r.kind === 'ctx';
+  let width = 0;
+  if (parsed.numbered) {
+    parsed.rows.forEach(r => {
+      if (!numberedRow(r)) return;
+      if (r.old != null) width = Math.max(width, String(r.old).length);
+      if (r.new != null) width = Math.max(width, String(r.new).length);
+    });
+  }
+  const cell = (cls, text) => {
+    const s = document.createElement('span');
+    s.className = cls;
+    if (text) s.textContent = text;
+    return s;
+  };
+  const els = [];
+  parsed.rows.forEach(r => {
+    if (r.kind === 'file' && o.hideLoneFile && files === 1) return;
+    const row = document.createElement('div');
+    row.className = 'ln ln-' + r.kind;
+    if (width) {
+      const gut = cell('diff-gut');
+      const n = numberedRow(r);
+      gut.appendChild(cell('diff-no', n && r.old != null ? String(r.old) : ''));
+      gut.appendChild(cell('diff-no', n && r.new != null ? String(r.new) : ''));
+      row.appendChild(gut);
+    }
+    row.appendChild(cell('diff-sign', r.kind === 'add' ? '+' : r.kind === 'del' ? '-' : ''));
+    let text = r.text;
+    if (r.kind === 'file') text = r.name || '(fichier sans nom)';
+    else if (r.kind === 'note') text = r.binary ? 'Fichier binaire : contenu non affiché'
+      : /^\\ No newline/.test(r.text) ? 'Pas de saut de ligne en fin de fichier' : r.text.replace(/^\\ ?/, '');
+    // Une ligne vide garde sa hauteur : un bloc sans texte s'effondrerait.
+    const txt = cell('diff-txt', text || ' ');
+    if (r.kind === 'file' && DIFF_FILE_TAGS[r.status]) txt.appendChild(cell('diff-tag', DIFF_FILE_TAGS[r.status]));
+    row.appendChild(txt);
+    els.push(row);
+  });
+  return { els, width };
+}
+
+// Bloc ```diff (ou patch) rendu lisible : vue `.diff-view` DANS le <pre>, le
+// <code> masqué restant la source de copier/télécharger, de l'export et de la
+// conversion (même architecture que `.mermaid-view`). Indépendant de la bascule
+// de coloration syntaxique : la couleur porte le sens d'un diff. Un bloc sans
+// ligne ajoutée ni supprimée reste tel quel (Prism). Appelé par decoratePre,
+// donc aussi sur le bloc en cours de streaming, reconstruit à chaque frame
+// comme son <pre>.
+function renderDiffView(pre, code, lang) {
+  if (!code || !isDiffLang(lang)) return;
+  const parsed = parseUnifiedDiff(code.textContent);
+  if (!parsed || !parsed.changes) return;
+  const built = buildDiffRowEls(parsed);
+  const view = document.createElement('div');
+  view.className = 'diff-view';
+  const rows = document.createElement('div');
+  rows.className = 'diff-rows';
+  if (built.width) rows.style.setProperty('--diff-w', built.width);
+  built.els.forEach(el => rows.appendChild(el));
+  view.appendChild(rows);
+  pre.appendChild(view);
+  pre.classList.add('diff-rendered');
 }
 
 // En-tête (langage + boutons copier/télécharger) sur chaque <pre>.
@@ -2847,6 +2999,7 @@ function decoratePre(scope) {
       }
     };
     pre.insertBefore(head, pre.firstChild);
+    renderDiffView(pre, code, lang);
   });
 
   // Dans decoratePre et non chez ses appelants : c'est déjà LE point de passage
@@ -2901,24 +3054,41 @@ function wrapWideTables(scope) {
 // placeToolAck affiche dans la bulle, retrouvés via msgIndex en remontant
 // currentThread (cf. downloadConvMd pour le même motif sur l'export complet).
 // Le contenu est stocké dans body.dataset.raw au moment du finalize/buildMsg.
+//
+// Réponse d'un seul tenant : le bouton de la tête de groupe télécharge TOUTES
+// les bulles du groupe (assistantGroup), chacune avec la trace de son tour, dans
+// l'ordre du fil — un tour sans texte (hôte d'acks `_acksOnly`) n'y apporte que
+// sa trace. Un seul en-tête, au modèle de la première bulle.
 function downloadMsgMd(btn) {
   const wrap = btn.closest('.msg');
-  const body = wrap && wrap.querySelector('.body');
-  const raw = body && body.dataset.raw;
-  if (!raw) return;
-  const idx = msgIndex(wrap);
-  const acks = [];
-  if (idx > 0) {
-    for (let i = idx - 1; i >= 0 && isAckRole(currentThread[i].role); i--) {
-      if (currentThread[i].args != null) acks.unshift(currentThread[i]);
+  if (!wrap) return;
+  const lookups = refMarkerLookups({ convId: currentConvId, spaceId: activeSpaceId });
+  const parts = [];
+  let hasText = false;
+  for (const w of assistantGroup(wrap)) {
+    const body = w.querySelector(':scope > .body');
+    const raw = (body && body.dataset.raw) || '';
+    const idx = msgIndex(w);
+    const acks = [];
+    if (idx > 0) {
+      for (let i = idx - 1; i >= 0 && isAckRole(currentThread[i].role); i--) {
+        if (currentThread[i].args != null) acks.unshift(currentThread[i]);
+      }
     }
+    const trace = acks.length ? formatToolAcksMd(acks) : '';
+    const text = raw ? neutralizeRefMarkers(raw, 'md', lookups) : '';
+    if (text) hasText = true;
+    const part = [trace, text].filter(Boolean).join('\n\n');
+    if (part) parts.push(part);
   }
-  const trace = acks.length ? formatToolAcksMd(acks) + '\n\n' : '';
-  const msg = idx >= 0 ? currentThread[idx] : null;
+  // Aucun texte dans le groupe : rien à télécharger, comme avant pour une
+  // bulle sans texte (le bouton n'y est de toute façon pas atteignable).
+  if (!hasText) return;
+  const idx0 = msgIndex(assistantGroupLeader(wrap));
+  const msg = idx0 >= 0 ? currentThread[idx0] : null;
   const modelStr = (msg && msg.model) ? ' (' + msg.model + ')' : '';
   const header = '### MIAOU' + modelStr + '\n\n';
-  const text = neutralizeRefMarkers(raw, 'md', refMarkerLookups({ convId: currentConvId, spaceId: activeSpaceId }));
-  downloadFile('miaou-message.md', header + trace + text, 'text/markdown');
+  downloadFile('miaou-message.md', header + parts.join('\n\n'), 'text/markdown');
 }
 
 // Copie le markdown source d'un message (bulle assistant ou user) dans le
@@ -2933,10 +3103,13 @@ function copyMsg(btn) {
   if (wrap.classList.contains('assistant')) {
     // Marqueurs de référence neutralisés : collé ailleurs, un [file_ref:…]
     // ne se résout plus (le texte affiché, lui, en a fait un lien).
-    const body = wrap.querySelector('.body');
-    text = body && body.dataset.raw
-      ? neutralizeRefMarkers(body.dataset.raw, 'copy', refMarkerLookups({ convId: currentConvId, spaceId: activeSpaceId }))
-      : null;
+    // Réponse d'un seul tenant : les textes de tout le groupe, bout à bout.
+    const lookups = refMarkerLookups({ convId: currentConvId, spaceId: activeSpaceId });
+    const texts = assistantGroup(wrap)
+      .map(w => { const b = w.querySelector(':scope > .body'); return (b && b.dataset.raw) || ''; })
+      .filter(Boolean)
+      .map(raw => neutralizeRefMarkers(raw, 'copy', lookups));
+    text = texts.length ? texts.join('\n\n') : null;
   } else {
     const idx = msgIndex(wrap);
     const m = idx >= 0 ? currentThread[idx] : null;
@@ -2990,6 +3163,15 @@ function renderThread(msgs) {
   // avec le rendu live. Repli en blocs autonomes s'ils ne précèdent pas un
   // assistant (cas limite : acks orphelins ou suivis d'un message user).
   let pendingAcks = [];
+  // Réponse d'un seul tenant : tête du groupe en cours et raisonnements de ses
+  // bulles, joints dans le panneau de la tête (les suivantes ont le leur
+  // masqué). Calculé depuis les MESSAGES, pas relu dans le DOM : un re-rendu
+  // repart de la donnée, donc rien ne se joint deux fois. Même règle
+  // d'adjacence que assistantGroup — la bulle précédente du fil est-elle une
+  // bulle assistant ? —, lue au moment de l'append.
+  const merge = mergeTurnsEnabled();
+  let groupLead = null;
+  let groupReasoning = '';
   for (const m of msgs) {
     if (isAckRole(m.role)) { pendingAcks.push(m); continue; }
     // Frontière de compaction (lot AE) : ni bulle ni message — un séparateur.
@@ -3012,6 +3194,18 @@ function renderThread(msgs) {
       for (const a of pendingAcks) thread.appendChild(buildToolAck(a));
     }
     pendingAcks = [];
+    if (merge && m.role === 'assistant') {
+      if (groupLead && isAssistantMsgEl(thread.lastElementChild)) {
+        const r = m.reasoning && String(m.reasoning).trim() ? String(m.reasoning) : '';
+        if (r) {
+          groupReasoning = joinReasoning(groupReasoning, r);
+          writeReasoningPanel(groupLead, groupReasoning);
+        }
+      } else {
+        groupLead = wrap;
+        groupReasoning = m.reasoning && String(m.reasoning).trim() ? String(m.reasoning) : '';
+      }
+    }
     thread.appendChild(wrap);
   }
   for (const a of pendingAcks) thread.appendChild(buildToolAck(a));
@@ -3046,9 +3240,14 @@ function renderThread(msgs) {
 function syncLastAssistantActions() {
   const bubbles = Array.from($('thread').querySelectorAll('.msg.assistant'));
   const last = bubbles[bubbles.length - 1];
+  // « Régénérer » sur l'en-tête VISIBLE : celui de la tête du dernier groupe
+  // quand les tours sont regroupés (assistantGroupLeader). La coupe, elle, ne
+  // dépend pas de la bulle cliquée — tout ce qui suit le dernier message user
+  // repart (regenerateKeptLength), donc le groupe entier.
+  const regenHost = assistantGroupLeader(last);
   for (const b of bubbles) {
     const regenBtn = b.querySelector('.msg-regen');
-    if (regenBtn) regenBtn.hidden = sending || b !== last;
+    if (regenBtn) regenBtn.hidden = sending || b !== regenHost;
     const continueBtn = b.querySelector('.msg-continue');
     if (continueBtn) {
       // Réponse que la compaction a retirée de ce qui part au modèle : la
@@ -3347,11 +3546,11 @@ function selectionTouchesNodes(nodes) {
   return nodes.some(n => range.intersectsNode(n));
 }
 
-// Défilement interne des boîtes qui en ont un (bloc de code borné, porteur de
-// tableau large), relevé dans l'ordre du document sur les nœuds remplacés et
+// Défilement interne des boîtes qui en ont un (bloc de code borné, vue de diff,
+// porteur de tableau large), relevé dans l'ordre du document sur les nœuds remplacés et
 // réappliqué dans le même ordre sur leurs successeurs : le bloc en cours
 // d'écriture est justement celui qu'on fait défiler pour le lire.
-const INNER_SCROLL_SELECTOR = 'pre > code, .table-bleed';
+const INNER_SCROLL_SELECTOR = 'pre > code, .diff-view, .table-bleed';
 function innerScrollBoxes(nodes) {
   const out = [];
   nodes.forEach(n => {
@@ -7145,6 +7344,7 @@ function openSettings() {
   // Auto-persisté et donc modifiable hors du formulaire (autre onglet) : relu à
   // l'ouverture, comme les segments ci-dessus.
   $('set-pin-sent-message').checked = s.pinSentMessage !== false;
+  $('set-merge-turns').checked = s.mergeAssistantTurns !== false;
   $('set-wide-tables').checked = s.wideTables !== false;
   const pre = $('root-prompt-pre');
   if (pre && !pre.dataset.loaded) {

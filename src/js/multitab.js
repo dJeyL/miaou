@@ -467,6 +467,17 @@ function applySyncedSettings(keys) {
     const cbWide = $('set-wide-tables');
     if (cbWide) cbWide.checked = s.wideTables !== false;
   }
+  // Auto-persisté (onToggleMergeTurns) : ré-appliquer, refléter la case, et
+  // re-rendre le fil — le raisonnement joint de la tête de groupe et la place
+  // de « Régénérer » dépendent du regroupement (renderThread,
+  // syncLastAssistantActions), le CSS seul ne suffit pas.
+  if (set.has('mergeAssistantTurns')) {
+    const on = s.mergeAssistantTurns !== false;
+    applyMergeTurns(on);
+    const cbMerge = $('set-merge-turns');
+    if (cbMerge) cbMerge.checked = on;
+    rerenderCurrentThread();
+  }
   // Auto-persisté (onToggleConvModel) : refléter la case et re-rendre la liste.
   if (set.has('showConvModel')) {
     const cbModel = $('set-conv-model');

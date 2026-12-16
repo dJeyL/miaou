@@ -142,6 +142,13 @@ function remoteToolRequiresSkill(fullName) {
   return (def && def.requiresSkill) || null;
 }
 
+// Schéma d'entrée d'un outil distant tel que listé par son serveur, ou null.
+function remoteToolInputSchema(fullName) {
+  const card = String(fullName || '').split('__')[0];
+  const def = (_remoteTools[card] || []).find(t => t.name === fullName);
+  return (def && def.inputSchema) || null;
+}
+
 // Outils distants exposables : déjà préfixés `servername__` et filtrés (allowlist/denylist).
 function remoteToolDefs() {
   const out = [];
@@ -513,7 +520,14 @@ async function connectMcpServer(server) {
   // pendant un handshake lent doivent voir la tentative en cours, sinon le
   // throttle ne protège de rien précisément quand le serveur est lent.
   _mcpLastAttempt[s.name] = Date.now();
-  _remoteStatus[s.name] = { state: 'connecting', count: 0, sessionId: null, era: null };
+  // `localDeclared` d'une carte qui était `ok` traverse la reconnexion : la
+  // revérification d'un serveur sain au retour sur l'onglet
+  // (`recheckMcpServers`) masquait sinon la pilule et les bandeaux `local` le
+  // temps du handshake, et la conversation sautait. Le dernier état établi est
+  // gardé, comme pour les fronts de santé (`healthFronts`) ; un échec le retire.
+  const prevStatus = _remoteStatus[s.name];
+  _remoteStatus[s.name] = { state: 'connecting', count: 0, sessionId: null, era: null,
+    localDeclared: !!(prevStatus && prevStatus.state === 'ok' && prevStatus.localDeclared) };
   delete _remoteTools[s.name];
   try {
     const probe = await probeMcpEra(s);
@@ -1023,6 +1037,12 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
       // (marques d'ack). Jamais émis au modèle, qui a le texte du résultat.
       const sh = typeof localShellOf === 'function' ? localShellOf(out._meta, toolName) : null;
       if (sh) out.localShell = sh;
+      // Écriture de fichier : son diff, pour l'inspecteur d'appel. `git_diff` :
+      // marque posée à l'appel, le statut du serveur n'étant plus garanti quand
+      // on inspecte (après un rechargement, proxy arrêté).
+      const ld = typeof localDiffOf === 'function' ? localDiffOf(out._meta, toolName) : null;
+      if (ld) out.localDiff = ld;
+      if (localOperationOf(toolName) === 'git_diff') out.localGitDiff = true;
     }
     return out;
   } catch (e) {

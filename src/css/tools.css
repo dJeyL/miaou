@@ -425,13 +425,8 @@
   border: 1px solid var(--border); border-radius: var(--r-sm); overflow: hidden;
 }
 .mcp-question .lq-diff-body { overflow-x: auto; }
-.mcp-question .lq-diff .ln { display: block; padding: 0 8px; white-space: pre; min-width: max-content; }
-.mcp-question .lq-diff .ln[hidden] { display: none; }
-.mcp-question .lq-diff .ln-add { background: color-mix(in srgb, var(--ok) 12%, transparent); color: var(--text); }
-.mcp-question .lq-diff .ln-del { background: color-mix(in srgb, var(--err) 12%, transparent); color: var(--text); }
-.mcp-question .lq-diff .ln-hunk { color: var(--text-3); background: var(--surface-2); }
-.mcp-question .lq-diff .ln-file { color: var(--text-2); font-weight: 500; background: var(--surface-2); }
-.mcp-question .lq-diff .ln-ctx { color: var(--text-2); }
+/* Lignes : rendu partagé `.diff-rows` (chat.css), sur le fond de la carte. */
+.mcp-question .lq-diff .diff-rows { --diff-base: var(--surface); }
 .mcp-question .lq-diff-more {
   display: block; width: 100%; text-align: left; background: var(--surface-2); border: 0;
   border-top: 1px solid var(--border); color: var(--text-2); font: inherit; font-family: var(--sans);

@@ -1076,6 +1076,19 @@ diagrammes peuvent être exportés en image SVG ou PNG. Sur un bloc **Markdown**
 un bouton supplémentaire le convertit directement en page HTML — même résultat
 que la conversion de fichier ci-dessus, sans passer par un `.md` intermédiaire.
 
+Un bloc de **diff** (langage `diff` ou `patch`) s'affiche comme une revue de
+code : lignes ajoutées en vert, supprimées en rouge, un en-tête par fichier à la
+place des lignes techniques (`diff --git`, `index`, `---`/`+++`), et les numéros
+de ligne de l'ancienne et de la nouvelle version quand les repères `@@` du diff
+sont cohérents. S'ils ne le sont pas (diff écrit à la main ou recopié avec des
+erreurs), les numéros sont omis plutôt qu'affichés faux. Copier ou télécharger
+le bloc donne le diff brut, en-têtes compris, applicable tel quel ; le fichier
+téléchargé porte l'extension `.diff` (ou `.patch`). Ce rendu ne dépend pas du
+réglage de coloration syntaxique, et il est repris dans l'export HTML. Dans le
+détail d'un appel d'outil (la loupe), le résultat d'un `git_diff` du serveur de
+fichiers locaux et le diff d'une écriture de fichier s'affichent de la même
+façon.
+
 ## contexte — contexte envoyé au modèle
 
 À chaque message que tu envoies, MIAOU ne transmet pas que ton texte : il y
@@ -1349,6 +1362,18 @@ Quelques repères pour te déplacer dans MIAOU :
   ne pulse pas, tu n'as rien manqué. L'utiliser (ou redescendre
   toi-même jusqu'en bas) relance le suivi jusqu'au bout pour cette réponse-là ;
   le tour suivant repart du comportement normal.
+- **Une seule bulle par réponse** (activé par défaut) : quand le modèle écrit
+  un peu de texte, appelle des outils puis continue, toutes ces étapes
+  s'affichent dans une seule bulle, sous un seul en-tête (icône, modèle,
+  heure de la première étape). Les boutons de cet en-tête portent sur la
+  réponse entière, jusqu'à ton message suivant : copier et télécharger
+  prennent tous ses textes, régénérer la refait depuis le début, et l'icône
+  du raisonnement montre le raisonnement de toutes les étapes, dans un même
+  bloc. Un message que tu glisses pendant la réponse la coupe en deux bulles,
+  chacune avec son en-tête. Décoché (Paramètres), chaque étape qui a produit
+  du texte garde sa propre bulle et son propre en-tête, et seule la dernière
+  bulle propose de régénérer — la régénération refait quand même toute la
+  réponse depuis ton dernier message.
 - **Rail de navigation** : contre le bord droit du fil, centrées en hauteur,
   de petites marques horizontales représentent chacun de tes messages, dans
   l'ordre de la conversation. Celles des échanges que tu as à l'écran (ton

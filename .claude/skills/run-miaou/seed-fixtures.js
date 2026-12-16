@@ -477,6 +477,34 @@ const SEEDS = [
     summary: "Page HTML de démo sondant localStorage et SVG animé à script embarqué (fixture préviz sandboxée lot E2 : sandbox effective, script confiné, xml de contrôle).",
     keywords: ['html', 'svg', 'aperçu', 'sandbox', 'iframe', 'localstorage', 'préviz'],
   },
+  {
+    id: 'seed-25',
+    title: 'Diffs lisibles — numérotés, à la main, comptes faux',
+    messages: [
+      { role: 'user', content: "Montre-moi le diff de la config et du renommage, puis la correction de la fonction." },
+      // Inspecteur : un `git_diff` (localGitDiff — en-tête, diff numéroté, notice
+      // de pagination sous le bloc) et une écriture (localDiff — section « Diff »).
+      { role: 'tool-ack', kind: 'mcp_call', server: 'proxy', name: 'proxy__local__git_diff', args: { path: '/r/config' },
+        result: 'Dépôt : /r (chemins du diff relatifs à ce dossier) ; diff index → arbre de travail — 9 lignes\n' +
+          'diff --git a/config/app.toml b/config/app.toml\nindex 3f2a1b0..8c4d9e2 100644\n--- a/config/app.toml\n+++ b/config/app.toml\n' +
+          '@@ -1,4 +1,5 @@\n [server]\n host = "127.0.0.1"\n[lignes 1 à 7 sur 9 ; suite : line_start=8]',
+        localGitDiff: true, ts: 1790000100000, group: 'gseed25a', assistantText: null },
+      { role: 'tool-ack', kind: 'mcp_call', server: 'proxy', name: 'proxy__local__edit',
+        args: { path: '/r/config/app.toml', old: 'port = 8080', new: 'port = 9090\ntimeout_s = 30', expected_sha256: 'aa' },
+        result: 'app.toml modifié (1 remplacement).',
+        localDiff: '--- app.toml\n+++ app.toml\n@@ -1,4 +1,5 @@\n [server]\n host = "127.0.0.1"\n-port = 8080\n+port = 9090\n+timeout_s = 30\n \n',
+        ts: 1790000101000, group: 'gseed25b', assistantText: null },
+      // Fixture du diff lisible (docs/rendering.md) : 1) diff de git à deux
+      // fichiers — en-têtes fondus, deux hunks (le second porte un contexte de
+      // fonction), numéros, fichier renommé, fin sans saut de ligne ; 2) diff
+      // écrit à la main sans @@ — couleurs, pas de numéros ; 3) @@ aux comptes
+      // faux — pas de numéros ; 4) bloc diff sans changement — reste sous Prism.
+      { role: 'assistant',
+        content: "Voici le diff :\n\n```diff\ndiff --git a/config/app.toml b/config/app.toml\nindex 3f2a1b0..8c4d9e2 100644\n--- a/config/app.toml\n+++ b/config/app.toml\n@@ -1,4 +1,5 @@\n [server]\n host = \"127.0.0.1\"\n-port = 8080\n+port = 9090\n+timeout_s = 30\n \n@@ -40,3 +41,3 @@ [logging]\n level = \"info\"\n-format = \"text\"\n+format = \"json\"\n target = \"stderr\"\n\\ No newline at end of file\ndiff --git a/docs/old-name.md b/docs/new-name.md\nsimilarity index 100%\nrename from docs/old-name.md\nrename to docs/new-name.md\n```\n\nEt la correction, écrite à la main :\n\n```diff\ndef total(items):\n-    return sum(items)\n+    return sum(i.price for i in items)\n```\n\nLe même avec des repères `@@` aux comptes faux :\n\n```diff\n@@ -10 +10 @@\n-    return sum(items)\n+    return sum(i.price for i in items)\n+    # prix unitaires\n```\n\nEt un bloc diff sans aucun changement :\n\n```diff\n contexte seul\n rien à colorer\n```" },
+    ],
+    summary: "Diffs de démonstration : diff de git à deux fichiers (numéros, renommage), correction écrite à la main, repères @@ faux, bloc sans changement (fixture du diff lisible).",
+    keywords: ['diff', 'patch', 'git', 'numéros', 'renommage', 'revue'],
+  },
 ];
 
 // ── Souvenirs (miaou-memories) : cohérents avec les acks des conversations ────
