@@ -82,8 +82,13 @@ vingt-huit.
   image dans le message `role:'tool'` — transmet bien les pixels sur Ollama mais
   **confabule silencieusement** quand la part est strippée ; la voie (b) échoue
   honnêtement « AUCUNE IMAGE », d'où le choix). Le handler renvoie un tool result
-  **textuel annonciateur** (« Image att-N ré-affichée… son contenu suit dans le
-  message suivant ») et pousse un ack `attachment_recalled`. La ré-injection
+  **textuel annonciateur** (« Image att-N affichée à l'utilisateur… son contenu suit
+  dans le message suivant ») et pousse un ack `attachment_recalled`. « Affichée »
+  et non « ré-affichée » : dans la bulle qui l'affiche déjà (image rendue par un
+  outil puis rappelée pour être regardée), le rappel ne la répète pas
+  (`recallImageShownEarlier`, utils.js, prédicat partagé par l'écran et l'export ;
+  identité par id de record ; Playwright :
+  `.claude/skills/run-miaou/verify-recall-image-no-duplicate.mjs`). La ré-injection
   proprement dite est un **message user synthétique** porteur de la part image,
   **généré à la volée par `expandThread`** (utils.js, pur) et inséré APRÈS tous
   les tool results du groupe — jamais un entry `currentThread` persisté. La
@@ -125,8 +130,8 @@ vingt-huit.
   `BINARY_DOCTRINE` (qui couvre les ressources produites par un outil, pas les
   fichiers attachés par l'utilisateur). Elle est calée sur l'implémentation
   réelle : fichier texte → contenu toujours inline (ne jamais rappeler) ;
-  image → rappel qui **ré-injecte les pixels** dans le contexte (et ré-affiche à
-  l'utilisateur), interdiction de décrire une image « de mémoire » sans l'avoir
+  image → rappel qui **ré-injecte les pixels** dans le contexte (et l'affiche à
+  l'utilisateur, sauf doublon dans la même bulle), interdiction de décrire une image « de mémoire » sans l'avoir
   rappelée ; binaire → descripteur seul.
 
 **Skills (sous-namespace `miaou__skills__`, cf. `docs/skills.md`) :**

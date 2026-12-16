@@ -161,7 +161,8 @@ const BINARY_DOCTRINE =
 // contenu inline à jamais (pas de rewrite) — le rappeler serait redondant ;
 // une IMAGE rappelée est RÉ-INJECTÉE dans le contexte (probe A2 : message user
 // synthétique porteur de la part image, inséré après le tool result — tu la
-// revois réellement) et aussi ré-affichée à l'utilisateur. Partie de
+// revois réellement) et aussi affichée à l'utilisateur, sauf si la bulle la
+// montre déjà (recallImageShownEarlier). Partie de
 // ROOT_SYSTEM_PROMPT.
 const ATTACHMENT_DOCTRINE =
   "Les fichiers joints par l'utilisateur apparaissent dans ses messages sous forme de " +
@@ -1492,7 +1493,9 @@ const TOOLS = [
             dataUrl: 'data:' + record.mime + ';base64,' + arrayBufferToBase64(record.data),
           });
         }
-        return 'Image ' + attRef + ' ré-affichée à l\'utilisateur ; son contenu suit dans le message suivant.';
+        // « affichée », pas « ré-affichée » : vrai aussi quand la bulle la montre
+        // déjà et que le rappel ne la répète pas (recallImageShownEarlier).
+        return 'Image ' + attRef + ' affichée à l\'utilisateur ; son contenu suit dans le message suivant.';
       }
       // Texte en clair : inline par construction, ou binaire dont les OCTETS
       // sont du texte (recordTextPayload, resources.js) — texte rétrogradé par

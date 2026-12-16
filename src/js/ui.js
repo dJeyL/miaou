@@ -3173,6 +3173,12 @@ function pickWaiterWord(prev) {
 
 function startWaiter(body) {
   stopWaiter();
+  // Le patienteur remplace tout le .body : l'état du rendu par blocs n'a plus
+  // de sens. Le jeter ici, et non compter sur renderStreamBlocks pour voir ses
+  // nœuds détachés : un tour qui n'a streamé que des blancs (« \n\n » avant
+  // des tool_calls) laisse un état sans AUCUN nœud, que ce contrôle valide à
+  // vide — le rendu suivant gardait alors le patienteur figé au-dessus du texte.
+  _streamBlocks.delete(body);
   body.innerHTML = `<span class="waiter"><span class="waiter-dot"></span><span class="waiter-word">${pickWaiterWord()}</span></span>`;
   const word = body.querySelector('.waiter-word');   // le point animé, lui, demeure
   _waiterRotate = setInterval(() => {
@@ -3259,8 +3265,10 @@ const _streamBlocks = new WeakMap();
 // sélection touche un bloc à remplacer — jamais avec opts.force), ou 'full'
 // (repli sur un rendu d'un seul tenant : marked sans lexer, ou opts.noHtml et un
 // bloc HTML brut présent). Un état dont les nœuds ne sont plus dans le .body
-// (finalize, patienteur d'un tour d'outils, rendu d'ailleurs) est jeté : on
-// repart de zéro plutôt que de garder des nœuds qui ne sont plus à l'écran.
+// (finalize, rendu d'ailleurs) est jeté : on repart de zéro plutôt que de
+// garder des nœuds qui ne sont plus à l'écran. Ce contrôle ne voit rien d'un
+// état sans nœud (blocs `space` seuls, rendus vides) : startWaiter, qui réécrit
+// le .body, jette donc l'état lui-même.
 function renderStreamBlocks(wrap, body, full, opts) {
   const o = opts || {};
   const caretHtml = '<span class="cursor-blink"></span>';

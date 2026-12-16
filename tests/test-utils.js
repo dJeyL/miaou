@@ -1164,6 +1164,40 @@ describe('ackImageIsDisplayable', function() {
   });
 });
 
+// Rappel d'une image que la bulle affiche déjà (outil qui rend une image, puis
+// rappel pour la regarder) : prédicat partagé écran/export.
+describe('recallImageShownEarlier', function() {
+  var recall = { kind: 'attachment_recalled', attId: 'att-1', recordId: 'res_a' };
+  it('doublon d\'un resource_stored du même record', function() {
+    expect(recallImageShownEarlier(recall, [{ kind: 'resource_stored', id: 'res_a' }])).toBe(true);
+  });
+  it('doublon d\'un resource_presented du même record', function() {
+    expect(recallImageShownEarlier(recall, [{ kind: 'resource_presented', id: 'res_a' }])).toBe(true);
+  });
+  it('doublon d\'un rappel affiché du même record', function() {
+    expect(recallImageShownEarlier(recall, [{ kind: 'attachment_recalled', recordId: 'res_a' }])).toBe(true);
+  });
+  it('autre record : affiché', function() {
+    expect(recallImageShownEarlier(recall, [{ kind: 'resource_stored', id: 'res_b' }])).toBe(false);
+  });
+  it('rappel antérieur non affiché (page rendue pour le modèle) : ne compte pas', function() {
+    expect(recallImageShownEarlier(recall, [
+      { kind: 'attachment_recalled', recordId: 'res_a', origin: 'docs_render' }])).toBe(false);
+  });
+  it('rappel sans recordId (ack ancien) : jamais doublon', function() {
+    expect(recallImageShownEarlier({ kind: 'attachment_recalled', attId: 'att-1' },
+      [{ kind: 'resource_stored', id: undefined }])).toBe(false);
+  });
+  it('autre kind que le rappel : jamais doublon', function() {
+    expect(recallImageShownEarlier({ kind: 'resource_stored', id: 'res_a', recordId: 'res_a' },
+      [{ kind: 'resource_stored', id: 'res_a' }])).toBe(false);
+  });
+  it('lui-même ne compte pas, liste absente tolérée', function() {
+    expect(recallImageShownEarlier(recall, [recall])).toBe(false);
+    expect(recallImageShownEarlier(recall, null)).toBe(false);
+  });
+});
+
 describe('_hashId9', function() {
   it('renvoie toujours exactement 9 caractères', function() {
     expect(_hashId9('').length).toBe(9);

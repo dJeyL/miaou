@@ -3979,6 +3979,35 @@ function ackImageIsDisplayable(ack) {
   return !(ack && ack.origin === 'docs_render');
 }
 
+// « Le rappel `ack` montre-t-il une image que la MÊME bulle affiche déjà ? » —
+// prédicat UNIQUE de l'écran (placeToolAck) et de l'export (renderExportBody),
+// pour la même raison qu'ackImageIsDisplayable. `earlier` : les acks de la
+// bulle arrivés AVANT lui, dans l'ordre d'arrivée (state.acks du groupe à
+// l'écran, pendingAcks à l'export).
+//
+// Le cas qui l'impose : un outil rend une image (local__read, fetch_url…),
+// elle est stockée ET affichée (resource_stored), mais le modèle n'en détient
+// que le handle (BINARY_DOCTRINE) ; pour la regarder il la rappelle, et le
+// rappel l'affichait une seconde fois quelques lignes plus bas. Le rappel garde
+// son ack, son bouton de téléchargement et sa ré-injection au modèle : seul le
+// doublon VISUEL disparaît.
+//
+// Identité par id de record (`recordId` du rappel, `id` d'un resource_*), jamais
+// par attId : un record d'outil n'en reçoit un qu'au premier rappel. Un ack
+// sans `recordId` (rappel d'avant X-1d) n'est jamais jugé doublon : affiché,
+// comme avant. Un ack antérieur qui n'affiche pas son image (docs_render,
+// resource_stored d'un inline — jamais une image) ne compte pas. Pure.
+function recallImageShownEarlier(ack, earlier) {
+  if (!ack || ackKindOf(ack) !== 'attachment_recalled' || !ack.recordId) return false;
+  return (earlier || []).some((a) => {
+    if (!a || a === ack) return false;
+    const kind = ackKindOf(a);
+    if (kind === 'resource_stored' || kind === 'resource_presented') return a.id === ack.recordId;
+    if (kind === 'attachment_recalled') return a.recordId === ack.recordId && ackImageIsDisplayable(a);
+    return false;
+  });
+}
+
 // DJB2 → base36, tronqué/paddé à exactement 9 chars [0-9a-z].
 // Utilisé pour générer des tool_call_id déterministes et compatibles avec les
 // backends qui imposent [a-zA-Z0-9] longueur 9 (ex. Mistral).

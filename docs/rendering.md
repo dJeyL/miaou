@@ -412,8 +412,13 @@ Le décompte vient du pur `streamBlockKeepCount` (utils.js).
   (`bodyChildOf`). Retenir le `<table>` brut invalidait l'état à la frame suivante,
   si bien que tout était re-rendu à chaque frame dès qu'un tableau existait. Ce
   défaut, invisible aux tests purs, a été attrapé par le Playwright ci-dessous.
-- **État jeté dès que ses nœuds ne sont plus dans le `.body`** (finalize, patienteur
-  d'un tour d'outils, rebranchement sur une autre bulle) : on repart de zéro.
+- **État jeté dès que ses nœuds ne sont plus dans le `.body`** (finalize,
+  rebranchement sur une autre bulle) : on repart de zéro. Ce contrôle est vrai à
+  vide sur un état sans nœud : un tour qui n'a streamé que des blancs (« \n\n »
+  avant des tool_calls, un seul token `space`, rendu vide) le passait, et le
+  patienteur restait figé au-dessus du texte du tour suivant. `startWaiter`, qui
+  réécrit le `.body`, jette donc l'état lui-même. Playwright :
+  `.claude/skills/run-miaou/verify-waiter-after-blank-tour.mjs`.
 - **Options de marked fusionnées explicitement** (`{...marked.defaults, breaks}`) :
   contrairement à `marked.parse`, `marked.lexer`/`marked.parser` (12.0.0) prennent
   les options telles quelles, et `{ breaks: true }` seul perd GFM (plus de tableaux)

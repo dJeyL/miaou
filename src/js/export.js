@@ -1040,9 +1040,12 @@ async function renderExportBody(thread, convId) {
       // persistées en IDB portées par les acks du groupe. Sélection PURE
       // (exportableAckImageKey), lookup cache ICI seulement — record absent
       // (fenêtre de course théorique, cf. AUDIT-Gbis §3) → rien, pas d'await IDB.
-      const ackImgHtml = pendingAcks.map(ack => {
+      const ackImgHtml = pendingAcks.map((ack, i) => {
         const key = exportableAckImageKey(ack);
         if (!key) return '';
+        // Rappel d'une image que la bulle affiche déjà : pas de doublon, comme
+        // à l'écran (prédicat partagé, utils.js).
+        if (recallImageShownEarlier(ack, pendingAcks.slice(0, i))) return '';
         const record = key.by === 'attId'
           ? (typeof getCachedRecordByAttId === 'function' ? getCachedRecordByAttId(ack.attId, ack.convId) : null)
           : (typeof getCachedRecord === 'function' ? getCachedRecord(ack.id) : null);

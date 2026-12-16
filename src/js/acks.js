@@ -1922,8 +1922,13 @@ function placeToolAck(wrap, entry, animate) {
   // l'export (exportableAckImageKey) : une page de PDF rendue pour le modèle
   // (origin 'docs_render') n'est affichée sur AUCUNE des deux surfaces — l'ack
   // et son bouton de téléchargement suffisent. Jamais un filtre réécrit ici.
+  // Et pas deux fois dans la même bulle (recallImageShownEarlier, même prédicat
+  // à l'export) : le groupe de la bulle porte déjà l'ack qui l'a affichée.
+  const groupAcks = wrap && wrap._ackGroup ? wrap._ackGroup.state.acks : [];
+  const ownIdx = groupAcks.indexOf(entry);
+  const earlierAcks = ownIdx >= 0 ? groupAcks.slice(0, ownIdx) : groupAcks;
   if (kindNow === 'attachment_recalled' && entry.attId && wrap &&
-      ackImageIsDisplayable(entry)) {
+      ackImageIsDisplayable(entry) && !recallImageShownEarlier(entry, earlierAcks)) {
     const record = typeof getCachedRecordByAttId === 'function' ? getCachedRecordByAttId(entry.attId, entry.convId) : null;
     if (record && record.mime && record.mime.startsWith('image/')) {
       const block = makeResourcePresentBlock(record);
