@@ -310,6 +310,9 @@ cas « rien de résolu »), et le **cache session de rejet de `reasoning_effort`
 (`markReasoningEffortRejected`/`isReasoningEffortRejected`, clé composite
 endpoint+modèle — indépendance par URL et par modèle). Le retry de
 `streamCompletion` sans le paramètre après rejet passe par `fetch` : manuel.
+Le rejeu sans **température** est, lui, couvert dans les deux chemins
+(`test-api.js`, `withBackend` : `fetch` et lecteur de flux factices, corps
+envoyés relus un par un).
 
 Le contenu skill lu en IDB (`getSkillContent`/`getSkillRecord`, chemin async)
 se vérifie à la main, comme la garde « aucune skill activée » de `resolveSend` —

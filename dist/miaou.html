@@ -6649,7 +6649,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-12-16 23:00 UTC */
+/* miaou — built: 2026-12-18 21:59 UTC */
 
 /* ── utils.js ── */
 
@@ -12747,7 +12747,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1797462042}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1797631159}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -12767,7 +12767,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "49046d4df3cfada7"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "a474e96fbec066c5"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -22010,23 +22010,43 @@ function formatErrorDetail(bodyText) {
   return msg ? ' : ' + msg : '';
 }
 
-async function readErrorDetail(res) {
-  let bodyText = '';
-  try { bodyText = await res.text(); } catch (_) {  }
-  return formatErrorDetail(bodyText);
+const _temperatureRefused = {};
+function temperatureRefusedKey(url, model) { return url + '::' + (model || ''); }
+function isTemperatureRefused(url, model) { return !!_temperatureRefused[temperatureRefusedKey(url, model)]; }
+function noteTemperatureRefused(url, model) {
+  _temperatureRefused[temperatureRefusedKey(url, model)] = true;
+  if (typeof console !== 'undefined') console.warn('[miaou] température refusée par ' + model + ' : omise jusqu\'au rechargement');
+}
+function forgetTemperatureRefused(url, model) { delete _temperatureRefused[temperatureRefusedKey(url, model)]; }
+
+function temperatureBlamedByRefusal(bodyText) {
+  const t = typeof bodyText === 'string' ? bodyText : '';
+  return /(^|[^A-Za-z0-9_])temperature(?![A-Za-z0-9_])(?!\\*["']\s*:\s*-?\d)/i.test(t);
 }
 
+// Cache session : (endpoint, modèle) ayant rejeté reasoning_effort choisi par
+// l'utilisateur. Clé composite (url + '::' + model) — un même endpoint peut
+// exposer plusieurs modèles aux capacités de raisonnement différentes, donc on
+// ne peut pas généraliser le rejet à tout l'endpoint comme pour le no-think
+// (qui, lui, ne cible jamais qu'un seul modèle fixe : cfg.model).
 const _reasoningEffortRejected = {};
 function reasoningEffortRejectedKey(url, model) { return url + '::' + (model || ''); }
 function isReasoningEffortRejected(url, model) { return !!_reasoningEffortRejected[reasoningEffortRejectedKey(url, model)]; }
-
+// Faut-il s'abstenir de `reasoning_effort` pour ce (endpoint, modèle) ? Oui si
+// l'endpoint l'a déjà rejeté cette session (filet réactif), ou si le serveur
+// ACTIF déclare ce modèle sans raisonnement (lot AF). Prédicat unique de l'envoi
+// (streamCompletion) et du sélecteur (syncReasoningUI).
 function reasoningEffortBlocked(url, model) {
   if (isReasoningEffortRejected(url, model)) return true;
   const srv = typeof activeApiServer === 'function' ? activeApiServer() : null;
   return !!srv && (srv.url || '').trim() === String(url || '').trim()
     && modelThinkingDeclared(srv, model) === false;
 }
-
+// Niveaux connus du modèle : ceux que DÉCLARE le serveur ACTIF (même
+// rattachement que `reasoningEffortBlocked` : une autre URL ne lit rien), à
+// défaut ceux appris d'un refus cette session (`reasoningEffortsFromRefusal`).
+// Rend `{efforts, learned}` ou null. Point unique de l'envoi, du menu et de
+// l'inspecteur : une déclaration passe toujours avant un apprentissage.
 function knownReasoningEfforts(url, model) {
   const srv = typeof activeApiServer === 'function' ? activeApiServer() : null;
   if (srv && (srv.url || '').trim() === String(url || '').trim()) {
@@ -22038,10 +22058,32 @@ function knownReasoningEfforts(url, model) {
 }
 function markReasoningEffortRejected(url, model) { _reasoningEffortRejected[reasoningEffortRejectedKey(url, model)] = true; }
 
+// Cache session des NIVEAUX refusés, même clé. Un refus vise le niveau envoyé,
+// pas le paramètre : mesuré le 2026-10-07 sur l'API de Mistral (et sur un vLLM
+// qui sert le même modèle), qui accepte `none` et `high` mais répond 400 à
+// `low` ou `medium` — sans rien déclarer à l'avance, ni sur `/models` ni sur
+// `/models/{id}`. Bloquer le paramètre entier masquait le sélecteur et laissait
+// la conversation sur le niveau refusé, sans retour possible. On ne lit PAS la
+// liste dans le message d'erreur (texte libre, forme propre à chaque pile).
 const _reasoningEffortLevelsRefused = {};
-
+// Niveaux appris du corps d'un refus, même clé, session seulement : persistés,
+// ils colleraient, aucune relecture de `/models` ne les effaçant chez un
+// backend qui ne déclare rien.
 const _reasoningEffortsLearned = {};
 
+// Pur : niveaux acceptés lus dans le corps BRUT d'un refus du niveau `sent`,
+// ou null. Lecture uniforme, sans parser la forme de chaque pile (une
+// passerelle peut emballer l'erreur en JSON stringifié dans un autre JSON) :
+// les mots de `REASONING_EFFORT_SCALE` en mots entiers et en minuscules (le
+// `None` d'un repr Python n'en est pas un). Deux gardes : le corps doit parler
+// de raisonnement ET citer le niveau envoyé, sinon la 400 a peut-être une
+// autre cause (« max_tokens too high » apprendrait `high`) ; et le niveau
+// envoyé est toujours retiré, le message le citant lui-même. Une erreur qui
+// énumère tout le vocabulaire (valeur hors échelle chez OpenRouter, Ollama ou
+// Mistral) rend un sur-ensemble, aussi permissif que « rien de déclaré ».
+// Forme mesurée le 2026-10-07 (API de Mistral, et vLLM derrière une
+// passerelle) : « reasoning_effort low is not supported for this model,
+// supported values: [<ReasoningEffort.high: 'high'>, <ReasoningEffort.none: 'none'>] ».
 function reasoningEffortsFromRefusal(bodyText, sent) {
   const t = typeof bodyText === 'string' ? bodyText : '';
   const word = (w) => new RegExp('(^|[^A-Za-z0-9_])' + w + '(?![A-Za-z0-9_])');
@@ -22052,11 +22094,15 @@ function reasoningEffortsFromRefusal(bodyText, sent) {
 function refusedReasoningEfforts(url, model) {
   return _reasoningEffortLevelsRefused[reasoningEffortRejectedKey(url, model)] || [];
 }
-
+// Pur : le paramètre entier est-il à tenir pour rejeté, au vu des niveaux
+// refusés ? Oui quand tous ceux que propose la liste statique l'ont été : un
+// backend qui refuse `reasoning_effort` en bloc y arrive niveau par niveau,
+// chaque refus coûtant un rejeu invisible.
 function reasoningEffortRefusalsExhaust(refused) {
   return REASONING_EFFORT_STATIC_LEVELS.every(l => (refused || []).includes(l));
 }
-
+// Niveaux de la liste statique du composer et des Paramètres, quand le modèle
+// ne déclare rien. Source unique : le menu en dérive (`REASONING_EFFORT_OPTIONS`).
 const REASONING_EFFORT_STATIC_LEVELS = ['none', 'low', 'medium', 'high'];
 const REASONING_EFFORT_OPTIONS = [{ value: '', label: 'défaut' }]
   .concat(REASONING_EFFORT_STATIC_LEVELS.map(l => ({ value: l, label: l })));
@@ -22069,6 +22115,14 @@ function noteReasoningEffortRefused(url, model, value, bodyText) {
   if (reasoningEffortRefusalsExhaust(list)) markReasoningEffortRejected(url, model);
 }
 
+// Pur : niveau à demander pour un appel silencieux (titre, résumé, description),
+// ou null pour n'envoyer aucun paramètre. `NOTHINK_EFFORT` tant qu'il n'a pas
+// été refusé ; sinon le plus bas des niveaux NOMMÉS connus et non refusés —
+// GLM chez Mistral refuse `none` et liste `low`, `high`, `max` (mesuré le
+// 2026-10-11) : sans repli, l'appel repartait sans paramètre, donc au niveau
+// par défaut du modèle. Le `true` d'un modèle booléen n'est jamais retenu : il
+// ALLUME la réflexion (`REASONING_EFFORT_ON_VALUE`). Et un `none` simplement
+// absent d'une déclaration ne suffit pas à l'écarter : seul un refus le fait.
 function silentReasoningEffort(efforts, refused) {
   const r = refused || [];
   if (!r.includes(NOTHINK_EFFORT)) return NOTHINK_EFFORT;
@@ -22082,15 +22136,43 @@ function silentReasoningEffort(efforts, refused) {
   return levels.length ? levels[0] : null;
 }
 
+// Cache session : (endpoint, modèle) ayant rejeté des content parts image_url
+// (brief A lot 2). Même gabarit que _reasoningEffortRejected — clé
+// composite endpoint+modèle, PAS juste l'URL (_noThinkRejected) : un même
+// endpoint peut exposer un modèle vision-capable et un autre qui ne l'est pas,
+// on ne veut pas dégrader tous les modèles d'un endpoint sur le rejet d'un seul.
 const _visionRejected = {};
 function visionRejectedKey(url, model) { return url + '::' + (model || ''); }
 function isVisionRejected(url, model) { return !!_visionRejected[visionRejectedKey(url, model)]; }
 function markVisionRejected(url, model) { _visionRejected[visionRejectedKey(url, model)] = true; }
 
+// Un message porte-t-il des content parts image (tableau avec au moins une
+// part image_url) ? Détection structurelle, pas de dépendance à un champ
+// attachments (streamCompletion ne connaît que `messages`, pas currentThread).
 function messagesHaveImageParts(messages) {
   return messages.some(m => Array.isArray(m.content) && m.content.some(p => p && p.type === 'image_url'));
 }
 
+// Dégrade un tableau de messages OpenAI pour un rejeu vision-less :
+// chaque message dont `content` est un tableau de parts redevient une string =
+// la concaténation des parts texte + les descripteurs byte-stables des images
+// jointes (brief A : « send text + descriptor instead » — les parts image sont
+// REMPLACÉES par leur descripteur, jamais strippées sans équivalent textuel).
+// `descriptors` (tableau de strings, un par image du tour courant) est calculé
+// en amont par dispatchSend depuis message.attachments
+// (formatAttachmentDescriptor, resources.js — mêmes lignes que la réécriture
+// définitive post-tour) et transite par les opts de streamCompletion
+// (o.imageDescriptors) via runConversation. Seul le DERNIER message user du
+// payload peut porter des parts image (le filet de dispatchSend collapse les
+// messages antérieurs), donc les descripteurs s'appliquent sans ambiguïté au
+// message dégradé. Contrairement à la réécriture définitive
+// (collapseAttachedMessageContent, resources.js), CETTE dégradation est un
+// downgrade de PAYLOAD RÉSEAU ponctuel pour le rejeu — currentThread/storage
+// ne sont pas touchés ici (c'est dispatchSend/onFinal qui réécrit le message
+// persisté une fois le tour terminé). Ajoute une ligne dans le bloc
+// <miaou_context> déjà présent en préfixe du dernier message user (piège 16 —
+// jamais dans le system message) : signale que les images ont été remplacées
+// par des descripteurs ce tour, PAS de strip silencieux.
 const VISION_DEGRADED_NOTE =
   "Note : les images jointes n'ont pas pu être envoyées à ce modèle/endpoint " +
   "(non compatible avec les images) — elles ont été remplacées par leur descripteur textuel.";
@@ -22103,6 +22185,9 @@ function degradeVisionMessages(messages, descriptors) {
     return Object.assign({}, m, { content: descBlock ? (text + '\n\n' + descBlock) : text });
   });
 }
+
+// Insère VISION_DEGRADED_NOTE dans le dernier message user du payload — dans
+// le bloc <miaou_context> existant s'il y en a un (juste avant la balise
 
 function injectVisionDegradedNote(messages) {
   let lastUserIdx = -1;
@@ -22234,7 +22319,7 @@ async function silentCompletion(messages, opts) {
     payload = applyVisionDegradation(payload, o.imageDescriptors);
   }
 
-  const _attempt = async (extra) => {
+  const _attemptOnce = async (extra) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), o.timeout || 30000);
     let refused = false, answered = false;
@@ -22245,7 +22330,8 @@ async function silentCompletion(messages, opts) {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + (cfg.key || 'no-key'),
         },
-        body: JSON.stringify({ model, messages: payload, stream: false, temperature, ...extra }),
+        body: JSON.stringify({ model, messages: payload, stream: false,
+          ...(isTemperatureRefused(url, model) ? {} : { temperature }), ...extra }),
         signal: ctrl.signal,
       });
       if (!res.ok) {
@@ -22271,6 +22357,19 @@ async function silentCompletion(messages, opts) {
       throw e;
     } finally {
       clearTimeout(timer);
+    }
+  };
+
+  let temperatureLearned = false;
+  const _attempt = async (extra) => {
+    const sent = !isTemperatureRefused(url, model);
+    try {
+      return await _attemptOnce(extra);
+    } catch (e) {
+      if (!sent || !serverVerdictOnFailure(e) || !temperatureBlamedByRefusal(e.bodyText)) throw e;
+      noteTemperatureRefused(url, model);
+      temperatureLearned = true;
+      return await _attemptOnce(extra);
     }
   };
 
@@ -22309,6 +22408,8 @@ async function silentCompletion(messages, opts) {
 
     if (serverVerdictOnFailure(e) &&
         claimVisionRetry(payload, url, model)) return silentCompletion(messages, opts);
+
+    if (temperatureLearned && serverVerdictOnFailure(e)) forgetTemperatureRefused(url, model);
     throw e;
   }
 }
@@ -22403,9 +22504,11 @@ async function streamCompletion(messages, opts) {
     model,
     messages,
     stream: true,
-    temperature: o.temperature == null ? activeChatTemperature() : o.temperature,
     stream_options: { include_usage: true },
   };
+  if (!isTemperatureRefused(cfg.url, model)) {
+    body.temperature = o.temperature == null ? activeChatTemperature() : o.temperature;
+  }
   if (o.tools && o.tools.length) {
     body.tools = o.tools;
     body.tool_choice = 'auto';
@@ -22498,15 +22601,25 @@ async function streamCompletion(messages, opts) {
     if (!res.ok || !res.body) {
       refused = true;
 
-      if (verdict && body.reasoning_effort) {
-        let refusalText = '';
-        try { refusalText = await res.text(); } catch (_) {  }
+      let refusalText = '';
+      try { refusalText = await res.text(); } catch (_) {  }
 
-        if (ctrl.signal.aborted) {
-          const ab = new Error('aborted');
-          ab.name = 'AbortError';
-          throw ab;
-        }
+      if (verdict && ctrl.signal.aborted) {
+        const ab = new Error('aborted');
+        ab.name = 'AbortError';
+        throw ab;
+      }
+
+      if (verdict && body.temperature !== undefined && temperatureBlamedByRefusal(refusalText)) {
+        noteTemperatureRefused(cfg.url, model);
+        return streamCompletion(messages, opts).catch((e) => {
+
+          if (e && httpStatusIsVerdict(e.status)) forgetTemperatureRefused(cfg.url, model);
+          throw e;
+        });
+      }
+
+      if (verdict && body.reasoning_effort) {
         noteReasoningEffortRefused(cfg.url, model, body.reasoning_effort, refusalText);
         return streamCompletion(messages, opts);
       }
@@ -22514,7 +22627,7 @@ async function streamCompletion(messages, opts) {
       if (verdict && claimVisionRetry(body.messages, cfg.url, model)) {
         return streamCompletion(messages, opts);
       }
-      const httpErr = new Error('HTTP ' + res.status + await readErrorDetail(res));
+      const httpErr = new Error('HTTP ' + res.status + formatErrorDetail(refusalText));
       httpErr.status = res.status;
       throw httpErr;
     }

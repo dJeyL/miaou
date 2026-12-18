@@ -188,13 +188,29 @@ function formatErrorDetail(bodyText) {
   return msg ? ' : ' + msg : '';
 }
 
-// Lit le corps d'une réponse en échec (une seule fois, tolère l'échec de lecture)
-// et le passe à formatErrorDetail. Impur (I/O) ; la logique de forme est dans
-// formatErrorDetail (pure, testée).
-async function readErrorDetail(res) {
-  let bodyText = '';
-  try { bodyText = await res.text(); } catch (_) { /* body illisible : « HTTP <code> » seul */ }
-  return formatErrorDetail(bodyText);
+// Cache session : (endpoint, modèle) qui refuse la température envoyée. Les
+// modèles dont la température découle du raisonnement répondent 400 à toute
+// valeur autre que 1.0 (relevé le 2026-12-18 chez Mistral : « temperature is
+// controlled by reasoning_effort for this model; omit it or use 1.0. »). On
+// l'OMET alors, pour ce modèle seul : les autres gardent la leur.
+const _temperatureRefused = {};
+function temperatureRefusedKey(url, model) { return url + '::' + (model || ''); }
+function isTemperatureRefused(url, model) { return !!_temperatureRefused[temperatureRefusedKey(url, model)]; }
+function noteTemperatureRefused(url, model) {
+  _temperatureRefused[temperatureRefusedKey(url, model)] = true;
+  if (typeof console !== 'undefined') console.warn('[miaou] température refusée par ' + model + ' : omise jusqu\'au rechargement');
+}
+function forgetTemperatureRefused(url, model) { delete _temperatureRefused[temperatureRefusedKey(url, model)]; }
+
+// Pur : ce corps BRUT de refus met-il la température en cause ? Le mot entier
+// suffit, sauf en clé JSON suivie d'un nombre (`"temperature": 0.7`, guillemets
+// échappés compris) : c'est l'écho de notre requête, que certaines piles
+// recopient dans leurs erreurs de validation. Un autre écho (schéma d'outil,
+// message qui parle de météo) passe encore : il coûte un rejeu, et le refus est
+// oublié si ce rejeu échoue aussi.
+function temperatureBlamedByRefusal(bodyText) {
+  const t = typeof bodyText === 'string' ? bodyText : '';
+  return /(^|[^A-Za-z0-9_])temperature(?![A-Za-z0-9_])(?!\\*["']\s*:\s*-?\d)/i.test(t);
 }
 
 // Cache session : (endpoint, modèle) ayant rejeté reasoning_effort choisi par
@@ -602,7 +618,7 @@ async function silentCompletion(messages, opts) {
   // runBackgroundTask ne passerait jamais). Contrôleur LOCAL, indépendant des
   // controllers de génération (streams foreground) : abortStream() n'y touche
   // pas, et inversement. L'AbortError remonte → runBackgroundTask le capte → null.
-  const _attempt = async (extra) => {
+  const _attemptOnce = async (extra) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), o.timeout || 30000);
     let refused = false, answered = false;
@@ -613,7 +629,8 @@ async function silentCompletion(messages, opts) {
           'Content-Type': 'application/json',
           'Authorization': 'Bearer ' + (cfg.key || 'no-key'),
         },
-        body: JSON.stringify({ model, messages: payload, stream: false, temperature, ...extra }),
+        body: JSON.stringify({ model, messages: payload, stream: false,
+          ...(isTemperatureRefused(url, model) ? {} : { temperature }), ...extra }),
         signal: ctrl.signal,
       });
       if (!res.ok) {
@@ -649,6 +666,24 @@ async function silentCompletion(messages, opts) {
       throw e;
     } finally {
       clearTimeout(timer);
+    }
+  };
+
+  // Température refusée : le MÊME essai est rejoué sans elle, à l'intérieur de
+  // `_attempt`, donc AVANT que la cascade n'impute le refus à autre chose. Le
+  // message de ces modèles cite `reasoning_effort` sans citer le niveau envoyé :
+  // la cascade en concluait que l'endpoint ENTIER refuse le paramètre, et les
+  // autres modèles du serveur perdaient leur no-think pour la session.
+  let temperatureLearned = false;
+  const _attempt = async (extra) => {
+    const sent = !isTemperatureRefused(url, model);
+    try {
+      return await _attemptOnce(extra);
+    } catch (e) {
+      if (!sent || !serverVerdictOnFailure(e) || !temperatureBlamedByRefusal(e.bodyText)) throw e;
+      noteTemperatureRefused(url, model);
+      temperatureLearned = true;
+      return await _attemptOnce(extra);
     }
   };
 
@@ -722,6 +757,8 @@ async function silentCompletion(messages, opts) {
     // commentaire de la cascade dit précisément vouloir éviter.
     if (serverVerdictOnFailure(e) &&
         claimVisionRetry(payload, url, model)) return silentCompletion(messages, opts);
+    // Refusé aussi sans température : elle n'était peut-être pas en cause.
+    if (temperatureLearned && serverVerdictOnFailure(e)) forgetTemperatureRefused(url, model);
     throw e;
   }
 }
@@ -858,9 +895,11 @@ async function streamCompletion(messages, opts) {
     model,
     messages,
     stream: true,
-    temperature: o.temperature == null ? activeChatTemperature() : o.temperature,
     stream_options: { include_usage: true },
   };
+  if (!isTemperatureRefused(cfg.url, model)) {
+    body.temperature = o.temperature == null ? activeChatTemperature() : o.temperature;
+  }
   if (o.tools && o.tools.length) {
     body.tools = o.tools;
     body.tool_choice = 'auto';
@@ -1008,13 +1047,36 @@ async function streamCompletion(messages, opts) {
     // En-têtes reçus, quel que soit le statut : le serveur a répondu, une
     // question de silence en suspens n'a plus d'objet.
     onTraffic();
-    // Les deux dégradations ci-dessous ne se tirent que d'un VERDICT (4xx hors
+    // Les dégradations ci-dessous ne se tirent que d'un VERDICT (4xx hors
     // 408/429, `httpStatusIsVerdict`) : un 5xx marquait sinon reasoning_effort
     // ou la vision comme rejetés pour toute la session, sur un simple incident
     // serveur (revue du 2026-09-22, même règle que `serverVerdictOnFailure`).
     const verdict = !res.ok && httpStatusIsVerdict(res.status);
     if (!res.ok || !res.body) {
       refused = true;
+      // Corps lu UNE fois, ici : il sert aux dégradations puis au message d'erreur.
+      let refusalText = '';
+      try { refusalText = await res.text(); } catch (_) { /* corps illisible : statut seul */ }
+      // Stop (ou chien de garde) pendant la lecture du corps : un rejeu
+      // poserait un controller neuf et streamerait la réponse que
+      // l'utilisateur vient d'interrompre. Sortie par le chemin d'un abort.
+      if (verdict && ctrl.signal.aborted) {
+        const ab = new Error('aborted');
+        ab.name = 'AbortError';
+        throw ab;
+      }
+      // Température d'abord : c'est la seule cause que le refus NOMME. Testée
+      // après, ce même refus ferait perdre le niveau de raisonnement choisi,
+      // puis la vision. `.catch` et non `await` : le chien de garde de CET appel
+      // doit s'éteindre dès le `return`, pas à la fin du rejeu.
+      if (verdict && body.temperature !== undefined && temperatureBlamedByRefusal(refusalText)) {
+        noteTemperatureRefused(cfg.url, model);
+        return streamCompletion(messages, opts).catch((e) => {
+          // Refusé aussi sans température : elle n'était peut-être pas en cause.
+          if (e && httpStatusIsVerdict(e.status)) forgetTemperatureRefused(cfg.url, model);
+          throw e;
+        });
+      }
       // Hypothèse directe (pas de retry de diagnostic) : si reasoning_effort était
       // posé, on tient CE NIVEAU pour responsable de l'échec — refusé pour
       // (endpoint, modèle) le reste de la session, retiré du menu, et on rejoue
@@ -1025,16 +1087,6 @@ async function streamCompletion(messages, opts) {
       // masqué) qu'une fois tous les niveaux statiques refusés. Le corps est lu
       // pour y apprendre les niveaux acceptés (`reasoningEffortsFromRefusal`).
       if (verdict && body.reasoning_effort) {
-        let refusalText = '';
-        try { refusalText = await res.text(); } catch (_) { /* corps illisible : refus du seul niveau */ }
-        // Stop (ou chien de garde) pendant la lecture du corps : le rejeu
-        // poserait un controller neuf et streamerait la réponse que
-        // l'utilisateur vient d'interrompre. Sortie par le chemin d'un abort.
-        if (ctrl.signal.aborted) {
-          const ab = new Error('aborted');
-          ab.name = 'AbortError';
-          throw ab;
-        }
         noteReasoningEffortRefused(cfg.url, model, body.reasoning_effort, refusalText);
         return streamCompletion(messages, opts);
       }
@@ -1047,7 +1099,7 @@ async function streamCompletion(messages, opts) {
       if (verdict && claimVisionRetry(body.messages, cfg.url, model)) {
         return streamCompletion(messages, opts);
       }
-      const httpErr = new Error('HTTP ' + res.status + await readErrorDetail(res));
+      const httpErr = new Error('HTTP ' + res.status + formatErrorDetail(refusalText));
       httpErr.status = res.status;   // lu par failureMeansBackendDown
       throw httpErr;
     }
@@ -1139,7 +1191,7 @@ async function streamCompletion(messages, opts) {
     clearIdleWatchdog();
     settleStallAsked();
     // Ne retirer le controller de la génération que s'il est encore le nôtre :
-    // un rejeu (reasoning_effort/vision rejetés, appels récursifs ci-dessus) en
+    // un rejeu (température/reasoning_effort/vision rejetés, appels récursifs ci-dessus) en
     // a déjà posé un plus récent qu'il ne faut pas effacer.
     if (o.gen && o.gen.abort === ctrl) o.gen.abort = null;
   }

@@ -38,9 +38,10 @@ certains backends n'envoient leurs en-têtes qu'au premier token : le calcul a e
 lieu. Le prix est qu'on ne distingue pas ce cas d'une requête jamais reçue ; on
 le compte comme « non mesuré » plutôt que de sous-compter en silence.
 
-**Rejeux internes.** `streamCompletion` rejoue sans `reasoning_effort` ou sans
-images sur un refus (4xx), `silentCompletion` enchaîne la cascade NOTHINK et le
-rejeu vision sur un refus aussi. Le refus n'est pas compté, le rejeu l'est par sa
+**Rejeux internes.** `streamCompletion` rejoue sans température, sans
+`reasoning_effort` ou sans images sur un refus (4xx), `silentCompletion` enchaîne
+le rejeu sans température, la cascade NOTHINK et le rejeu vision sur un refus
+aussi. Le refus n'est pas compté, le rejeu l'est par sa
 propre invocation. Dans `streamCompletion`, le rejeu est un `return` placé AVANT
 le point d'enregistrement : l'appel extérieur n'enregistre rien.
 

@@ -391,6 +391,21 @@ réflexion. Un refus muet garde l'ancienne hypothèse, propre à l'endpoint
 entier : `_noThinkRejected`, puis un essai sans paramètre. Le composer profite
 au passage de ce qu'un titrage a appris : `none` sort de son menu.
 
+**Température refusée.** Certains modèles tirent leur température du niveau de
+raisonnement et répondent 400 à toute autre valeur que 1.0 (relevé le 2026-12-18
+chez Mistral : « temperature is controlled by reasoning_effort for this model;
+omit it or use 1.0. »). Rien n'est lu dans `/models` pour l'anticiper : c'est le
+refus qui l'apprend. `temperatureBlamedByRefusal` (pur) cherche le mot dans le
+corps brut, hors écho de la requête (`"temperature": 0.7`) ; le couple
+(endpoint, modèle) est noté pour la session (`noteTemperatureRefused`, avec un
+avertissement en console) et la requête rejouée SANS température, dans
+`streamCompletion` comme dans `silentCompletion`. Si elle échoue encore sur un
+verdict, la note est retirée. Cette cause se teste AVANT les deux autres
+(raisonnement, vision), parce que le refus cite `reasoning_effort` sans nommer
+de niveau : il faisait perdre le no-think à tous les modèles de l'endpoint, le
+niveau choisi dans le composer, et la vision si la requête portait une image.
+Une fois la note posée, `setChatTemperature` est sans effet sur ce modèle.
+
 **Outils.** `tools: false` n'empêche rien : les outils partent quand même.
 La capacité est seulement affichée dans l'inspecteur (`formatModelCapsLine`).
 

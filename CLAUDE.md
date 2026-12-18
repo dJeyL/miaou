@@ -638,9 +638,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   servies, sélecteur (`mcp-select.js`), questions (`mcp-elicit.js`), extensions :
   `mcp-update.js`, `mcp-secrets.js`, `local` (`mcp-local*.js`, appairage).
 - **`docs/model-props.md`** — propriétés déclarées des modèles (fenêtre,
-  capacités, niveaux de raisonnement) lues dans les réponses `/models`,
-  `/api/tags`, `/api/show`, `/api/ps` ; `resolveContextWindow`,
-  `resolveModelVision`, `reasoningEffortBlocked` ; chemin natif d'Ollama ;
+  capacités, niveaux de raisonnement) lues dans `/models`, `/api/tags`, `/api/show`,
+  `/api/ps` ; `resolveContextWindow`, `resolveModelVision`, `reasoningEffortBlocked` ;
+  température refusée (`noteTemperatureRefused`) ; chemin natif d'Ollama ;
   catalogue de modèles de la fiche serveur et menu de modèle du composer.
 - **`docs/multitab-sync.md`** — synchro multi-onglets (BroadcastChannel) :
   avant d'ajouter un type de message, un émetteur ou un récepteur ; liste

@@ -408,7 +408,8 @@ est faite au seul point de lecture.
   n'est émis — utile pour épargner l'appel sur un passage éclair.
 - `chat_temperature` : température des envois de chat (défaut `0.7`). Ne
   concerne que la conversation : les appels internes (titrage, résumé,
-  description de fichier) gardent leur propre valeur, plus basse. Une valeur
+  description de fichier) gardent leur propre valeur, plus basse. Un modèle qui
+  refuse la température envoyée n'en reçoit plus, jusqu'au rechargement. Une valeur
   non numérique est ignorée (retour à `0.7`).
 - `default_context_window` : taille de fenêtre de contexte (en tokens), en
   dernier recours : quand le serveur ne la déclare pas pour le modèle et que

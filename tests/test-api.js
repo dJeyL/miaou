@@ -1456,3 +1456,135 @@ describe('runConversation — Stop pendant un tour d\'outils (relecture A6)', fu
     }
   });
 });
+
+// ── Température refusée par un modèle ───────────────────────────────────────
+var TEMP_REFUSAL = JSON.stringify({ object: 'error', code: 400,
+  message: 'temperature is controlled by reasoning_effort for this model; omit it or use 1.0.' });
+
+describe('temperatureBlamedByRefusal (le refus vise-t-il la température ?)', function() {
+  it('message de Mistral, brut ou emballé par une passerelle', function() {
+    expect(temperatureBlamedByRefusal(TEMP_REFUSAL)).toBe(true);
+    expect(temperatureBlamedByRefusal(JSON.stringify({ error: { message: '400: ' + TEMP_REFUSAL } }))).toBe(true);
+  });
+  it('nom de paramètre cité ou localisé', function() {
+    expect(temperatureBlamedByRefusal("Unsupported parameter: 'temperature' is not supported")).toBe(true);
+    expect(temperatureBlamedByRefusal('{"detail":[{"loc":["body","temperature"],"msg":"too low"}]}')).toBe(true);
+  });
+  it('écho de la requête → non, guillemets échappés et repr Python compris', function() {
+    var echo = JSON.stringify({ model: 'm', temperature: 0.7 });
+    expect(temperatureBlamedByRefusal('bad request: ' + echo)).toBe(false);
+    expect(temperatureBlamedByRefusal(JSON.stringify({ message: echo }))).toBe(false);
+    expect(temperatureBlamedByRefusal("input: {'temperature': 0.7}")).toBe(false);
+  });
+  it('autre cause, autre mot, corps absent → non', function() {
+    expect(temperatureBlamedByRefusal('max_tokens is too high')).toBe(false);
+    expect(temperatureBlamedByRefusal('default_model_temperature')).toBe(false);
+    expect(temperatureBlamedByRefusal(null)).toBe(false);
+  });
+});
+
+describe('température refusée : rejeu sans elle, pour ce modèle seul', function() {
+  // `respond(body)` rend null (servi) ou le texte d'un 400.
+  function withBackend(url, respond, fn) {
+    var g = globalThis;
+    var names = ['fetch', 'activeApiConfig', 'activeApiServer', 'loadSettings', 'AbortController',
+      'TextDecoder', 'setTimeout', 'clearTimeout', 'noteModelUsage', 'noteModelCalled', 'noteBackendProbe'];
+    var saved = {};
+    names.forEach(function(n) { saved[n] = g[n]; });
+    var sent = [];
+    g.loadSettings = function() { return {}; };
+    g.activeApiConfig = function() { return { url: url, key: 'k', model: 'm' }; };
+    g.activeApiServer = function() { return null; };
+    g.AbortController = function() { this.signal = { aborted: false }; this.abort = function() {}; };
+    g.TextDecoder = function() { this.decode = function(v) { return v; }; };
+    g.setTimeout = function() { return 1; };
+    g.clearTimeout = function() {};
+    g.noteModelUsage = g.noteModelCalled = g.noteBackendProbe = function() {};
+    g.fetch = function(u, init) {
+      var body = JSON.parse(init.body);
+      sent.push(body);
+      var refusal = respond(body);
+      if (refusal) {
+        return Promise.resolve({ ok: false, status: 400, body: {}, text: function() { return Promise.resolve(refusal); } });
+      }
+      var chunks = ['data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n'];
+      return Promise.resolve({ ok: true, status: 200,
+        json: function() { return Promise.resolve({ choices: [{ message: { content: 'ok' } }] }); },
+        body: { getReader: function() { return { read: function() {
+          return Promise.resolve(chunks.length ? { value: chunks.shift(), done: false } : { done: true });
+        } }; } } });
+    };
+    try { fn(sent); } finally { names.forEach(function(n) { g[n] = saved[n]; }); }
+  }
+  function picky(body) { return body.model === 'm' && 'temperature' in body ? TEMP_REFUSAL : null; }
+  var msgs = [{ role: 'user', content: 'x' }];
+  var imgs = [{ role: 'user', content: [{ type: 'image_url', image_url: { url: 'data:,' } }] }];
+
+  it('appel silencieux : rejoué sans température, no-think gardé, appris pour la suite', function() {
+    withBackend('http://t1/v1', picky, function(sent) {
+      expect(runAsync(silentCompletion(msgs, { temperature: 0.2 }))).toBe('ok');
+      expect(sent.length).toBe(2);
+      expect(sent[0].temperature).toBe(0.2);
+      expect('temperature' in sent[1]).toBe(false);
+      expect(sent[1].reasoning_effort).toBe('none');
+      runAsync(silentCompletion(msgs, { temperature: 0.2 }));
+      expect(sent.length).toBe(3);
+      expect('temperature' in sent[2]).toBe(false);
+    });
+  });
+  it('un autre modèle du même endpoint garde température ET no-think', function() {
+    withBackend('http://t2/v1', picky, function(sent) {
+      runAsync(silentCompletion(msgs, { temperature: 0.2 }));
+      sent.length = 0;
+      runAsync(silentCompletion(msgs, { temperature: 0.2, model: 'autre' }));
+      expect(sent.length).toBe(1);
+      expect(sent[0].temperature).toBe(0.2);
+      expect(sent[0].reasoning_effort).toBe('none');
+    });
+  });
+  it('chat : rejoué sans température, le niveau choisi n\'est pas accusé', function() {
+    withBackend('http://t3/v1', picky, function(sent) {
+      expect(runAsync(streamCompletion(msgs, { reasoningEffort: 'high' })).content).toBe('ok');
+      expect(sent.length).toBe(2);
+      expect(sent[0].temperature).toBe(0.7);
+      expect('temperature' in sent[1]).toBe(false);
+      expect(sent[1].reasoning_effort).toBe('high');
+      expect(refusedReasoningEfforts('http://t3/v1', 'm')).toEqual([]);
+    });
+  });
+  it('images : la vision n\'est pas accusée, dans les deux chemins', function() {
+    withBackend('http://t4/v1', picky, function() {
+      runAsync(silentCompletion(imgs, {}));
+      expect(isVisionRejected('http://t4/v1', 'm')).toBe(false);
+    });
+    withBackend('http://t5/v1', picky, function() {
+      runAsync(streamCompletion(imgs, {}));
+      expect(isVisionRejected('http://t5/v1', 'm')).toBe(false);
+    });
+  });
+  it('température PUIS niveau refusés : les deux s\'apprennent', function() {
+    withBackend('http://t6/v1', function(b) {
+      return picky(b) || (b.reasoning_effort === 'none' ? RE_NONE_REFUSAL : null);
+    }, function(sent) {
+      expect(runAsync(silentCompletion(msgs, {}))).toBe('ok');
+      expect(sent[sent.length - 1].reasoning_effort).toBe('low');
+      expect('temperature' in sent[sent.length - 1]).toBe(false);
+    });
+  });
+  it('refusé aussi sans température → hypothèse oubliée, erreur d\'origine rendue', function() {
+    var always = function() { return 'context too long: tool get_weather returns the temperature'; };
+    withBackend('http://t7/v1', always, function() {
+      expect(runAsyncReject(streamCompletion(msgs, {})).message).toBe('HTTP 400' + formatErrorDetail(always()));
+      expect(isTemperatureRefused('http://t7/v1', 'm')).toBe(false);
+      expect(runAsyncReject(silentCompletion(msgs, {})).status).toBe(400);
+      expect(isTemperatureRefused('http://t7/v1', 'm')).toBe(false);
+    });
+  });
+  it('refus sans rapport : température gardée', function() {
+    withBackend('http://t8/v1', function(b) { return b.reasoning_effort ? 'Unrecognized argument' : null; }, function(sent) {
+      runAsync(silentCompletion(msgs, { temperature: 0.2 }));
+      expect(sent.length).toBe(2);
+      expect(sent[1].temperature).toBe(0.2);
+    });
+  });
+});
