@@ -267,7 +267,7 @@ console.log('\nA. Modifier un fichier');
 const cfg = path.join(repo, 'config.py');
 const OLD = CONFIG_LINES.slice(5, 15).join('\n');
 const NEW = CONFIG_LINES.slice(5, 15).map((l) => l + '  # revu').join('\n');
-let c = await ask('edit', { path: cfg, old: OLD, new: NEW, expected_sha256: sha(cfg) });
+let c = await ask('edit', { path: cfg, edits: [{ old: OLD, new: NEW }], expected_sha256: sha(cfg) });
 check('carte riche', c && c.rich, c);
 check('titre « Modifier un fichier », chip au mode effectif', c && c.title === 'Modifier un fichier' && c.chip === 'local · mode Demander', c && [c.title, c.chip]);
 check('chemin absolu tel que le serveur le donne', c && c.path === cfg, c && c.path);

@@ -6649,7 +6649,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-12-18 21:59 UTC */
+/* miaou — built: 2026-12-19 11:31 UTC */
 
 /* ── utils.js ── */
 
@@ -12747,7 +12747,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1797631159}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1797679899}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -12767,7 +12767,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "a474e96fbec066c5"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "eed98aefbaa6dd3d"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -21724,15 +21724,19 @@ function toolDefinitions(allow, ctx) {
   const intentEnabled = !!loadSettings().intentTracing;
 
   const intentProp = { type: 'string' };
+
   const allowSet = Array.isArray(allow) ? new Set(allow) : null;
 
   const mcpDefs = exposedTools(ctx)
     .filter(t => !allowSet || allowSet.has(t.name))
     .map(t => {
     const schema = t.inputSchema;
+    const required = Array.isArray(schema.required) ? schema.required : [];
     const params = intentEnabled
       ? Object.assign({}, schema, {
-          properties: Object.assign({}, schema.properties || {}, { miaou_intent: intentProp }),
+
+          properties: Object.assign({ miaou_intent: intentProp }, schema.properties || {}, { miaou_intent: intentProp }),
+          required: required.includes('miaou_intent') ? required : required.concat(['miaou_intent']),
         })
       : schema;
     return { type: 'function', function: { name: t.name, description: t.description, parameters: params } };

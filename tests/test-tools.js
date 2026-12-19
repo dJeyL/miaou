@@ -388,6 +388,40 @@ describe('toolDefinitions : aucun champ d\'étape demandé au modèle', function
   });
 });
 
+// Position et `required` : ce sont eux qui font remplir miaou_intent aux
+// modèles qui l'omettaient (sonde du 2026-12-19), pas la doctrine.
+describe('toolDefinitions : miaou_intent en tête et requis', function() {
+  it('première propriété, ajoutée à `required` sans toucher aux requis d\'origine', function() {
+    localStorage.clear();
+    saveSettings({ intentTracing: true });
+    var defs = toolDefinitions();
+    var d = defs.find(function(x) { return x.function.name === 'miaou__conv__get'; });
+    expect(Object.keys(d.function.parameters.properties)[0]).toBe('miaou_intent');
+    expect(d.function.parameters.required).toEqual(['id', 'miaou_intent']);
+    var withIntent = defs.filter(function(x) { return x.function.parameters.properties && x.function.parameters.properties.miaou_intent; });
+    expect(withIntent.length > 10).toBe(true);
+    withIntent.forEach(function(x) {
+      expect(Object.keys(x.function.parameters.properties)[0]).toBe('miaou_intent');
+      expect(x.function.parameters.required.filter(function(k) { return k === 'miaou_intent'; }).length).toBe(1);
+    });
+  });
+  it('le registre source n\'est pas muté', function() {
+    localStorage.clear();
+    saveSettings({ intentTracing: true });
+    toolDefinitions();
+    var src = exposedTools().find(function(t) { return t.name === 'miaou__conv__get'; });
+    expect(src.inputSchema.required).toEqual(['id']);
+    expect(Object.keys(src.inputSchema.properties).indexOf('miaou_intent')).toBe(-1);
+  });
+  it('traçage coupé : schéma intact, ni propriété ni requis', function() {
+    localStorage.clear();
+    saveSettings({ intentTracing: false });
+    var d = toolDefinitions().find(function(x) { return x.function.name === 'miaou__conv__get'; });
+    expect(Object.keys(d.function.parameters.properties).indexOf('miaou_intent')).toBe(-1);
+    expect(d.function.parameters.required).toEqual(['id']);
+  });
+});
+
 // updateLastPendingToolAck : garde minLength (support direct du correctif B5)
 describe('updateLastPendingToolAck : garde minLength', function() {
   it('sans minLength : enrichit le dernier ack', function() {

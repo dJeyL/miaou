@@ -4128,6 +4128,13 @@ function toolDefinitions(allow, ctx) {
   // la consigne : la retirer du prompt système sans remettre une description
   // ici laisserait `miaou_intent` sans aucun énoncé nulle part.
   const intentProp = { type: 'string' };
+  // Propriété placée EN TÊTE et déclarée dans `required` : sondé le 2026-12-19
+  // (contexte réel, 18 conversations par modèle, 9 pour Mistral), GLM 5.3 Flash passe de 54 % à
+  // 100 % des appels avec intention, Qwen 3.8 27B de 90 à 98 %, gpt-oss-120b de
+  // 94 à 100 % ; Gemma 4 31B et Mistral Medium 3.5 restent à 100 %. Les deux
+  // gestes vont ensemble : en tête SANS `required`, Qwen et GLM tombaient sous le
+  // témoin (60 et 58 %) ; `required` seul laissait GLM à 82 %. Coût : le nom
+  // répété une fois de plus par outil dans `required`, ≈ 2 % des définitions.
   const allowSet = Array.isArray(allow) ? new Set(allow) : null;
   // Les définitions dynamiques (agent__spawn) sont déjà résolues par
   // exposedTools(ctx) — d'où le ctx passé ici. UNE source pour la description
@@ -4137,9 +4144,13 @@ function toolDefinitions(allow, ctx) {
     .filter(t => !allowSet || allowSet.has(t.name))
     .map(t => {
     const schema = t.inputSchema;
+    const required = Array.isArray(schema.required) ? schema.required : [];
     const params = intentEnabled
       ? Object.assign({}, schema, {
-          properties: Object.assign({}, schema.properties || {}, { miaou_intent: intentProp }),
+          // Premier objet = ordre des clés : miaou_intent d'abord, même si le
+          // schéma d'origine le déclarait (sa valeur est alors remplacée).
+          properties: Object.assign({ miaou_intent: intentProp }, schema.properties || {}, { miaou_intent: intentProp }),
+          required: required.includes('miaou_intent') ? required : required.concat(['miaou_intent']),
         })
       : schema;
     return { type: 'function', function: { name: t.name, description: t.description, parameters: params } };

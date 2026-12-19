@@ -963,6 +963,16 @@ renvoie vers `miaou_intent` (`misnamedIntentNote`, utils.js ;
 `withMisnamedIntentNote`, tools.js). Rien n'est renommé : les arguments
 partent tels quels, et un appel réussi ne reçoit aucune note.
 
+`toolDefinitions` place `miaou_intent` en PREMIÈRE propriété de chaque schéma
+et l'ajoute à son `required`. Ce sont ces deux gestes, et non la doctrine, qui
+le font remplir aux modèles qui l'omettaient : sondé le 2026-12-19 sur le
+contexte réel, GLM 5.3 Flash passe de 54 % à 100 % des appels, Qwen 3.8 27B de
+90 % à 98 %, gpt-oss-120b de 94 % à 100 %. Gemma 4 31B et Mistral Medium 3.5
+restent à 100 %. Chacun seul ne suffit pas : en tête sans `required` fait
+moins bien que le témoin chez Qwen et GLM, et `required` seul laisse GLM à 82 %.
+Le serveur ne voit jamais ce `required` : `miaou_intent` est retiré des
+arguments avant le dispatch, et le schéma déclaré par le serveur reste intact.
+
 Rendu : `mcp_call`, `conversation_list`, `skill_list`, `conversation_read` et
 `skill_read` partagent tous le même rendu à deux niveaux quand `m.intent` est
 présent — intention en langage naturel (niveau 1, visible) + détail technique

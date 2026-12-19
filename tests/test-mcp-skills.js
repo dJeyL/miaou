@@ -957,7 +957,7 @@ describe('schéma de miaou__skills__read composé', function() {
   function readDef() { return toolDefinitions().filter(function(t) { return t.function.name === 'miaou__skills__read'; })[0].function; }
   it('statique sans serveur de skills', function() {
     var d = readDef();
-    expect(d.parameters.required).toEqual(['slug']);
+    expect(d.parameters.required.filter(function(k) { return k !== 'miaou_intent'; })).toEqual(['slug']);
     expect(d.parameters.properties.uri).toBe(undefined);
   });
   it('server et uri dès qu\'un serveur connecté sert des skills, slug plus requis', function() {
@@ -965,7 +965,7 @@ describe('schéma de miaou__skills__read composé', function() {
     try {
       var d = readDef();
       expect(Object.keys(d.parameters.properties).filter(function(k) { return k !== 'miaou_intent'; })).toEqual(['slug', 'server', 'uri']);
-      expect(d.parameters.required).toBe(undefined);
+      expect((d.parameters.required || []).filter(function(k) { return k !== 'miaou_intent'; })).toEqual([]);
     } finally { delete _remoteStatus.proxy; }
   });
 });
