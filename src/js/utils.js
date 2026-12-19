@@ -3430,6 +3430,19 @@ function resolveInternalToolName(name, tools) {
   return hit ? bare : null;
 }
 
+// Un appel part-il vers un serveur MCP DISTANT ? Même aiguillage que callTool
+// (tools.js), dans le même ordre : le registre d'abord (nom nu ou préfixé
+// `miaou__`), puis le préfixe `miaou`/vide d'un interne inconnu, enfin un vrai
+// serveur. Le préfixe seul ne suffit pas : `js__eval` nu (que callTool exécute en
+// interne) donnait le préfixe `js`, et api.js traitait l'outil en MCP — vidage
+// anticipé de la file d'acks avant que l'ack du handler y soit, puis
+// enrichissement posé sur l'ack de l'outil PRÉCÉDENT du tour.
+function isRemoteToolCall(name, tools) {
+  if (resolveInternalToolName(name, tools) != null) return false;
+  const p = parseToolName(name).serverPrefix;
+  return p !== '' && p !== 'miaou';
+}
+
 // Regroupe une liste d'outils canoniques par namespace. Le namespace est formé de
 // TOUS les segments sauf le dernier ; le bareName est uniquement le dernier segment.
 // Ex : `bench__djeyl__echo` → namespace=`bench__djeyl`, bareName=`echo`.

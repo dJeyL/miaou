@@ -663,7 +663,23 @@ même primitive de stockage.
   ce ne sont pas des records `_storeBlock`, leur cycle de vie diffère (une pièce
   jointe est figée, un fichier de bibliothèque est un dépôt utilisateur), et les
   accepter pour échouer plus profond serait moins clair qu'un refus nommant le
-  format attendu.
+  format attendu. Ce n'est qu'une garde de **forme** : elle juge le handle, pas
+  le record qu'il désigne.
+- **Garde de nature, sur le record** (`appendRefusalFor`, `resources.js`, pure) :
+  seule une ressource de session — record `_storeBlock`, id `res_…`, hors
+  `kind:'library'` — se prolonge. Jugée sur l'id du record (`att_…` = pièce
+  jointe), pas sur `attId`, que `recall_attachment` pose aussi sur un `res_…`
+  qu'il rappelle. Elle est appelée par `appendTextToRecord`,
+  donc au point d'écriture commun à `resource__append` et à
+  `js__eval`/`output_handle`, et en plus par `js__eval` avant d'exécuter (pour
+  ne pas faire calculer la VM vers une écriture refusée). La garde de famille ne
+  suffit pas : dans un agent, un fichier délégué au spawn a **toujours** la
+  forme `res_…` (`agentDelegatedAlias`), que le record soit une ressource, une
+  pièce jointe ou un fichier de bibliothèque — jusqu'au 2026-12-19, un agent
+  à qui l'on déléguait `resource__append` et un `att-N` ou un `file-<id>`
+  prolongeait la pièce jointe ou le fichier de bibliothèque en place. Le refus
+  nomme le fichier (l'agent n'en voit que l'alias) et dit quoi faire à la place
+  (`resource__create`).
 - **Shape de stockage : read-concat-rewrite, pas d'append en place.** Le store
   IDB `resources` n'offre aucun patch partiel (`putResource` fait un `put`
   intégral, `record.data` est un `ArrayBuffer` entier) — le coût est donc
@@ -758,7 +774,11 @@ même primitive de stockage.
   délégation figée au spawn ouvrait un droit de **lecture** sur les ressources
   que le parent a nommées ; depuis le lot Y elle ouvre du même geste un droit
   d'**écriture** — un agent peut `resource__append`/`emit` dans une ressource
-  déléguée, et l'écriture atterrit dans le record du parent. Ce n'est pas un
+  déléguée, et l'écriture atterrit dans le record du parent. Ce droit ne vaut
+  que pour une **ressource de session** : la décision ne pesait que les `res_…`,
+  alors que la table délègue aussi des pièces jointes et des fichiers de
+  bibliothèque, sous le même alias `res_…`. Ceux-là restent en lecture seule
+  pour l'agent comme pour le parent (garde de nature ci-dessus). Ce n'est pas un
   élargissement de scope : `agentDelegatedFilesOf` rend `[]` pour toute
   conversation racine, et la table ne contient que ce que le parent a
   explicitement nommé — un alias non délégué reste « introuvable ». Aucun code
@@ -810,7 +830,7 @@ lecture n'est pas constatée.
 - **Constat** — `skillReadSince(identity, thread, pendingAcks)` (pur) : un ack
   `skill_read` de l'identité, non en échec, dans le fil APRÈS la dernière frontière de
   compaction (une lecture d'avant n'est plus dans le contexte émis), ou plus tôt
-  dans le MÊME lot d'appels (`_pendingToolAcks`). Le fil est celui de la
+  dans le MÊME lot d'appels (la file d'acks du tour, `sinkOf(ctx).acks`). Le fil est celui de la
   génération appelante quand elle tourne (`toolConvThread`). L'identité est
   le slug d'une skill LOCALE, ou `{ server, uri }` pour une skill servie par un
   serveur MCP ; `ackSatisfiesSkillRead` (pur, mcp-skills.js) tranche, et les
@@ -910,7 +930,7 @@ familles (MIAOU plat, internes, distants — sans entrelacement) et surtout le
 
 ## Acks d'outils côté client (`tool-ack`, ex-`memory-ack`)
 
-Où vit le code : le côté producteur (`_pendingToolAcks`, handlers) est dans
+Où vit le code : le côté producteur (file du tour, handlers) est dans
 `tools.js`, les purs partagés (`ackIsError`, `ackHasInspectableDetail`,
 `ACK_COPY_FIELDS`…) dans `utils.js`, et tout le rendu — table `ACK_KINDS`,
 `buildToolAck`/`placeToolAck`, groupe d'acks, inspecteur d'appel, blocs non-texte
@@ -919,12 +939,15 @@ juste après lui.
 
 Mécanisme **générique** couvrant les écritures mémoire, les lectures d'historique
 et les appels MCP distants. Chaque handler traçable pousse un descripteur
-`{ kind, … }` dans `_pendingToolAcks` (tools.js) — `kind` est une clé de la
+`{ kind, … }` dans la file d'acks de SA boucle d'outils (`toolAcks()` dans la
+partie synchrone, `sinkOf(ctx).acks` après un await ; file globale
+`_pendingToolAcks` hors boucle — cf. `docs/generations.md`, « Les registres
+pendants ont une file par boucle d'outils ») — `kind` est une clé de la
 table `ACK_KINDS` (acks.js), seule énumération des kinds : la lire là-bas. Elle
 était recopiée ici et avait perdu dix kinds en route (`resource_appended`,
 `about_search`, les `docs_*`, les `agent_*`).
-Les hooks `onEarlyAcks()` et `onToolAcks()` (main.js) consomment la file via
-`getPendingToolAcks` / `clearPendingToolAcks` et injectent des messages
+Les hooks `onEarlyAcks()` et `onToolAcks()` (main.js) consomment la file de leur
+boucle, reçue dans la charge (`sink`), via `drainToolAcks(sink)`, et injectent des messages
 `{ role: 'tool-ack', kind, id?, content?, prevContent?, title?, count?, server?,
 name?, error?, resolved?, mime?, size?, attId?, args?, result?, ts?, group?,
 assistantText?, intent?, slug?, convId?, message? }` dans `currentThread`.
@@ -1425,8 +1448,8 @@ formateurs, deux publics, et l'ack est une surface d'interface.
   **Animations** associé (`storage.js` `motion`, `'normal'|'reduced'|'system'`) :
   accessor `motionReduced()`, gate `html[data-motion="reduced"]`, même doctrine
   que `data-theme` (jamais `@media` seul).
-- **Timing des hooks live.** Les outils internes sont synchrones : leur ack est
-  poussé dans `_pendingToolAcks` à l'intérieur du handler, et `onToolAcks()` vide
+- **Timing des hooks live.** La plupart des outils internes sont synchrones : leur ack est
+  poussé dans la file du tour à l'intérieur du handler, et `onToolAcks()` vide
   la file **après** l'exécution de tous les outils d'un tour. Les outils MCP distants
   sont asynchrones : `callRemoteTool` pousse l'ack **de manière synchrone** (avant
   son premier `await`), puis api.js appelle `onEarlyAcks()` **avant** d'attendre la

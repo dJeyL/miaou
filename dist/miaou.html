@@ -6649,7 +6649,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-12-19 11:31 UTC */
+/* miaou — built: 2026-12-19 21:18 UTC */
 
 /* ── utils.js ── */
 
@@ -8583,6 +8583,12 @@ function resolveInternalToolName(name, tools) {
   const bare = s.indexOf('miaou__') === 0 ? s.slice('miaou__'.length) : s;
   const hit = (tools || []).some(t => t && t.name === bare);
   return hit ? bare : null;
+}
+
+function isRemoteToolCall(name, tools) {
+  if (resolveInternalToolName(name, tools) != null) return false;
+  const p = parseToolName(name).serverPrefix;
+  return p !== '' && p !== 'miaou';
 }
 
 function groupByNamespace(tools) {
@@ -11546,22 +11552,22 @@ function nativeDocKinds() {
   return Object.keys(DOC_READERS);
 }
 
-function listZipDocument(u8, record, ref) {
+function listZipDocument(u8, record, ref, sink) {
   const entries = parseZipCentralDirectory(u8);
-  if (!entries) return toolFail('docs__list', docsUnsupportedFormatMessage(record));
-  _pendingToolAcks.push({
+  if (!entries) return toolFailIn(sink, 'docs__list', docsUnsupportedFormatMessage(record));
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name,
     count: entries.filter(e => !e.directory).length,
   });
   return formatZipListing(entries, { maxBytes: MAX_INLINE_BYTES });
 }
 
-async function openPdfDocument(u8, record, toolName) {
+async function openPdfDocument(u8, record, toolName, sink) {
   let lib;
   try {
     lib = await ensurePdfJs();
   } catch (e) {
-    return { fail: toolFail(toolName, 'Moteur de lecture PDF indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Moteur de lecture PDF indisponible : ' +
       ((e && e.message) || 'chargement impossible') + '. Le chargement se fait depuis un CDN : ' +
       'sans réseau, MIAOU ne peut pas ouvrir de PDF.') };
   }
@@ -11572,13 +11578,13 @@ async function openPdfDocument(u8, record, toolName) {
   } catch (e) {
     if (e && e.name === 'PasswordException') {
 
-      _pendingToolAcks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
+      (sink || toolSink()).acks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
         resourceName: record && record.name,
         message: 'PDF protégé par mot de passe' });
       return { fail: 'PDF protégé par mot de passe : MIAOU ne peut pas l\'ouvrir. ' +
         'Demande à l\'utilisateur une version non protégée.' };
     }
-    return { fail: toolFail(toolName, 'PDF illisible : ' +
+    return { fail: toolFailIn(sink, toolName, 'PDF illisible : ' +
       ((e && e.message) || 'structure invalide') + '.') };
   }
 }
@@ -11603,8 +11609,8 @@ function outlinePageFromIndex(idx) {
   return n >= 0 ? n + 1 : 0;
 }
 
-async function listPdfDocument(u8, record, ref) {
-  const opened = await openPdfDocument(u8, record, 'docs__list');
+async function listPdfDocument(u8, record, ref, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
   const doc = opened.doc;
   try {
@@ -11635,7 +11641,7 @@ async function listPdfDocument(u8, record, ref) {
       flat[i].page = resolved[i];
       delete flat[i].dest;
     }
-    _pendingToolAcks.push({
+    (sink || toolSink()).acks.push({
       kind: 'docs_list', handle: ref, resourceName: record.name, count: pages,
     });
     return formatPdfListing({
@@ -11662,15 +11668,15 @@ function dataUrlBase64Payload(dataUrl) {
   return i < 0 ? '' : s.slice(i + 8);
 }
 
-async function renderPdfPageImage(u8, record, pageNum) {
-  const opened = await openPdfDocument(u8, record, 'docs__render_page');
+async function renderPdfPageImage(u8, record, pageNum, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__render_page', sink);
   if (opened.fail) return { fail: opened.fail };
   const doc = opened.doc;
   try {
     const total = doc.numPages;
     const n = Math.floor(Number(pageNum) || 0);
     if (!(n >= 1 && n <= total)) {
-      return { fail: toolFail('docs__render_page', 'Page ' + (pageNum == null ? '?' : pageNum) +
+      return { fail: toolFailIn(sink, 'docs__render_page', 'Page ' + (pageNum == null ? '?' : pageNum) +
         ' hors document (' + total + (total > 1 ? ' pages).' : ' page).')) };
     }
     const page = await doc.getPage(n);
@@ -11687,7 +11693,7 @@ async function renderPdfPageImage(u8, record, pageNum) {
         if (dataUrl.length <= PDF_RENDER_MAX_B64) return last;
       }
 
-      return { fail: toolFail('docs__render_page', 'Page ' + n + ' trop lourde à rendre : ' +
+      return { fail: toolFailIn(sink, 'docs__render_page', 'Page ' + n + ' trop lourde à rendre : ' +
         Math.round(last.dataUrl.length / 1024 / 1024) + ' Mo même à la plus basse résolution, ' +
         'au-delà de la limite de ' + Math.round(PDF_RENDER_MAX_B64 / 1024 / 1024) + ' Mo. ' +
         'Essaie une autre page, ou lis son texte avec miaou__docs__read.') };
@@ -11695,7 +11701,7 @@ async function renderPdfPageImage(u8, record, pageNum) {
       try { page.cleanup(); } catch (e) {  }
     }
   } catch (e) {
-    return { fail: toolFail('docs__render_page', 'Rendu impossible : ' +
+    return { fail: toolFailIn(sink, 'docs__render_page', 'Rendu impossible : ' +
       ((e && e.message) || 'erreur de rendu') + '.') };
   } finally {
     try { doc.destroy(); } catch (e) {  }
@@ -11741,13 +11747,13 @@ async function collectPdfPageImages(page) {
   return out;
 }
 
-async function readPdfDocument(u8, record, ref, selector) {
-  const opened = await openPdfDocument(u8, record, 'docs__read');
+async function readPdfDocument(u8, record, ref, selector, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
   const doc = opened.doc;
   try {
     const range = parsePageSelector(selector, doc.numPages);
-    if (!range.ok) return toolFail('docs__read', range.message);
+    if (!range.ok) return toolFailIn(sink, 'docs__read', range.message);
     const pages = [];
     for (let n = range.start; n <= range.end; n++) {
       const page = await doc.getPage(n);
@@ -11815,35 +11821,35 @@ function sheetToMatrix(sheet, refA1) {
   return { rows: rows, merges: merges };
 }
 
-async function openXlsxDocument(u8, record, toolName, op, opts) {
+async function openXlsxDocument(u8, record, toolName, op, opts, sink) {
   let res;
   try {
     res = await parseXlsxInWorker(u8, op, opts);
   } catch (e) {
     const msg = (e && e.message) || '';
     if (/password|encrypt/i.test(msg)) {
-      _pendingToolAcks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
+      (sink || toolSink()).acks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
         resourceName: record && record.name,
         message: 'Classeur protégé par mot de passe' });
       return { fail: 'Classeur Excel protégé par mot de passe : MIAOU ne peut pas l\'ouvrir. ' +
         'Demande à l\'utilisateur une version non protégée.' };
     }
 
-    return { fail: toolFail(toolName, 'Classeur illisible ou moteur de lecture Excel indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Classeur illisible ou moteur de lecture Excel indisponible : ' +
       (msg || 'structure invalide') + '. Le moteur se charge depuis un CDN : sans réseau, ' +
       'MIAOU ne peut pas ouvrir de classeur.') };
   }
   if (res && res.empty) {
-    return { fail: toolFail(toolName, 'Classeur sans aucune feuille lisible.') };
+    return { fail: toolFailIn(sink, toolName, 'Classeur sans aucune feuille lisible.') };
   }
   return res;
 }
 
-async function listXlsxDocument(u8, record, ref) {
-  const opened = await openXlsxDocument(u8, record, 'docs__list', 'list');
+async function listXlsxDocument(u8, record, ref, sink) {
+  const opened = await openXlsxDocument(u8, record, 'docs__list', 'list', undefined, sink);
   if (opened.fail) return opened.fail;
   const sheets = opened.sheets || [];
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: sheets.length,
   });
   return formatXlsxListing(sheets);
@@ -11924,12 +11930,12 @@ async function xlsxImageAnchors(u8) {
   return out;
 }
 
-async function readXlsxDocument(u8, record, ref, selector) {
-  const opened = await openXlsxDocument(u8, record, 'docs__read', 'read', { selector: selector });
+async function readXlsxDocument(u8, record, ref, selector, sink) {
+  const opened = await openXlsxDocument(u8, record, 'docs__read', 'read', { selector: selector }, sink);
   if (opened.fail) return opened.fail;
 
-  if (opened.selectorFail) return toolFail('docs__read', opened.selectorFail);
-  if (opened.restrictFail) return toolFail('docs__read', opened.restrictFail);
+  if (opened.selectorFail) return toolFailIn(sink, 'docs__read', opened.selectorFail);
+  if (opened.restrictFail) return toolFailIn(sink, 'docs__read', opened.restrictFail);
 
   if (opened.emptySheet) {
 
@@ -11962,7 +11968,7 @@ async function readXlsxDocument(u8, record, ref, selector) {
   };
 }
 
-async function openDocxDocument(u8, record, toolName) {
+async function openDocxDocument(u8, record, toolName, sink) {
 
   const mediaIndex = await docxMediaIndex(u8);
 
@@ -11972,7 +11978,7 @@ async function openDocxDocument(u8, record, toolName) {
     const res = await parseDocxInWorker(u8, mediaIndex);
     html = (res && res.html) || '';
   } catch (e) {
-    return { fail: toolFail(toolName, 'Document Word illisible ou moteur de lecture indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Document Word illisible ou moteur de lecture indisponible : ' +
       ((e && e.message) || 'structure invalide') + '. Un .docx protégé par mot de passe ' +
       "n'est plus une archive OOXML lisible et échoue ici : demande à l'utilisateur " +
       'une version non protégée si c\'est le cas. Le moteur se charge depuis un CDN : ' +
@@ -11986,21 +11992,21 @@ async function openDocxDocument(u8, record, toolName) {
   return { blocks: blocks, sections: sections, tables: tables };
 }
 
-async function listDocxDocument(u8, record, ref) {
-  const opened = await openDocxDocument(u8, record, 'docs__list');
+async function listDocxDocument(u8, record, ref, sink) {
+  const opened = await openDocxDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: opened.sections.length,
   });
   return formatDocxListing(opened.sections, { tables: opened.tables });
 }
 
-async function readDocxDocument(u8, record, ref, selector) {
-  const opened = await openDocxDocument(u8, record, 'docs__read');
+async function readDocxDocument(u8, record, ref, selector, sink) {
+  const opened = await openDocxDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
 
   const res = resolveDocxSection(selector, opened.sections);
-  if (!res.ok) return toolFail('docs__read', res.message);
+  if (!res.ok) return toolFailIn(sink, 'docs__read', res.message);
 
   return {
     text: formatDocxRead(res.section, { maxChars: MAX_DOCX_SECTION_CHARS }),
@@ -12010,12 +12016,12 @@ async function readDocxDocument(u8, record, ref, selector) {
   };
 }
 
-async function openPptxDocument(u8, record, toolName) {
+async function openPptxDocument(u8, record, toolName, sink) {
   let lib;
   try {
     lib = await ensureFflate();
   } catch (e) {
-    return { fail: toolFail(toolName, 'Moteur de décompression indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Moteur de décompression indisponible : ' +
       ((e && e.message) || 'chargement impossible') + '. Le chargement se fait depuis un CDN : ' +
       'sans réseau, MIAOU ne peut pas ouvrir de présentation.') };
   }
@@ -12031,7 +12037,7 @@ async function openPptxDocument(u8, record, toolName) {
     });
   } catch (e) {
 
-    return { fail: toolFail(toolName, 'Présentation illisible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Présentation illisible : ' +
       ((e && e.message) || 'structure invalide') + '. Un .pptx protégé par mot de passe ' +
       "n'est plus une archive OOXML lisible et échoue ici : demande à l'utilisateur " +
       'une version non protégée si c\'est le cas.') };
@@ -12050,7 +12056,7 @@ async function openPptxDocument(u8, record, toolName) {
   try {
     parser = new DOMParser();
   } catch (e) {
-    return { fail: toolFail(toolName, 'Analyseur XML indisponible dans ce navigateur.') };
+    return { fail: toolFailIn(sink, toolName, 'Analyseur XML indisponible dans ce navigateur.') };
   }
 
   const slides = [];
@@ -12413,23 +12419,23 @@ function pptxSlideTitle(doc) {
   return '';
 }
 
-async function listPptxDocument(u8, record, ref) {
-  const opened = await openPptxDocument(u8, record, 'docs__list');
+async function listPptxDocument(u8, record, ref, sink) {
+  const opened = await openPptxDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: opened.slides.length,
   });
   return formatPptxListing(opened.slides, { untitled: opened.untitled });
 }
 
-async function readPptxDocument(u8, record, ref, selector) {
-  const opened = await openPptxDocument(u8, record, 'docs__read');
+async function readPptxDocument(u8, record, ref, selector, sink) {
+  const opened = await openPptxDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
   const all = opened.slides;
-  if (!all.length) return toolFail('docs__read', 'Cette présentation ne contient aucune slide lisible.');
+  if (!all.length) return toolFailIn(sink, 'docs__read', 'Cette présentation ne contient aucune slide lisible.');
 
   const sel = parsePageSelector(selector, all.length);
-  if (!sel.ok) return toolFail('docs__read', sel.message);
+  if (!sel.ok) return toolFailIn(sink, 'docs__read', sel.message);
 
   const picked = [];
   for (let n = sel.start; n <= sel.end; n++) {
@@ -12513,7 +12519,7 @@ async function describePdfForLibrary(u8, maxChars, out) {
 
 async function describeDocxForLibrary(u8, maxChars) {
   try {
-    const opened = await openDocxDocument(u8, { name: '' }, 'library');
+    const opened = await openDocxDocument(u8, { name: '' }, 'library', createToolSink());
     if (opened.fail || !opened.sections.length) return null;
     const head = formatDocxListing(opened.sections, { tables: opened.tables });
     let preview = '';
@@ -12532,7 +12538,7 @@ async function describeDocxForLibrary(u8, maxChars) {
 
 async function describePptxForLibrary(u8, maxChars) {
   try {
-    const opened = await openPptxDocument(u8, { name: '' }, 'library');
+    const opened = await openPptxDocument(u8, { name: '' }, 'library', createToolSink());
     if (opened.fail || !opened.slides.length) return null;
     return formatPptxListing(opened.slides, { untitled: opened.untitled }).slice(0, maxChars);
   } catch (e) {
@@ -12747,7 +12753,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1797679899}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1797715086}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -12767,7 +12773,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "eed98aefbaa6dd3d"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "d8902767d8b37d30"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -15923,28 +15929,29 @@ async function driveAgentConversation(gen, apiMessages, tools) {
           if (gen.abort) gen.abort.abort();
         }
       },
-      onEarlyAcks: ({ args } = {}) => {
-        for (const ack of getPendingToolAcks()) {
-          const { entry, node } = pushGenToolAck(gen, ack);
+      onEarlyAcks: ({ args, sink } = {}) => {
+
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) {
+          const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
 
           markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
         }
-        clearPendingToolAcks();
       },
-      onToolAcks: () => {
+      onToolAcks: ({ sink } = {}) => {
         applyEarlyAckError(earlyRendered);
-        for (const ack of getPendingToolAcks()) pushGenToolAck(gen, ack);
-        clearPendingToolAcks();
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) pushGenToolAck(gen, ack, liveBlocks);
 
-        clearPendingToolBlocks();
+        drainToolBlocks(sink);
       },
       onEnrichLastAck: (payload) => {
         const isMcp = payload && payload.isMcp;
         const fields = ackEnrichmentFields(payload);
 
         if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
-        else updateLastPendingToolAck(fields);
+        else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
       },
 
       onInterjections: async () => {
@@ -16166,21 +16173,22 @@ async function driveDetachedConversation(gen, apiMessages) {
 
         noteToolTourForSteps(gen, toolCalls, group);
       },
-      onEarlyAcks: ({ args } = {}) => {
-        for (const ack of getPendingToolAcks()) {
-          const { entry, node } = pushGenToolAck(gen, ack);
+      onEarlyAcks: ({ args, sink } = {}) => {
+
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) {
+          const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
 
           markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
         }
-        clearPendingToolAcks();
         applyStepLabels(gen);
       },
-      onToolAcks: () => {
+      onToolAcks: ({ sink } = {}) => {
         applyEarlyAckError(earlyRendered);
-        for (const ack of getPendingToolAcks()) pushGenToolAck(gen, ack);
-        clearPendingToolAcks();
-        clearPendingToolBlocks();
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) pushGenToolAck(gen, ack, liveBlocks);
+        drainToolBlocks(sink);
         applyStepLabels(gen);
       },
       onEnrichLastAck: (payload) => {
@@ -16188,7 +16196,7 @@ async function driveDetachedConversation(gen, apiMessages) {
         const fields = ackEnrichmentFields(payload);
 
         if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
-        else updateLastPendingToolAck(fields);
+        else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
       },
 
       onInterjections: () => null,
@@ -17044,7 +17052,7 @@ async function _storeBlock(mime, name, data, cls, conversationId, now, rand, ori
     requestPersistence();
 
     if (!(opts && opts.noAck)) {
-      _pendingToolAcks.push({ kind: 'resource_stored', id, resourceName: record.name, mime: record.mime, size: record.size });
+      ((opts && opts.sink) || toolSink()).acks.push({ kind: 'resource_stored', id, resourceName: record.name, mime: record.mime, size: record.size });
     }
     return id;
   } catch (e) {
@@ -17086,8 +17094,27 @@ function evacuatedResourceName(ack) {
   return base + '.txt';
 }
 
+function appendRefusalFor(record) {
+  if (!record) return 'Ressource introuvable.';
+  const name = '« ' + String(record.name || 'fichier') + ' »';
+  const fix = ' Pour écrire un résultat, crée une ressource avec miaou__resource__create et écris-y.';
+  const id = String(record.id || '');
+  if (/^att_/.test(id)) {
+    return name + ' est une pièce jointe : elle est en lecture seule et ne peut pas être prolongée.' + fix;
+  }
+  if (record.kind === 'library') {
+    return name + ' est un fichier de la bibliothèque de l\'Espace : il est en lecture seule et ne peut pas être prolongé.' + fix;
+  }
+  if (!/^res_/.test(id)) {
+    return name + ' n\'est pas une ressource de session : il ne peut pas être prolongé.' + fix;
+  }
+  return '';
+}
+
 function appendTextToRecord(record, extraText, cap) {
   if (!record || !record.data) return { ok: false, message: 'Ressource introuvable.' };
+  const refusal = appendRefusalFor(record);
+  if (refusal) return { ok: false, message: refusal };
   const extra = String(extraText == null ? '' : extraText);
   if (!extra) return { ok: false, message: 'Contenu vide, rien à ajouter.' };
   const limit = cap != null ? cap : MAX_INLINE_BYTES;
@@ -17104,7 +17131,7 @@ function appendTextToRecord(record, extraText, cap) {
   return { ok: true, record: next, appendedLen: extra.length };
 }
 
-async function _appendBlock(id, extraText, partial) {
+async function _appendBlock(id, extraText, partial, sink) {
   const current = getCachedRecord(id);
   if (!current) return { ok: false, message: 'Ressource introuvable : ' + id + '.' };
   const out = appendTextToRecord(current, extraText);
@@ -17118,7 +17145,7 @@ async function _appendBlock(id, extraText, partial) {
       mime: out.record.mime, size: out.record.size, appendedLen: out.appendedLen };
 
     if (partial) ack.ok = false;
-    _pendingToolAcks.push(ack);
+    (sink || toolSink()).acks.push(ack);
     return { ok: true, record: out.record, appendedLen: out.appendedLen };
   } catch (e) {
     if (typeof console !== 'undefined') console.warn('[miaou] _appendBlock:', e && e.message);
@@ -17130,7 +17157,7 @@ function formatInlineTextForModel(text) {
   return String(text == null ? '' : text) + NOT_PRESENTED_NOTE;
 }
 
-async function internResourcesFromResult(result, conversationId, now, rand) {
+async function internResourcesFromResult(result, conversationId, now, rand, sink) {
   if (!result || !Array.isArray(result.content)) return;
   const theNow = (typeof now === 'function') ? now() : (now || Date.now());
   const theRand = (typeof rand === 'function') ? rand : Math.random;
@@ -17141,7 +17168,7 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
     if (part.action === 'store_binary') {
       const id = await _storeBlock(part.mime, part.name,
         base64ToArrayBuffer(part.fromBase64), 'binary', conversationId, theNow, theRand,
-        part.originUrl);
+        part.originUrl, { sink });
       if (id) {
         newContent.push({ type: 'text', text: _makeResourceRef(id) + PRESENTED_NOTE });
       } else {
@@ -17152,10 +17179,11 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
       if (typeof retainPendingToolBlocks === 'function') {
         retainPendingToolBlocks(b =>
           !(b.type === 'resource' && b.resource != null &&
-            b.resource.blob != null && _isTextualMime(b.resource.mimeType)));
+            b.resource.blob != null && _isTextualMime(b.resource.mimeType)), sink);
       }
       const id = await _storeBlock(part.mime, part.name,
-        base64ToArrayBuffer(part.fromBase64), 'inline', conversationId, theNow, theRand);
+        base64ToArrayBuffer(part.fromBase64), 'inline', conversationId, theNow, theRand,
+        null, { sink });
       if (id) {
 
         newContent.push({ type: 'text',
@@ -17168,7 +17196,7 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
       if (typeof retainPendingToolBlocks === 'function') {
         retainPendingToolBlocks(b =>
           !(b.type === 'resource' && b.resource != null &&
-            b.resource.text != null && b.resource.blob == null));
+            b.resource.text != null && b.resource.blob == null), sink);
       }
 
       newContent.push({ type: 'text', text: formatInlineTextForModel(part.text) });
@@ -19002,7 +19030,9 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
   const fullName = server.name + '__' + toolName;
   const ackEntry = reuseAckEntry || { kind: 'mcp_call', server: server.name, name: fullName };
   if (intent != null) ackEntry.intent = intent;
-  if (!reuseAckEntry) _pendingToolAcks.push(ackEntry);
+
+  const sink = (ctx && ctx.sink) || toolSink();
+  if (!reuseAckEntry) sink.acks.push(ackEntry);
 
   try {
     const baseParams = { name: toolName, arguments: args || {} };
@@ -19058,7 +19088,7 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
     }
     const content = (result && Array.isArray(result.content)) ? result.content : [];
     const nonText = content.filter(b => b && b.type !== 'text');
-    if (nonText.length) _pendingToolBlocks.push.apply(_pendingToolBlocks, nonText);
+    if (nonText.length) sink.blocks.push.apply(sink.blocks, nonText);
 
     noteMcpCallSuccess(server && server.name);
     if (result && result.isError) ackEntry.error = true;
@@ -19502,32 +19532,80 @@ let _pendingToolAcks = [];
 function getPendingToolAcks() { return _pendingToolAcks.slice(); }
 function clearPendingToolAcks() { _pendingToolAcks = []; }
 
+function createToolSink() { return { acks: [], blocks: [], images: [] }; }
+const GLOBAL_TOOL_SINK = {
+  get acks() { return _pendingToolAcks; },
+  get blocks() { return _pendingToolBlocks; },
+  get images() { return _pendingImageInjections; },
+};
+let _activeToolSink = null;
+
+let _openToolLoops = 0;
+function noteToolLoopOpen() { _openToolLoops++; }
+function noteToolLoopClosed() { if (_openToolLoops > 0) _openToolLoops--; }
+function withToolSink(sink, fn) {
+  const prev = _activeToolSink;
+  _activeToolSink = sink || GLOBAL_TOOL_SINK;
+  try { return fn(); } finally { _activeToolSink = prev; }
+}
+function toolSink() {
+  if (_activeToolSink) return _activeToolSink;
+  if (_openToolLoops > 0 && typeof console !== 'undefined') {
+    console.error('[miaou] trace d\'outil poussée hors de la partie synchrone d\'un appel : ' +
+      'le code async doit pousser dans la file qu\'il tient (ctx.sink).');
+  }
+  return GLOBAL_TOOL_SINK;
+}
+function toolAcks() { return toolSink().acks; }
+
+function sinkOf(ctx) { return (ctx && ctx.sink) || toolSink(); }
+
+function drainToolAcks(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.acks.splice(0, s.acks.length);
+}
+function drainToolBlocks(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.blocks.splice(0, s.blocks.length);
+}
+
+function pendingToolBlockCount(sink) { return (sink || GLOBAL_TOOL_SINK).blocks.length; }
+function drainImageInjections(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.images.splice(0, s.images.length);
+}
+
 let _pendingImageInjections = [];
 function getPendingImageInjections() { return _pendingImageInjections.slice(); }
 function clearPendingImageInjections() { _pendingImageInjections = []; }
 
-function updateLastPendingToolAck(fields, minLength) {
-  if (!_pendingToolAcks.length) return;
-  if (typeof minLength === 'number' && _pendingToolAcks.length <= minLength) return;
-  Object.assign(_pendingToolAcks[_pendingToolAcks.length - 1], fields);
+function updateLastPendingToolAck(fields, minLength, sink) {
+  const q = (sink || toolSink()).acks;
+  if (!q.length) return;
+  if (typeof minLength === 'number' && q.length <= minLength) return;
+  Object.assign(q[q.length - 1], fields);
 }
 
 function toolFail(toolName, message, fields) {
-  _pendingToolAcks.push(Object.assign({ kind: 'tool_failed', name: 'miaou__' + toolName, message, error: true }, fields || null));
+  return toolFailIn(toolSink(), toolName, message, fields);
+}
+
+function toolFailIn(sink, toolName, message, fields) {
+  (sink || toolSink()).acks.push(Object.assign({ kind: 'tool_failed', name: 'miaou__' + toolName, message, error: true }, fields || null));
   return message;
 }
 
-function mcpSkillReadFail(message, failure, card) {
+function mcpSkillReadFail(sink, message, failure, card) {
   if (failure && failure.authorization) {
-    toolFail('skills__read', message,
+    toolFailIn(sink, 'skills__read', message,
       applyAuthorizationRefusal({}, AUTHORIZATION_REQUIRED_ERROR_CODE, failure.authorization, card));
     return message + authorizationPendingNoticeForModel();
   }
   if (failure && failure.secret) {
-    toolFail('skills__read', message, applySecretRefusal({}, SECRET_REQUIRED_ERROR_CODE, failure.secret, card));
+    toolFailIn(sink, 'skills__read', message, applySecretRefusal({}, SECRET_REQUIRED_ERROR_CODE, failure.secret, card));
     return message + secretPendingNoticeForModel();
   }
-  return toolFail('skills__read', message);
+  return toolFailIn(sink, 'skills__read', message);
 }
 
 async function withMcpSkillSecretRecovery(server, run) {
@@ -19539,8 +19617,8 @@ async function withMcpSkillSecretRecovery(server, run) {
   return r;
 }
 
-function pushRepeatLimitAck(name, message) {
-  _pendingToolAcks.push({ kind: 'tool_failed', name, message, error: true });
+function pushRepeatLimitAck(name, message, sink) {
+  (sink || toolSink()).acks.push({ kind: 'tool_failed', name, message, error: true });
 }
 
 const SKILL_GATE_REASONS = {
@@ -19571,41 +19649,42 @@ function skillGateRefusal(slug, thread, pendingAcks) {
 function refuseUnlessSkillRead(toolName, c) {
   const tool = TOOLS.find(t => t.name === toolName);
   const refusal = skillGateRefusal(tool && tool.requiresSkill,
-    toolConvThread(c && c.convId), _pendingToolAcks);
-  return refusal ? toolFail(toolName, refusal) : null;
+    toolConvThread(c && c.convId), sinkOf(c).acks);
+  return refusal ? toolFailIn(sinkOf(c), toolName, refusal) : null;
 }
 
 async function readMcpSkillForModel(target, c) {
+  const sink = sinkOf(c);
   const card = target.card;
   const name = target.entry.name;
   const server = getMcpServer(card);
-  if (!server || server.enabled === false) return toolFail('skills__read', 'Serveur MCP inconnu ou désactivé : ' + card);
+  if (!server || server.enabled === false) return toolFailIn(sink, 'skills__read', 'Serveur MCP inconnu ou désactivé : ' + card);
 
   const disabledKeys = mcpDisabledFor(c);
   if (!mcpSkillAllowed(card, target.entry.uri, disabledKeys)) {
     const cut = disabledKeys.find(k => typeof k === 'string' && k && k.indexOf(card + '__') === 0
       && target.entry.uri.indexOf('skill://' + k.slice(card.length + 2) + '/') === 0);
-    return toolFail('skills__read', 'Serveur MCP inconnu ou désactivé : ' + (cut || card));
+    return toolFailIn(sink, 'skills__read', 'Serveur MCP inconnu ou désactivé : ' + (cut || card));
   }
   const skillIdentity = { server: card, uri: target.entry.uri };
-  if (!target.isSkillMd && !skillReadSince(skillIdentity, toolConvThread(c && c.convId), _pendingToolAcks)) {
-    return toolFail('skills__read', 'Refusé : lis d\'abord la skill elle-même avec ' +
+  if (!target.isSkillMd && !skillReadSince(skillIdentity, toolConvThread(c && c.convId), sink.acks)) {
+    return toolFailIn(sink, 'skills__read', 'Refusé : lis d\'abord la skill elle-même avec ' +
       mcpSkillReadArgsText(card, target.entry.uri) + ', puis ce fichier. Rien n\'a été lu.');
   }
   const fresh = await withMcpSkillSecretRecovery(server, () => fetchMcpSkillEntry(server, target.entry.uri));
-  if (fresh.problem) return mcpSkillReadFail('Skill MCP « ' + name + ' » du serveur « ' + card + ' » illisible : ' + fresh.problem + '. Rien n\'a été lu.', fresh, card);
+  if (fresh.problem) return mcpSkillReadFail(sink, 'Skill MCP « ' + name + ' » du serveur « ' + card + ' » illisible : ' + fresh.problem + '. Rien n\'a été lu.', fresh, card);
   const approvals = loadMcpSkillApprovals()[card] || {};
   const state = mcpSkillApprovalState(fresh.entry,
     Object.prototype.hasOwnProperty.call(approvals, name) ? approvals[name] : null,
     mcpSkillSessionApprovalsFor(card)[name] || null);
   if (!mcpSkillStateAllowsLoad(state)) {
     if (typeof notifyMcpSkillRefused === 'function') notifyMcpSkillRefused(card, name, state);
-    return toolFail('skills__read', mcpSkillNotApprovedText(card, name, state));
+    return toolFailIn(sink, 'skills__read', mcpSkillNotApprovedText(card, name, state));
   }
   const read = await withMcpSkillSecretRecovery(server, () => readVerifiedMcpSkillFile(server, fresh.entry, target.uri));
   if (read.problem && !read.integrity) {
 
-    return mcpSkillReadFail('Fichier ' + target.uri + ' de la skill MCP « ' + name + ' » non lu : ' +
+    return mcpSkillReadFail(sink, 'Fichier ' + target.uri + ' de la skill MCP « ' + name + ' » non lu : ' +
       read.problem + '. Rien n\'a été lu ; l\'approbation de la skill est intacte.', read, card);
   }
   if (read.problem) {
@@ -19613,10 +19692,10 @@ async function readMcpSkillForModel(target, c) {
     setMcpSkillSessionApproval(card, name, null);
     if (!fresh.entry.dynamic) updateMcpSkillApprovals(all => disapproveMcpSkill(all, card, name));
     if (typeof notifyMcpSkillRefused === 'function') notifyMcpSkillRefused(card, name, 'changed');
-    return toolFail('skills__read', mcpSkillVerifyFailedText(card, name, read.problem));
+    return toolFailIn(sink, 'skills__read', mcpSkillVerifyFailedText(card, name, read.problem));
   }
-  if (read.text == null) return toolFail('skills__read', 'Fichier binaire, non lisible par cet outil : ' + target.uri);
-  _pendingToolAcks.push(target.isSkillMd
+  if (read.text == null) return toolFailIn(sink, 'skills__read', 'Fichier binaire, non lisible par cet outil : ' + target.uri);
+  sink.acks.push(target.isSkillMd
     ? { kind: 'skill_read', server: card, uri: target.uri, title: name }
     : { kind: 'skill_file_read', server: card, uri: target.uri, skillUri: fresh.entry.uri, title: name });
   return formatMcpSkillForModel({ card: card, uri: target.uri, entry: fresh.entry, text: read.text, isSkillMd: target.isSkillMd });
@@ -19657,7 +19736,11 @@ let _pendingToolBlocks = [];
 function getPendingToolBlocks() { return _pendingToolBlocks.slice(); }
 function clearPendingToolBlocks() { _pendingToolBlocks = []; }
 
-function retainPendingToolBlocks(keepFn) { _pendingToolBlocks = _pendingToolBlocks.filter(keepFn); }
+function retainPendingToolBlocks(keepFn, sink) {
+  const q = (sink || toolSink()).blocks;
+  const kept = q.filter(keepFn);
+  q.splice(0, q.length, ...kept);
+}
 
 function validateFilesPromoteArgs(args) {
   const ref = String((args && args.ref) || '');
@@ -19743,7 +19826,7 @@ const TOOLS = [
       const owned = resolveOwnedAgent(args.id, ctx);
       if (owned) {
         const label = owned.agentIntent || 'Agent sans libellé';
-        _pendingToolAcks.push({ kind: 'conversation_read', title: label, convId: args.id });
+        toolAcks().push({ kind: 'conversation_read', title: label, convId: args.id });
         const head = { id: owned.id, intent: owned.agentIntent || '', status: agentStatus(owned.id) };
         if (!args.with_contents) return JSON.stringify(head);
         return JSON.stringify(Object.assign({}, head, { messages: owned.messages || [] }));
@@ -19762,7 +19845,7 @@ const TOOLS = [
       const convSpace = conv ? (conv.spaceId || DEFAULT_SPACE_ID) : DEFAULT_SPACE_ID;
       if (convSpace !== spaceId) return toolFail('conv__get', 'Conversation introuvable ou souvenir supprimé.');
       const light = summaryLight(entry);
-      _pendingToolAcks.push({ kind: 'conversation_read', title: light.title, convId: args.id });
+      toolAcks().push({ kind: 'conversation_read', title: light.title, convId: args.id });
       if (!args.with_contents) return JSON.stringify(light);
       if (!conv) return JSON.stringify(light);
       return JSON.stringify(Object.assign({}, light, { messages: conv.messages ?? conv }));
@@ -19827,7 +19910,7 @@ const TOOLS = [
         }
       }
       const light = entries.map(e => summaryLight(e, args.query));
-      _pendingToolAcks.push({ kind: 'conversation_list', count: light.length });
+      toolAcks().push({ kind: 'conversation_list', count: light.length });
       if (!args.with_contents) return JSON.stringify(light);
       return JSON.stringify(light.map(e => {
         const conv = loadConversation(e.id);
@@ -19856,7 +19939,7 @@ const TOOLS = [
 
       const scope = ctx.spaceId;
       saveMemory({ id, content, created_at: now, updated_at: now, suppressed: false, scope });
-      _pendingToolAcks.push({ kind: 'memory_create', id, content });
+      toolAcks().push({ kind: 'memory_create', id, content });
       return 'Souvenir enregistré. Identifiant : ' + id;
     },
   },
@@ -19882,7 +19965,7 @@ const TOOLS = [
       const spaceId = ctx.spaceId;
       if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__update', 'Souvenir introuvable.');
       editMemory(args.id, content);
-      _pendingToolAcks.push({
+      toolAcks().push({
         kind: 'memory_update',
         id: args.id,
         content,
@@ -19913,7 +19996,7 @@ const TOOLS = [
       const record = getCachedRecord(id);
       if (!record) return toolFail('resource__present', 'Ressource introuvable (identifiant inconnu ou non disponible en session).');
 
-      _pendingToolAcks.push({ kind: 'resource_presented', id, resourceName: record.name, mime: record.mime });
+      toolAcks().push({ kind: 'resource_presented', id, resourceName: record.name, mime: record.mime });
       return 'Ressource présentée à l\'utilisateur.';
     },
   },
@@ -19939,8 +20022,9 @@ const TOOLS = [
     annotations: { readOnlyHint: true, destructiveHint: false },
 
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const ref = String(args.ref || '');
-      if (!ref) return toolFail('recall_attachment', 'Identifiant manquant.');
+      if (!ref) return toolFailIn(sink, 'recall_attachment', 'Identifiant manquant.');
 
       const activeId = ctx.convId;
 
@@ -19949,22 +20033,22 @@ const TOOLS = [
         ? getCachedRecordByAttId(ref, activeId)
         : resolveHandleRecord(ref, ctx);
       const invalid = recallableImageError(record);
-      if (invalid) return toolFail('recall_attachment', invalid);
+      if (invalid) return toolFailIn(sink, 'recall_attachment', invalid);
 
       let attRef = record.attId || '';
       if (!attRef) {
         attRef = reserveAttIdFor(activeId);
-        if (!attRef) return toolFail('recall_attachment', 'Conversation introuvable pour rattacher l\'image.');
+        if (!attRef) return toolFailIn(sink, 'recall_attachment', 'Conversation introuvable pour rattacher l\'image.');
         record.attId = attRef;
 
         try { await putResource(record); } catch (e) {  }
       }
-      _pendingToolAcks.push({ kind: 'attachment_recalled', attId: attRef, recordId: record.id,
+      sink.acks.push({ kind: 'attachment_recalled', attId: attRef, recordId: record.id,
         resourceName: record.name, mime: record.mime, convId: activeId });
       if (record.mime && record.mime.startsWith('image/')) {
 
         if (record.data) {
-          _pendingImageInjections.push({
+          sink.images.push({
             attId: attRef,
             dataUrl: 'data:' + record.mime + ';base64,' + arrayBufferToBase64(record.data),
           });
@@ -20001,7 +20085,7 @@ const TOOLS = [
         if (e.description) row.description = e.description;
         return row;
       });
-      _pendingToolAcks.push({ kind: 'files_list', count: light.length });
+      toolAcks().push({ kind: 'files_list', count: light.length });
       return JSON.stringify(light);
     },
   },
@@ -20027,7 +20111,7 @@ const TOOLS = [
       const record = getCachedRecord(recordId);
 
       if (!record || record.kind !== 'library' || record.spaceId !== spaceId) return toolFail('files__read', 'Fichier introuvable.');
-      _pendingToolAcks.push({ kind: 'files_read', id: args.id, resourceName: record.name, mime: record.mime });
+      toolAcks().push({ kind: 'files_read', id: args.id, resourceName: record.name, mime: record.mime });
       if (record.mime && record.mime.startsWith('image/')) {
         const model = typeof activeModel === 'function' ? activeModel() : '';
         const server = typeof activeApiServer === 'function' ? activeApiServer() : null;
@@ -20073,22 +20157,23 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
 
       const invalid = validateFilesPromoteArgs(args);
-      if (invalid) return toolFail('files__promote', invalid);
+      if (invalid) return toolFailIn(sink, 'files__promote', invalid);
       const ref = String(args.ref || '');
       const description = String(args.description || '').trim();
       const activeId = ctx.convId;
 
       const record = resolveHandleRecord(ref, ctx);
-      if (!record) return toolFail('files__promote', 'Fichier introuvable.');
+      if (!record) return toolFailIn(sink, 'files__promote', 'Fichier introuvable.');
       const spaceId = ctx.spaceId;
       const name = args.name ? String(args.name).trim() : record.name;
       const stored = await storeLibraryFile(
         spaceId, record.mime, name, record.data, record.class, activeId, description, Date.now(), Math.random
       );
-      if (!stored) return toolFail('files__promote', 'Échec de l\'enregistrement dans la bibliothèque.');
-      _pendingToolAcks.push({ kind: 'file_promote', id: libraryRefFromId(stored.id), resourceName: stored.name });
+      if (!stored) return toolFailIn(sink, 'files__promote', 'Échec de l\'enregistrement dans la bibliothèque.');
+      sink.acks.push({ kind: 'file_promote', id: libraryRefFromId(stored.id), resourceName: stored.name });
       return 'Fichier ajouté à la bibliothèque de l\'espace. Identifiant : ' + libraryRefFromId(stored.id);
     },
   },
@@ -20120,15 +20205,16 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
 
       const invalid = validateResourceCreateArgs(args);
-      if (invalid) return toolFail('resource__create', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__create', invalid);
       const content = String(args.content || '');
       const mime = args.mime ? String(args.mime).trim() : 'text/plain';
       const name = args.name ? String(args.name).trim() : 'resource';
       const activeId = ctx.convId;
-      const id = await _storeBlock(mime, name, utf8Encode(content), 'inline', activeId, Date.now(), Math.random);
-      if (!id) return toolFail('resource__create', 'Échec de stockage.');
+      const id = await _storeBlock(mime, name, utf8Encode(content), 'inline', activeId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'resource__create', 'Échec de stockage.');
 
       return formatInlineHandleForModel(id, mime, getCachedRecord(id));
     },
@@ -20159,20 +20245,21 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const invalid = validateResourceFromResultArgs(args);
-      if (invalid) return toolFail('resource__from_result', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__from_result', invalid);
       const ref = String(args.ref || '').trim();
       const description = String(args.description || '').trim();
       const name = args.name ? String(args.name).trim() : 'resource';
       const thread = typeof currentThread !== 'undefined' ? currentThread : [];
 
       const hit = findAckByCallId(thread, ref);
-      if (!hit) return toolFail('resource__from_result', 'Résultat introuvable.');
+      if (!hit) return toolFailIn(sink, 'resource__from_result', 'Résultat introuvable.');
       const targetAck = hit.ack;
       if (isInlineHandleResult(targetAck.result)) {
 
         const already = inlineHandleResourceId(targetAck.result);
-        return toolFail('resource__from_result', already
+        return toolFailIn(sink, 'resource__from_result', already
           ? 'Ce résultat est déjà la ressource ' + already + ' — rien à convertir. '
             + 'Pour en relire le contenu : miaou__recall_attachment(ref="' + already + '"). '
             + 'Pour l\'exploiter sans le ramener dans ton contexte : passe ' + already
@@ -20180,11 +20267,11 @@ const TOOLS = [
           : 'Ce résultat est déjà une ressource.');
       }
       const text = targetAck.result != null ? String(targetAck.result) : '';
-      if (!text) return toolFail('resource__from_result', 'Résultat vide, rien à convertir.');
+      if (!text) return toolFailIn(sink, 'resource__from_result', 'Résultat vide, rien à convertir.');
       const mime = 'text/plain';
       const activeId = ctx.convId;
-      const id = await _storeBlock(mime, name, utf8Encode(text), 'inline', activeId, Date.now(), Math.random);
-      if (!id) return toolFail('resource__from_result', 'Échec de stockage.');
+      const id = await _storeBlock(mime, name, utf8Encode(text), 'inline', activeId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'resource__from_result', 'Échec de stockage.');
 
       const handle = formatInlineHandleForModel(id, mime, getCachedRecord(id)) + ' — ' + description;
 
@@ -20221,15 +20308,16 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const invalid = validateResourceAppendArgs(args);
-      if (invalid) return toolFail('resource__append', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__append', invalid);
       const id = String(args.id || '').trim();
 
       const record = resolveHandleRecord(id, ctx);
-      if (!record) return toolFail('resource__append', 'Ressource introuvable : ' + id + '.');
+      if (!record) return toolFailIn(sink, 'resource__append', 'Ressource introuvable : ' + id + '.');
 
-      const out = await _appendBlock(record.id, String(args.content));
-      if (!out.ok) return toolFail('resource__append', out.message);
+      const out = await _appendBlock(record.id, String(args.content), false, sink);
+      if (!out.ok) return toolFailIn(sink, 'resource__append', out.message);
 
       return formatInlineHandleForModel(id, out.record.mime, out.record) +
         ' Ajout de ' + out.appendedLen + ' caractères.';
@@ -20255,7 +20343,7 @@ const TOOLS = [
       const spaceId = ctx.spaceId;
       if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__delete', 'Souvenir introuvable.');
       suppressMemory(args.id);
-      _pendingToolAcks.push({ kind: 'memory_delete', id: args.id, content: existing ? existing.content : null });
+      toolAcks().push({ kind: 'memory_delete', id: args.id, content: existing ? existing.content : null });
       return 'Souvenir supprimé (réversible depuis les paramètres).';
     },
   },
@@ -20275,7 +20363,7 @@ const TOOLS = [
 
       const list = listEnabledSkills().map(s => ({ slug: s.slug, name: s.name, description: s.description, system: s.system === true }))
         .concat(filterMcpSkillEntries(mcpSkillListEntries(mcpSkillCatalogues()), mcpDisabledFor(ctx)));
-      _pendingToolAcks.push({ kind: 'skill_list', count: list.length });
+      toolAcks().push({ kind: 'skill_list', count: list.length });
       return JSON.stringify(list);
     },
   },
@@ -20296,18 +20384,19 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false },
     handler: (args, c) => {
+      const sink = sinkOf(c);
       const target = resolveSkillReadTarget(args, mcpSkillCatalogues());
-      if (target.error) return toolFail('skills__read', target.error);
+      if (target.error) return toolFailIn(sink, 'skills__read', target.error);
       if (target.kind === 'mcp') return readMcpSkillForModel(target, c);
       const slug = target.slug;
       const meta = getSkillMeta(slug);
-      if (!meta) return toolFail('skills__read', mcpSkillHintForSlug(slug, mcpSkillCatalogues()) || ('Skill introuvable : ' + slug));
-      if (meta.enabled === false) return toolFail('skills__read', 'Skill désactivée : ' + slug);
+      if (!meta) return toolFailIn(sink, 'skills__read', mcpSkillHintForSlug(slug, mcpSkillCatalogues()) || ('Skill introuvable : ' + slug));
+      if (meta.enabled === false) return toolFailIn(sink, 'skills__read', 'Skill désactivée : ' + slug);
 
       return getSkillContent(slug).then(content => {
-        if (content == null) return toolFail('skills__read', 'Contenu indisponible pour la skill : ' + slug);
+        if (content == null) return toolFailIn(sink, 'skills__read', 'Contenu indisponible pour la skill : ' + slug);
 
-        _pendingToolAcks.push({ kind: 'skill_read', slug, title: meta.name });
+        sink.acks.push({ kind: 'skill_read', slug, title: meta.name });
         return content;
       });
     },
@@ -20335,17 +20424,18 @@ const TOOLS = [
       required: ['slug'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-    handler: (args) => {
+    handler: (args, ctx) => {
+      const sink = sinkOf(ctx);
       const slug = String((args && args.slug) || '').trim();
       const existingMeta = slug ? getSkillMeta(slug) : null;
       if (existingMeta && existingMeta.system === true) {
-        return toolFail('skills__write', 'Skill système : « ' + slug + ' » n\'est pas modifiable par cet outil.');
+        return toolFailIn(sink, 'skills__write', 'Skill système : « ' + slug + ' » n\'est pas modifiable par cet outil.');
       }
 
       const err = validateSkillSlug(slug, existingMeta ? [] : listAllSkillsCache().map(s => s.slug));
-      if (err) return toolFail('skills__write', err);
+      if (err) return toolFailIn(sink, 'skills__write', err);
       if (existingMeta && args.overwrite !== true) {
-        return toolFail('skills__write', 'Une skill « ' + slug + ' » existe déjà. Passe overwrite:true pour la modifier.');
+        return toolFailIn(sink, 'skills__write', 'Une skill « ' + slug + ' » existe déjà. Passe overwrite:true pour la modifier.');
       }
       const created = !existingMeta;
       const finish = (base) => {
@@ -20358,7 +20448,7 @@ const TOOLS = [
           autotrigger: base ? base.autotrigger === true : false,
         };
         return putSkill(rec).then(() => {
-          _pendingToolAcks.push({ kind: 'skill_write', slug, title: rec.name, created });
+          sink.acks.push({ kind: 'skill_write', slug, title: rec.name, created });
           return (created ? 'Skill créée : ' : 'Skill modifiée : ') + slug;
         });
       };
@@ -20393,7 +20483,7 @@ const TOOLS = [
 
       const topic = HELP_CONTENT[requested] != null ? requested : 'apercu';
       const content = HELP_CONTENT[topic];
-      _pendingToolAcks.push({ kind: 'about_read', topic });
+      toolAcks().push({ kind: 'about_read', topic });
 
       return content != null ? resolveHelpPlaceholders(content, helpPlaceholderValues()) : 'Aide indisponible.';
     },
@@ -20425,7 +20515,7 @@ const TOOLS = [
       const query = String((args && args.query) || '').trim();
       if (!query) return toolFail('about_search', 'query manquant.');
       const results = searchHelpContent(helpContentResolved(), query);
-      _pendingToolAcks.push({ kind: 'about_search', query, count: results.length });
+      toolAcks().push({ kind: 'about_search', query, count: results.length });
       if (results.length === 0) {
         return 'Aucun sujet d\'aide ne contient tous ces mots-clefs : ' + query;
       }
@@ -20469,6 +20559,7 @@ const TOOLS = [
 
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('js__eval', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
 
@@ -20477,26 +20568,26 @@ const TOOLS = [
       const code = args && args.code != null ? String(args.code) : '';
 
       if (hasInputs && (typeof rawInputs !== 'object' || Array.isArray(rawInputs))) {
-        return toolFail('js__eval', 'input_handles invalide (attendu un objet {"cle": "handle"}, ou rien du tout pour un calcul sans ressource).');
+        return toolFailIn(sink, 'js__eval', 'input_handles invalide (attendu un objet {"cle": "handle"}, ou rien du tout pour un calcul sans ressource).');
       }
       const inputKeys = hasInputs ? Object.keys(rawInputs) : [];
       if (inputKeys.length > JS_EVAL_MAX_INPUTS) {
-        return toolFail('js__eval', 'input_handles porte ' + inputKeys.length + ' clés, maximum ' +
+        return toolFailIn(sink, 'js__eval', 'input_handles porte ' + inputKeys.length + ' clés, maximum ' +
           JS_EVAL_MAX_INPUTS + '.');
       }
-      if (!code) return toolFail('js__eval', 'Code manquant.');
+      if (!code) return toolFailIn(sink, 'js__eval', 'Code manquant.');
 
       const texts = {};
       for (const key of inputKeys) {
         const handle = String(rawInputs[key] || '').trim();
-        if (!handle) return toolFail('js__eval', 'Handle manquant pour la clé "' + key + '".');
+        if (!handle) return toolFailIn(sink, 'js__eval', 'Handle manquant pour la clé "' + key + '".');
         if (classifyHandleRef(handle) === null) {
-          return toolFail('js__eval', 'Handle invalide pour la clé "' + key + '" : ' + handle +
+          return toolFailIn(sink, 'js__eval', 'Handle invalide pour la clé "' + key + '" : ' + handle +
             ' (attendu att-N, file-<id> ou res_<id>).');
         }
         const record = resolveHandleRecord(handle, ctx);
         if (!record || !record.data) {
-          return toolFail('js__eval', 'Handle introuvable pour la clé "' + key + '" : ' + handle + '.');
+          return toolFailIn(sink, 'js__eval', 'Handle introuvable pour la clé "' + key + '" : ' + handle + '.');
         }
         texts[key] = utf8Decode(record.data);
       }
@@ -20505,11 +20596,14 @@ const TOOLS = [
       let outRecordId = null;
       if (outHandle) {
         if (classifyHandleRef(outHandle) !== 'resource') {
-          return toolFail('js__eval', 'output_handle invalide : ' + outHandle +
+          return toolFailIn(sink, 'js__eval', 'output_handle invalide : ' + outHandle +
             ' (attendu res_<id> — seule une ressource peut recevoir emit()).');
         }
         const outRec = resolveHandleRecord(outHandle, ctx);
-        if (!outRec) return toolFail('js__eval', 'output_handle introuvable : ' + outHandle + '.');
+        if (!outRec) return toolFailIn(sink, 'js__eval', 'output_handle introuvable : ' + outHandle + '.');
+
+        const outRefusal = appendRefusalFor(outRec);
+        if (outRefusal) return toolFailIn(sink, 'js__eval', 'output_handle refusé : ' + outRefusal);
 
         outRecordId = outRec.id;
       }
@@ -20520,7 +20614,7 @@ const TOOLS = [
 
         const partial = !r.ok && r.reason === 'error';
         if (outHandle && r.emitted) {
-          const out = await _appendBlock(outRecordId, r.emitted, partial);
+          const out = await _appendBlock(outRecordId, r.emitted, partial, sink);
           if (out.ok) appendedLen = out.appendedLen;
           else appendError = ' (échec d\'écriture dans ' + outHandle + ' : ' + out.message + ')';
         }
@@ -20530,12 +20624,12 @@ const TOOLS = [
               'relis-la avant de reprendre pour ne pas réécrire ce qui y est déjà.' : '.')
           : (appendError || '');
         if (r.ok) {
-          _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: true, outLen: r.output.length, code,
+          sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: true, outLen: r.output.length, code,
             outputHandle: outHandle || null, appendedLen });
           return r.output + (emitNote ? '\n' + emitNote : '');
         }
         if (r.reason === 'cap') {
-          _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, outLen: r.len, code,
+          sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, outLen: r.len, code,
             outputHandle: outHandle || null, appendedLen });
 
           return 'Sortie refusée : ' + r.len + ' caractères dépassent la limite de ' +
@@ -20543,7 +20637,7 @@ const TOOLS = [
             '(un compte, un top-N, un échantillon), jamais le fichier brut.' + emitNote;
         }
 
-        _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, code,
+        sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, code,
           outputHandle: outHandle || null, appendedLen });
         return 'Erreur d\'exécution dans le bac à sable : ' + r.message +
           '. Vérifie ton code (syntaxe, borne mémoire/temps).' + emitNote;
@@ -20573,21 +20667,22 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('docs__list', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
-      if (!ref) return toolFail('docs__list', 'Handle manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__list', 'Handle manquant.');
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__list', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__list', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);
-      if (!record || !record.data) return toolFail('docs__list', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__list', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);
 
       const reader = DOC_READERS[kind];
-      if (!reader || !reader.list) return toolFail('docs__list', docsUnsupportedFormatMessage(record));
-      return reader.list(u8, record, ref);
+      if (!reader || !reader.list) return toolFailIn(sink, 'docs__list', docsUnsupportedFormatMessage(record));
+      return reader.list(u8, record, ref, sink);
     },
   },
   {
@@ -20611,32 +20706,33 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('docs__extract', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
       const path = String((args && args.path) || '').trim();
-      if (!ref) return toolFail('docs__extract', 'Handle manquant.');
-      if (!path) return toolFail('docs__extract', 'Chemin de membre manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__extract', 'Handle manquant.');
+      if (!path) return toolFailIn(sink, 'docs__extract', 'Chemin de membre manquant.');
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__extract', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__extract', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);
-      if (!record || !record.data) return toolFail('docs__extract', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__extract', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const entries = parseZipCentralDirectory(u8);
-      if (!entries) return toolFail('docs__extract', docsUnsupportedFormatMessage(record));
+      if (!entries) return toolFailIn(sink, 'docs__extract', docsUnsupportedFormatMessage(record));
 
       const decision = decideZipMemberExtraction(entries, path, MAX_INLINE_BYTES);
       if (!decision.ok) {
 
-        _pendingToolAcks.push({ kind: 'docs_extract', handle: ref, path, ok: false, message: decision.message });
+        sink.acks.push({ kind: 'docs_extract', handle: ref, path, ok: false, message: decision.message });
         return decision.message;
       }
 
       let ff;
       try { ff = await ensureFflate(); }
       catch (e) {
-        return toolFail('docs__extract', 'Moteur de décompression indisponible : ' +
+        return toolFailIn(sink, 'docs__extract', 'Moteur de décompression indisponible : ' +
           (e && e.message ? e.message : 'échec de chargement') + '.');
       }
 
@@ -20648,18 +20744,18 @@ const TOOLS = [
         });
         data = out && out[decision.entry.name];
       } catch (e) {
-        return toolFail('docs__extract', 'Échec de décompression du membre ' + path + ' : ' +
+        return toolFailIn(sink, 'docs__extract', 'Échec de décompression du membre ' + path + ' : ' +
           (e && e.message ? e.message : 'archive illisible') + '.');
       }
-      if (!data) return toolFail('docs__extract', 'Le membre ' + path + ' n\'a pas pu être décompressé.');
+      if (!data) return toolFailIn(sink, 'docs__extract', 'Le membre ' + path + ' n\'a pas pu être décompressé.');
 
       const mime = zipMemberMime(decision.entry.name);
       const cls = _isTextualMime(mime) ? 'inline' : 'binary';
       const name = zipMemberBaseName(decision.entry.name);
-      const id = await _storeBlock(mime, name, data, cls, ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__extract', 'Échec de stockage du membre extrait.');
+      const id = await _storeBlock(mime, name, data, cls, ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__extract', 'Échec de stockage du membre extrait.');
 
-      _pendingToolAcks.push({
+      sink.acks.push({
         kind: 'docs_extract', handle: ref, path, ok: true,
         resourceName: name, mime, size: data.byteLength,
       });
@@ -20691,39 +20787,40 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('docs__read', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
       const selector = String((args && args.selector) || '').trim();
       const asResource = !!(args && args.as_resource);
-      if (!ref) return toolFail('docs__read', 'Handle manquant.');
-      if (!selector) return toolFail('docs__read', "Selector manquant (attendu 'N' ou 'N-M', par exemple '3' ou '2-5').");
+      if (!ref) return toolFailIn(sink, 'docs__read', 'Handle manquant.');
+      if (!selector) return toolFailIn(sink, 'docs__read', "Selector manquant (attendu 'N' ou 'N-M', par exemple '3' ou '2-5').");
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__read', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__read', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);
-      if (!record || !record.data) return toolFail('docs__read', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__read', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);
 
       const reader = DOC_READERS[kind];
       if (!reader || !reader.read) {
         if (reader && reader.list) {
-          return toolFail('docs__read', 'Ce document (' + kind + ') ne se lit pas par unités : ' +
+          return toolFailIn(sink, 'docs__read', 'Ce document (' + kind + ') ne se lit pas par unités : ' +
             'appelle miaou__docs__list pour en voir la structure, puis miaou__docs__extract ' +
             'sur le membre qui t\'intéresse.');
         }
-        return toolFail('docs__read', docsUnsupportedFormatMessage(record));
+        return toolFailIn(sink, 'docs__read', docsUnsupportedFormatMessage(record));
       }
 
-      const out = await reader.read(u8, record, ref, selector);
+      const out = await reader.read(u8, record, ref, selector, sink);
       if (typeof out === 'string') return out;
       const text = out.text;
 
       const label = out.label || selector;
 
       if (!asResource) {
-        _pendingToolAcks.push({
+        sink.acks.push({
           kind: 'docs_read', handle: ref, resourceName: record.name,
           selector: label, sourceName: record.name,
           size: text.length,
@@ -20741,9 +20838,9 @@ const TOOLS = [
 
       const name = out.resourceName || docReadResourceName(record.name, '');
       const id = await _storeBlock('text/plain', name, utf8Encode(text), 'inline',
-        ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__read', 'Échec de stockage du texte lu.');
-      _pendingToolAcks.push({
+        ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__read', 'Échec de stockage du texte lu.');
+      sink.acks.push({
         kind: 'docs_read', handle: ref, ok: true, resourceName: name,
 
         selector: label, sourceName: record.name,
@@ -20775,49 +20872,50 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('docs__render_page', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
-      if (!ref) return toolFail('docs__render_page', 'Handle manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__render_page', 'Handle manquant.');
       const pageNum = Math.floor(Number(args && args.page));
       if (!(pageNum >= 1)) {
-        return toolFail('docs__render_page', "Numéro de page invalide (attendu un entier ≥ 1, par exemple 3).");
+        return toolFailIn(sink, 'docs__render_page', "Numéro de page invalide (attendu un entier ≥ 1, par exemple 3).");
       }
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__render_page', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__render_page', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);
-      if (!record || !record.data) return toolFail('docs__render_page', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__render_page', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);
       if (kind !== 'pdf') {
 
-        return toolFail('docs__render_page', 'Seul un PDF peut être rendu en image ; ' +
+        return toolFailIn(sink, 'docs__render_page', 'Seul un PDF peut être rendu en image ; ' +
           'ce document est ' + (kind ? 'de type ' + kind : 'de format inconnu') + '. ' +
           'Utilise miaou__docs__list pour voir sa structure.');
       }
 
       const attId = reserveAttIdFor(ctx.convId);
-      if (!attId) return toolFail('docs__render_page', 'Conversation introuvable pour rattacher l\'image.');
+      if (!attId) return toolFailIn(sink, 'docs__render_page', 'Conversation introuvable pour rattacher l\'image.');
 
-      const out = await renderPdfPageImage(u8, record, pageNum);
+      const out = await renderPdfPageImage(u8, record, pageNum, sink);
       if (out.fail) return out.fail;
 
       const name = pdfRenderResourceName(record.name, pageNum);
       const b64 = dataUrlBase64Payload(out.dataUrl);
-      if (!b64) return toolFail('docs__render_page', 'Image illisible après rendu.');
+      if (!b64) return toolFailIn(sink, 'docs__render_page', 'Image illisible après rendu.');
       const bytes = base64ToArrayBuffer(b64);
       const stored = await storeAttachment(attId, 'image/png', name, bytes, 'binary',
         ctx.convId, Date.now(), Math.random, { w: out.w, h: out.h });
-      if (!stored) return toolFail('docs__render_page', 'Échec du stockage de l\'image rendue.');
+      if (!stored) return toolFailIn(sink, 'docs__render_page', 'Échec du stockage de l\'image rendue.');
 
-      _pendingToolAcks.push({
+      sink.acks.push({
         kind: 'attachment_recalled', origin: 'docs_render',
         attId, resourceName: name, sourceName: record.name,
         selector: String(pageNum), mime: 'image/png', convId: ctx.convId,
       });
 
-      _pendingImageInjections.push({ attId, dataUrl: out.dataUrl });
+      sink.images.push({ attId, dataUrl: out.dataUrl });
 
       return 'Page ' + pageNum + ' de « ' + record.name + ' » rendue en image (' +
         out.w + 'x' + out.h + ') ; MIAOU te la montre, ' +
@@ -20897,6 +20995,7 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);
       const skillRefusal = refuseUnlessSkillRead('docs__pack', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const handles = args && Array.isArray(args.handles) ? args.handles : [];
@@ -20904,15 +21003,15 @@ const TOOLS = [
       const removes = args && Array.isArray(args.remove) ? args.remove : [];
       const renames = args && Array.isArray(args.rename) ? args.rename : [];
       if (!baseRef && (removes.length || renames.length)) {
-        return toolFail('docs__pack', (removes.length ? 'remove' : 'rename') +
+        return toolFailIn(sink, 'docs__pack', (removes.length ? 'remove' : 'rename') +
           ' n\'a de sens qu\'avec base : indique l\'archive à modifier.');
       }
       if (!baseRef && !handles.length) {
-        return toolFail('docs__pack', 'Aucun handle fourni : passe au moins une ressource à archiver.');
+        return toolFailIn(sink, 'docs__pack', 'Aucun handle fourni : passe au moins une ressource à archiver.');
       }
       const refuse = message => {
 
-        _pendingToolAcks.push({ kind: 'docs_pack', ok: false, message, count: handles.length });
+        sink.acks.push({ kind: 'docs_pack', ok: false, message, count: handles.length });
         return message;
       };
 
@@ -20921,10 +21020,10 @@ const TOOLS = [
       const renamedTargets = new Set();
       if (baseRef) {
         if (classifyHandleRef(baseRef) === null) {
-          return toolFail('docs__pack', 'Handle de base invalide : ' + baseRef + ' (attendu att-N, file-<id> ou res_<id>).');
+          return toolFailIn(sink, 'docs__pack', 'Handle de base invalide : ' + baseRef + ' (attendu att-N, file-<id> ou res_<id>).');
         }
         baseRecord = resolveHandleRecord(baseRef, ctx);
-        if (!baseRecord || !baseRecord.data) return toolFail('docs__pack', 'Handle introuvable : ' + baseRef + '.');
+        if (!baseRecord || !baseRecord.data) return toolFailIn(sink, 'docs__pack', 'Handle introuvable : ' + baseRef + '.');
         baseU8 = new Uint8Array(baseRecord.data);
         layout = parseZipLayout(baseU8);
         if (!layout.ok) return refuse(layout.message);
@@ -20948,16 +21047,16 @@ const TOOLS = [
       for (const item of handles) {
 
         if (!item || typeof item !== 'object' || Array.isArray(item)) {
-          return toolFail('docs__pack', 'Chaque entrée de handles doit être un objet ' +
+          return toolFailIn(sink, 'docs__pack', 'Chaque entrée de handles doit être un objet ' +
             '{ handle, path? } — reçu : ' + JSON.stringify(item) + '.');
         }
         const ref = String(item.handle == null ? '' : item.handle).trim();
-        if (!ref) return toolFail('docs__pack', 'Handle vide dans la liste.');
+        if (!ref) return toolFailIn(sink, 'docs__pack', 'Handle vide dans la liste.');
         if (classifyHandleRef(ref) === null) {
-          return toolFail('docs__pack', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+          return toolFailIn(sink, 'docs__pack', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
         }
         const record = resolveHandleRecord(ref, ctx);
-        if (!record || !record.data) return toolFail('docs__pack', 'Handle introuvable : ' + ref + '.');
+        if (!record || !record.data) return toolFailIn(sink, 'docs__pack', 'Handle introuvable : ' + ref + '.');
 
         const placed = baseRecord
           ? resolveZipEditMemberPath(record, item.path, taken, baseNames)
@@ -20987,7 +21086,7 @@ const TOOLS = [
         let ff;
         try { ff = await ensureFflate(); }
         catch (e) {
-          return toolFail('docs__pack', 'Moteur de compression indisponible : ' +
+          return toolFailIn(sink, 'docs__pack', 'Moteur de compression indisponible : ' +
             (e && e.message ? e.message : 'échec de chargement') + '.');
         }
         try {
@@ -20996,7 +21095,7 @@ const TOOLS = [
           for (const r of resolved) files[r.name] = new Uint8Array(r.record.data);
           addU8 = ff.zipSync(files, { level: 6 });
         } catch (e) {
-          return toolFail('docs__pack', 'Échec de compression : ' +
+          return toolFailIn(sink, 'docs__pack', 'Échec de compression : ' +
             (e && e.message ? e.message : 'inconnu') + '.');
         }
       }
@@ -21016,8 +21115,8 @@ const TOOLS = [
       const baseMime = baseRecord ? String(baseRecord.mime || '').split(';')[0].trim() : '';
       const mime = baseMime && baseMime !== 'application/octet-stream' ? baseMime : 'application/zip';
       const id = await _storeBlock(mime, archiveName, data, 'binary',
-                                   ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__pack', 'Échec de stockage de l\'archive.');
+                                   ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__pack', 'Échec de stockage de l\'archive.');
 
       const ack = {
         kind: 'docs_pack', ok: true, resourceName: archiveName,
@@ -21026,7 +21125,7 @@ const TOOLS = [
       if (baseRecord) {
         ack.zipEdit = { added: resolved.length - replaced, replaced, removed: removedCount, renamed: renameMap.size };
       }
-      _pendingToolAcks.push(ack);
+      sink.acks.push(ack);
 
       const rec = getCachedRecord(id);
       const desc = rec ? formatResourceDescriptor(rec)
@@ -21102,7 +21201,7 @@ const TOOLS = [
         reasoningEffort: effort,
       });
       if (!id) return toolFail('agent__spawn', 'Lancement impossible.');
-      _pendingToolAcks.push({ kind: 'agent_spawn', convId: id, title: intent });
+      toolAcks().push({ kind: 'agent_spawn', convId: id, title: intent });
 
       const filesLine = files.length
         ? files.map(f => f.ref + ' → ' + f.alias + ' (« ' + f.name + ' »)').join(', ')
@@ -21132,7 +21231,7 @@ const TOOLS = [
       const conv = resolveOwnedAgent(args && args.id, toolCtx(ctx));
       if (!conv) return toolFail('agent__status', AGENT_NOT_FOUND);
       const st = agentStatus(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
       return JSON.stringify({
         id: conv.id,
         intent: conv.agentIntent || '',
@@ -21161,7 +21260,7 @@ const TOOLS = [
       const conv = resolveOwnedAgent(args && args.id, toolCtx(ctx));
       if (!conv) return toolFail('agent__result', AGENT_NOT_FOUND);
       const st = agentStatus(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_result', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_result', convId: conv.id, title: conv.agentIntent || '' });
 
       if (st === 'running') {
         return 'Agent ' + conv.id + ' : toujours en cours. N\'appelle pas cet outil pour ' +
@@ -21209,13 +21308,13 @@ const TOOLS = [
       if (!conv) return toolFail('agent__abort', AGENT_NOT_FOUND);
       if (agentStatus(conv.id) !== 'running') {
 
-        _pendingToolAcks.push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
+        toolAcks().push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
         return 'Agent ' + conv.id + ' : déjà terminé, rien à interrompre.';
       }
 
       setAgentTerminalStatus(conv.id, 'aborted');
       abortStream(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_abort', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_abort', convId: conv.id, title: conv.agentIntent || '' });
       return 'Agent ' + conv.id + ' interrompu.';
     },
   },
@@ -21311,29 +21410,42 @@ function toolCtx(ctx) {
     spaceId: (ctx && ctx.spaceId !== undefined)
       ? ctx.spaceId
       : (typeof activeSpaceId !== 'undefined' ? activeSpaceId : DEFAULT_SPACE_ID),
+
+    sink: (ctx && ctx.sink) || undefined,
   };
 }
 
 function callInternalTool(toolName, args, ctx) {
-  const tool = TOOLS.find(t => t.name === toolName);
-  if (!tool) return { content: [{ type: 'text', text: toolFail(toolName, 'Outil inconnu : ' + toolName) }], isError: true };
-  try {
 
-    const text = tool.handler(args || {}, toolCtx(ctx));
+  const sink = (ctx && ctx.sink) || _activeToolSink || GLOBAL_TOOL_SINK;
+  return withToolSink(sink, () => {
+    const tool = TOOLS.find(t => t.name === toolName);
+    if (!tool) return { content: [{ type: 'text', text: toolFail(toolName, 'Outil inconnu : ' + toolName) }], isError: true };
+    try {
 
-    if (text && typeof text.then === 'function') {
-      return text.then(
-        t => ({ content: [{ type: 'text', text: String(t) }], isError: false }),
-        e => ({ content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + ((e && e.message) || e)) }], isError: true })
-      );
+      let hctx = toolCtx(ctx);
+      if (hctx.sink !== sink) hctx = Object.assign({}, hctx, { sink });
+      const text = tool.handler(args || {}, hctx);
+
+      if (text && typeof text.then === 'function') {
+        return text.then(
+          t => ({ content: [{ type: 'text', text: String(t) }], isError: false }),
+          e => ({ content: [{ type: 'text', text: toolFailIn(sink, toolName, 'Erreur outil ' + toolName + ' : ' + ((e && e.message) || e)) }], isError: true })
+        );
+      }
+      return { content: [{ type: 'text', text: String(text) }], isError: false };
+    } catch (e) {
+      return { content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + e.message) }], isError: true };
     }
-    return { content: [{ type: 'text', text: String(text) }], isError: false };
-  } catch (e) {
-    return { content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + e.message) }], isError: true };
-  }
+  });
 }
 
 function callTool(name, args, ctx) {
+
+  const sink = (ctx && ctx.sink) || _activeToolSink || GLOBAL_TOOL_SINK;
+  return withToolSink(sink, () => callToolIn(sink, name, args, ctx));
+}
+function callToolIn(sink, name, args, ctx) {
   const parsed = parseToolName(name);
 
   const internalName = resolveInternalToolName(name, TOOLS);
@@ -21342,14 +21454,14 @@ function callTool(name, args, ctx) {
     const cleanArgs = args ? Object.assign({}, args) : {};
     delete cleanArgs.miaou_intent;
 
-    const baseAcks = _pendingToolAcks.length;
+    const baseAcks = sink.acks.length;
     const result = callInternalTool(internalName, cleanArgs, ctx);
 
     const settle = () => {
-      if (_pendingToolAcks.length <= baseAcks) {
-        _pendingToolAcks.push({ kind: 'tool_called', name: 'miaou__' + internalName });
+      if (sink.acks.length <= baseAcks) {
+        sink.acks.push({ kind: 'tool_called', name: 'miaou__' + internalName });
       }
-      if (intent != null) updateLastPendingToolAck({ intent }, baseAcks);
+      if (intent != null) updateLastPendingToolAck({ intent }, baseAcks, sink);
     };
     if (result && typeof result.then === 'function') {
       return result.then(r => { settle(); return r; });
@@ -21377,11 +21489,11 @@ function callTool(name, args, ctx) {
   const intent = args && typeof args.miaou_intent === 'string' ? args.miaou_intent : undefined;
 
   const refusal = mcpRemoteSkillGateRefusal(server.name, remoteToolRequiresSkill(fullName),
-    mcpSkillCatalogues(), toolConvThread(toolCtx(ctx).convId), _pendingToolAcks);
+    mcpSkillCatalogues(), toolConvThread(toolCtx(ctx).convId), sink.acks);
   if (refusal) {
     const ack = { kind: 'tool_failed', name: fullName, message: refusal, error: true };
     if (intent != null) ack.intent = intent;
-    _pendingToolAcks.push(ack);
+    sink.acks.push(ack);
     return { content: [{ type: 'text', text: refusal }], isError: true };
   }
   const serverArgs = args ? Object.assign({}, args) : {};
@@ -22716,15 +22828,23 @@ async function streamCompletion(messages, opts) {
 const TOOL_NOT_RUN_AFTER_STOP = 'Non exécuté : l\'utilisateur a arrêté la génération avant cet appel.';
 
 async function runConversation(messages, hooks) {
+  if (typeof noteToolLoopOpen === 'function') noteToolLoopOpen();
+  try {
+    return await runConversationLoop(messages, hooks);
+  } finally {
+    if (typeof noteToolLoopClosed === 'function') noteToolLoopClosed();
+  }
+}
+
+async function runConversationLoop(messages, hooks) {
   const h = hooks || {};
 
   const callCounts = new Map();
 
+  const toolSinkOfRun = typeof createToolSink === 'function' ? createToolSink() : undefined;
   const toolExecContext = h.gen
-    ? { convId: h.gen.convId, spaceId: h.gen.spaceId }
-    : undefined;
-
-  if (typeof clearPendingImageInjections === 'function') clearPendingImageInjections();
+    ? { convId: h.gen.convId, spaceId: h.gen.spaceId, sink: toolSinkOfRun }
+    : (toolSinkOfRun ? { sink: toolSinkOfRun } : undefined);
 
   let reasoningAcc = '';
 
@@ -22796,8 +22916,9 @@ async function runConversation(messages, hooks) {
             'Change d\'approche, ou réponds à l\'utilisateur en signalant ce que tu attendais.';
 
           if (typeof pushRepeatLimitAck === 'function') {
-            pushRepeatLimitAck(tc.function.name, out);
+            pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
+              sink: toolSinkOfRun,
               isMcp: false,
               name: tc.function.name,
               args,
@@ -22811,9 +22932,9 @@ async function runConversation(messages, hooks) {
 
           out = TOOL_NOT_RUN_AFTER_STOP;
           if (typeof pushRepeatLimitAck === 'function') {
-            pushRepeatLimitAck(tc.function.name, out);
+            pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
-              isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
+              sink: toolSinkOfRun, isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
             });
           }
         } else {
@@ -22822,12 +22943,10 @@ async function runConversation(messages, hooks) {
 
             const toolPromise = callTool(tc.function.name, args, toolExecContext);
 
-            const isMcp = (function () {
-              const p = parseToolName(tc.function.name).serverPrefix;
-              return p !== '' && p !== 'miaou';
-            })();
+            const isMcp = isRemoteToolCall(tc.function.name,
+              typeof TOOLS !== 'undefined' ? TOOLS : []);
 
-            if (h.onEarlyAcks && isMcp) h.onEarlyAcks({ args });
+            if (h.onEarlyAcks && isMcp) h.onEarlyAcks({ args, sink: toolSinkOfRun });
             const rawResult = await toolPromise;
 
             if (typeof internResourcesFromResult === 'function') {
@@ -22835,7 +22954,7 @@ async function runConversation(messages, hooks) {
               const ictx = (typeof toolCtx === 'function')
                 ? toolCtx(toolExecContext)
                 : (toolExecContext || {});
-              await internResourcesFromResult(rawResult, ictx.convId, Date.now, Math.random);
+              await internResourcesFromResult(rawResult, ictx.convId, Date.now, Math.random, toolSinkOfRun);
             }
 
             const webMeta = webMetaFromResult(rawResult);
@@ -22849,6 +22968,7 @@ async function runConversation(messages, hooks) {
             callCounts.set(key, (callCounts.get(key) || 0) + 1);
 
             if (h.onEnrichLastAck) h.onEnrichLastAck({
+              sink: toolSinkOfRun,
               isMcp,
               name: tc.function.name,
               args,
@@ -22888,9 +23008,8 @@ async function runConversation(messages, hooks) {
         for (const tm of servedToolMsgs) messages.push(tm);
       }
 
-      if (typeof getPendingImageInjections === 'function') {
-        const injections = getPendingImageInjections();
-        clearPendingImageInjections();
+      if (typeof drainImageInjections === 'function') {
+        const injections = drainImageInjections(toolSinkOfRun);
         for (const inj of injections) {
           messages.push({ role: 'user', content: [
             { type: 'text', text: '[Contenu de la pièce jointe ' + (inj.attId || '') + ' ré-injecté :]' },
@@ -22899,7 +23018,7 @@ async function runConversation(messages, hooks) {
         }
       }
 
-      if (h.onToolAcks) h.onToolAcks({ usage: result.usage });
+      if (h.onToolAcks) h.onToolAcks({ usage: result.usage, sink: toolSinkOfRun });
 
       if (h.onInterjections) {
         const extra = await h.onInterjections();
@@ -34375,7 +34494,7 @@ function ackGroupAddAck(group, entry, node, animate) {
   group.track.addEventListener('transitionend', onEnd, { once: true });
 }
 
-function placeToolAck(wrap, entry, animate) {
+function placeToolAck(wrap, entry, animate, liveBlocks) {
   const node = buildToolAck(entry);
   if (wrap) {
     const group = ensureAckGroup(wrap);
@@ -34384,8 +34503,10 @@ function placeToolAck(wrap, entry, animate) {
   const body = wrap && wrap.querySelector('.body');
 
   const kindNow = ackKindOf(entry);
+  const pendingBlocks = typeof liveBlocks === 'number' ? liveBlocks
+    : (typeof getPendingToolBlocks === 'function' ? getPendingToolBlocks().length : 0);
   const needsBlock = kindNow === 'resource_presented' ||
-    (kindNow === 'resource_stored' && typeof getPendingToolBlocks === 'function' && getPendingToolBlocks().length === 0);
+    (kindNow === 'resource_stored' && pendingBlocks === 0);
   if (needsBlock && entry.id && wrap) {
     const record = typeof getCachedRecord === 'function' ? getCachedRecord(entry.id) : null;
     if (record && (kindNow !== 'resource_stored' || record.class !== 'inline')) {
@@ -41523,10 +41644,10 @@ async function settleStepLabels(gen) {
   if (gen.stepLabelsDirty && gen.persistedOnce) persistGeneration(gen);
 }
 
-function pushGenToolAck(gen, ack) {
+function pushGenToolAck(gen, ack, liveBlocks) {
   const entry = copyAckFields(ack, { role: 'tool-ack' });
   gen.thread.push(entry);
-  const node = genOwnsScreen(gen) ? placeToolAck(gen.wrap, entry) : null;
+  const node = genOwnsScreen(gen) ? placeToolAck(gen.wrap, entry, undefined, liveBlocks) : null;
   return { entry, node };
 }
 
@@ -43903,18 +44024,18 @@ async function dispatchSend(matches, continuation) {
         setGenPhase(gen, 'tools');
       },
 
-      onEarlyAcks: ({ args } = {}) => {
+      onEarlyAcks: ({ args, sink } = {}) => {
         const owns = genOwnsScreen(gen);
 
         const follow = owns && shouldFollowStream(gen.convId);
-        const pending = getPendingToolAcks();
-        clearPendingToolAcks();
+
+        const pending = drainToolAcks(sink);
         for (const ack of pending) {
 
           const entry = copyAckFields(ack, { role: 'tool-ack' });
           gen.thread.push(entry);
 
-          const node = owns ? placeToolAck(gen.wrap, entry) : null;
+          const node = owns ? placeToolAck(gen.wrap, entry, undefined, pendingToolBlockCount(sink)) : null;
 
           markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
@@ -43923,7 +44044,7 @@ async function dispatchSend(matches, continuation) {
         if (follow) scrollBottomCapped(gen.convId);
       },
 
-      onToolAcks: ({ usage } = {}) => {
+      onToolAcks: ({ usage, sink } = {}) => {
 
         for (const { ack, entry, node } of earlyRendered) {
           if (ack.error && !entry.error) {
@@ -43948,17 +44069,16 @@ async function dispatchSend(matches, continuation) {
         const owns = genOwnsScreen(gen);
 
         const follow = owns && shouldFollowStream(gen.convId);
-        const pending = getPendingToolAcks();
-        clearPendingToolAcks();
+
+        const pending = drainToolAcks(sink);
+
+        const blocks = drainToolBlocks(sink);
         for (const ack of pending) {
 
           const entry = copyAckFields(ack, { role: 'tool-ack' });
           gen.thread.push(entry);
-          if (owns) placeToolAck(gen.wrap, entry);
+          if (owns) placeToolAck(gen.wrap, entry, undefined, blocks.length);
         }
-
-        const blocks = getPendingToolBlocks();
-        clearPendingToolBlocks();
         if (owns && blocks.length) placeToolBlocks(gen.wrap, blocks);
         applyStepLabels(gen);
         if (follow) scrollBottomCapped(gen.convId);
@@ -43983,7 +44103,7 @@ async function dispatchSend(matches, continuation) {
             settleEarlyAckPending(last.entry, last.node);
           }
         } else {
-          updateLastPendingToolAck(fields);
+          updateLastPendingToolAck(fields, undefined, payload && payload.sink);
         }
       },
 
@@ -44438,7 +44558,7 @@ async function libraryDescriptionImage(record, isImage, scanned) {
     }
     if (!scanned) return null;
 
-    const out = await renderPdfPageImage(new Uint8Array(record.data), record, 1);
+    const out = await renderPdfPageImage(new Uint8Array(record.data), record, 1, createToolSink());
     if (!out || out.fail || !out.dataUrl) return null;
     return { dataUrl: out.dataUrl, descriptor: formatDescriptionImageDescriptor('pdf-page') };
   } catch (e) {

@@ -757,6 +757,75 @@ const INTENT_DOCTRINE =
 let _pendingToolAcks = [];
 function getPendingToolAcks() { return _pendingToolAcks.slice(); }
 function clearPendingToolAcks() { _pendingToolAcks = []; }
+
+// ── Files d'un tour d'outils, par boucle (AZ-0a) ────────────────────────────
+// Les trois files du tour (acks, blocs non-texte d'un MCP, injections d'image)
+// étaient GLOBALES à la page. Pendant l'await d'un outil async d'une génération
+// A, une génération B qui finissait son tour d'outils vidait dans SON fil ce que
+// A y avait laissé : acks de A persistés dans B, image de A peinte dans B,
+// injection d'image de A purgée au démarrage de B, `tool_called` parasite dans A
+// (mesuré, sonde à deux conversations, 2026-12-19).
+//
+// Chaque boucle d'outils (runConversation, api.js) a désormais SA file
+// (`createToolSink`), portée par son contexte d'exécution (`ctx.sink`) et vidée
+// par ses propres hooks (charge `sink`). Hors boucle (drawer d'outils, tests),
+// la file est la file historique (`GLOBAL_TOOL_SINK`, getters sur les trois
+// globales, que getPendingToolAcks & co. lisent toujours).
+//
+// Comment un handler atteint sa file sans recevoir de paramètre : callTool et
+// callInternalTool la DÉSIGNENT (`_activeToolSink`) le temps de la partie
+// SYNCHRONE de l'appel, et la retirent au retour (`withToolSink`). Tout ce qui
+// pousse avant le premier await (toolFail, `toolAcks().push`) tombe donc dans la
+// bonne file. Après un await, la désignation n'existe plus — une autre
+// génération a pu tourner entre-temps : le code ASYNC pousse dans la file qu'il
+// tient (`ctx.sink`, ou le `sink` passé à un helper), jamais par toolSink().
+// Un oubli n'est pas silencieux : une poussée sans file désignée PENDANT
+// qu'une boucle d'outils est ouverte est loggée en erreur (console), au lieu de
+// partir sans bruit dans le fil d'une autre génération.
+function createToolSink() { return { acks: [], blocks: [], images: [] }; }
+const GLOBAL_TOOL_SINK = {
+  get acks() { return _pendingToolAcks; },
+  get blocks() { return _pendingToolBlocks; },
+  get images() { return _pendingImageInjections; },
+};
+let _activeToolSink = null;
+// Boucles d'outils ouvertes (runConversation) : seule condition du signalement.
+let _openToolLoops = 0;
+function noteToolLoopOpen() { _openToolLoops++; }
+function noteToolLoopClosed() { if (_openToolLoops > 0) _openToolLoops--; }
+function withToolSink(sink, fn) {
+  const prev = _activeToolSink;
+  _activeToolSink = sink || GLOBAL_TOOL_SINK;
+  try { return fn(); } finally { _activeToolSink = prev; }
+}
+function toolSink() {
+  if (_activeToolSink) return _activeToolSink;
+  if (_openToolLoops > 0 && typeof console !== 'undefined') {
+    console.error('[miaou] trace d\'outil poussée hors de la partie synchrone d\'un appel : ' +
+      'le code async doit pousser dans la file qu\'il tient (ctx.sink).');
+  }
+  return GLOBAL_TOOL_SINK;
+}
+function toolAcks() { return toolSink().acks; }
+// File TENUE par un handler : celle de son ctx (callInternalTool la pose
+// toujours), sinon la file désignée. À lire à l'ENTRÉE (partie synchrone).
+function sinkOf(ctx) { return (ctx && ctx.sink) || toolSink(); }
+// Vidages, par les hooks de la boucle propriétaire (sink absent = file globale).
+function drainToolAcks(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.acks.splice(0, s.acks.length);
+}
+function drainToolBlocks(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.blocks.splice(0, s.blocks.length);
+}
+// Nombre de blocs non-texte en attente dans la file d'une boucle (sans vider) :
+// placeToolAck en dépend pour ne pas peindre deux fois un binaire stocké.
+function pendingToolBlockCount(sink) { return (sink || GLOBAL_TOOL_SINK).blocks.length; }
+function drainImageInjections(sink) {
+  const s = sink || GLOBAL_TOOL_SINK;
+  return s.images.splice(0, s.images.length);
+}
 // Brief A2 — injections image du tour COURANT. Un recall_attachment sur une
 // image ne peut pas remettre les pixels dans son résultat role:'tool' (textuel) :
 // il annonce l'image et pousse ici { dataUrl, attId }. La boucle runConversation
@@ -773,14 +842,17 @@ function clearPendingImageInjections() { _pendingImageInjections = []; }
 // Enrichit le dernier ack en attente (outils internes synchrones). Les outils
 // distants (asynchrones) voient leur ack déjà drainé dans earlyRendered ; leur
 // enrichissement est fait directement par le hook onEnrichLastAck dans main.js.
-// `minLength` (optionnel) : n'enrichit que si _pendingToolAcks a CRÛ au-delà de
+// `minLength` (optionnel) : n'enrichit que si la file a CRÛ au-delà de
 // cette borne — garde-fou contre l'enrichissement de l'ack d'un AUTRE outil
 // quand le handler courant sort en erreur précoce sans pousser d'ack (tour
 // multi-outils : sinon l'intent du 2e appel écrase celui du 1er). Voir callTool.
-function updateLastPendingToolAck(fields, minLength) {
-  if (!_pendingToolAcks.length) return;
-  if (typeof minLength === 'number' && _pendingToolAcks.length <= minLength) return;
-  Object.assign(_pendingToolAcks[_pendingToolAcks.length - 1], fields);
+// `sink` : la file de la boucle propriétaire ; absente, la file désignée
+// (handler synchrone qui marque son propre ack), sinon la globale.
+function updateLastPendingToolAck(fields, minLength, sink) {
+  const q = (sink || toolSink()).acks;
+  if (!q.length) return;
+  if (typeof minLength === 'number' && q.length <= minLength) return;
+  Object.assign(q[q.length - 1], fields);
 }
 
 // Sortie en échec d'un outil NATIF : pousse un ack `tool_failed` (rouge, cf.
@@ -802,7 +874,11 @@ function updateLastPendingToolAck(fields, minLength) {
 // canonique que le modèle a réellement appelé (cohérent avec mcp_call qui affiche
 // `server__tool`) sans dupliquer le préfixe sur chaque site d'appel.
 function toolFail(toolName, message, fields) {
-  _pendingToolAcks.push(Object.assign({ kind: 'tool_failed', name: 'miaou__' + toolName, message, error: true }, fields || null));
+  return toolFailIn(toolSink(), toolName, message, fields);
+}
+// Même geste dans une file TENUE : obligatoire après un await (cf. toolSink).
+function toolFailIn(sink, toolName, message, fields) {
+  (sink || toolSink()).acks.push(Object.assign({ kind: 'tool_failed', name: 'miaou__' + toolName, message, error: true }, fields || null));
   return message;
 }
 
@@ -812,17 +888,18 @@ function toolFail(toolName, message, fields) {
 // sous un appel d'outil distant — et le modèle reçoit la même consigne : c'est
 // à l'utilisateur d'agir, le moyen est déjà affiché. La consigne va au modèle
 // seul, pas dans le message de l'ack, que lit l'utilisateur.
-function mcpSkillReadFail(message, failure, card) {
+// `sink` : la file du tour, tenue par l'appelant (appelé après un await).
+function mcpSkillReadFail(sink, message, failure, card) {
   if (failure && failure.authorization) {
-    toolFail('skills__read', message,
+    toolFailIn(sink, 'skills__read', message,
       applyAuthorizationRefusal({}, AUTHORIZATION_REQUIRED_ERROR_CODE, failure.authorization, card));
     return message + authorizationPendingNoticeForModel();
   }
   if (failure && failure.secret) {
-    toolFail('skills__read', message, applySecretRefusal({}, SECRET_REQUIRED_ERROR_CODE, failure.secret, card));
+    toolFailIn(sink, 'skills__read', message, applySecretRefusal({}, SECRET_REQUIRED_ERROR_CODE, failure.secret, card));
     return message + secretPendingNoticeForModel();
   }
-  return toolFail('skills__read', message);
+  return toolFailIn(sink, 'skills__read', message);
 }
 
 // Une étape de lecture de skill MCP (`fetchMcpSkillEntry`,
@@ -849,8 +926,8 @@ async function withMcpSkillSecretRecovery(server, run) {
 // CANONIQUE (le nom exact du tool_call, préfixé `miaou__…` ou distant
 // `server__…`) : pas de préfixe ajouté ici.
 // Sert aussi à l'appel que le Stop a devancé (relecture A6, api.js).
-function pushRepeatLimitAck(name, message) {
-  _pendingToolAcks.push({ kind: 'tool_failed', name, message, error: true });
+function pushRepeatLimitAck(name, message, sink) {
+  (sink || toolSink()).acks.push({ kind: 'tool_failed', name, message, error: true });
 }
 
 // ── Lecture de skill imposée avant un outil ─────────────────────────────────
@@ -917,8 +994,8 @@ function skillGateRefusal(slug, thread, pendingAcks) {
 function refuseUnlessSkillRead(toolName, c) {
   const tool = TOOLS.find(t => t.name === toolName);
   const refusal = skillGateRefusal(tool && tool.requiresSkill,
-    toolConvThread(c && c.convId), _pendingToolAcks);
-  return refusal ? toolFail(toolName, refusal) : null;
+    toolConvThread(c && c.convId), sinkOf(c).acks);
+  return refusal ? toolFailIn(sinkOf(c), toolName, refusal) : null;
 }
 
 // Lecture d'une skill servie par un serveur MCP, pour le modèle. Ordre voulu :
@@ -932,10 +1009,11 @@ function refuseUnlessSkillRead(toolName, c) {
 // L'interface (toast, fiche) n'est atteinte que par des fonctions d'autres
 // fichiers, sous garde `typeof` : tools.js est évalué seul par le runner.
 async function readMcpSkillForModel(target, c) {
+  const sink = sinkOf(c);   // file du tour, tenue pour l'après-await (AZ-0a)
   const card = target.card;
   const name = target.entry.name;
   const server = getMcpServer(card);
-  if (!server || server.enabled === false) return toolFail('skills__read', 'Serveur MCP inconnu ou désactivé : ' + card);
+  if (!server || server.enabled === false) return toolFailIn(sink, 'skills__read', 'Serveur MCP inconnu ou désactivé : ' + card);
   // Carte ou enfant coupé par le sélecteur du composer pour la conversation qui
   // demande : même refus que le serveur absent. La lecture directe par (server,
   // uri) est ainsi fermée au même titre que la liste (`skills__list`).
@@ -943,28 +1021,28 @@ async function readMcpSkillForModel(target, c) {
   if (!mcpSkillAllowed(card, target.entry.uri, disabledKeys)) {
     const cut = disabledKeys.find(k => typeof k === 'string' && k && k.indexOf(card + '__') === 0
       && target.entry.uri.indexOf('skill://' + k.slice(card.length + 2) + '/') === 0);
-    return toolFail('skills__read', 'Serveur MCP inconnu ou désactivé : ' + (cut || card));
+    return toolFailIn(sink, 'skills__read', 'Serveur MCP inconnu ou désactivé : ' + (cut || card));
   }
   const skillIdentity = { server: card, uri: target.entry.uri };
-  if (!target.isSkillMd && !skillReadSince(skillIdentity, toolConvThread(c && c.convId), _pendingToolAcks)) {
-    return toolFail('skills__read', 'Refusé : lis d\'abord la skill elle-même avec ' +
+  if (!target.isSkillMd && !skillReadSince(skillIdentity, toolConvThread(c && c.convId), sink.acks)) {
+    return toolFailIn(sink, 'skills__read', 'Refusé : lis d\'abord la skill elle-même avec ' +
       mcpSkillReadArgsText(card, target.entry.uri) + ', puis ce fichier. Rien n\'a été lu.');
   }
   const fresh = await withMcpSkillSecretRecovery(server, () => fetchMcpSkillEntry(server, target.entry.uri));
-  if (fresh.problem) return mcpSkillReadFail('Skill MCP « ' + name + ' » du serveur « ' + card + ' » illisible : ' + fresh.problem + '. Rien n\'a été lu.', fresh, card);
+  if (fresh.problem) return mcpSkillReadFail(sink, 'Skill MCP « ' + name + ' » du serveur « ' + card + ' » illisible : ' + fresh.problem + '. Rien n\'a été lu.', fresh, card);
   const approvals = loadMcpSkillApprovals()[card] || {};
   const state = mcpSkillApprovalState(fresh.entry,
     Object.prototype.hasOwnProperty.call(approvals, name) ? approvals[name] : null,
     mcpSkillSessionApprovalsFor(card)[name] || null);
   if (!mcpSkillStateAllowsLoad(state)) {
     if (typeof notifyMcpSkillRefused === 'function') notifyMcpSkillRefused(card, name, state);
-    return toolFail('skills__read', mcpSkillNotApprovedText(card, name, state));
+    return toolFailIn(sink, 'skills__read', mcpSkillNotApprovedText(card, name, state));
   }
   const read = await withMcpSkillSecretRecovery(server, () => readVerifiedMcpSkillFile(server, fresh.entry, target.uri));
   if (read.problem && !read.integrity) {
     // Fichier hors manifeste ou lecture ratée : rien ne dit que la skill a
     // changé, l'approbation reste (cf. readVerifiedMcpSkillFile).
-    return mcpSkillReadFail('Fichier ' + target.uri + ' de la skill MCP « ' + name + ' » non lu : ' +
+    return mcpSkillReadFail(sink, 'Fichier ' + target.uri + ' de la skill MCP « ' + name + ' » non lu : ' +
       read.problem + '. Rien n\'a été lu ; l\'approbation de la skill est intacte.', read, card);
   }
   if (read.problem) {
@@ -972,10 +1050,10 @@ async function readMcpSkillForModel(target, c) {
     setMcpSkillSessionApproval(card, name, null);
     if (!fresh.entry.dynamic) updateMcpSkillApprovals(all => disapproveMcpSkill(all, card, name));
     if (typeof notifyMcpSkillRefused === 'function') notifyMcpSkillRefused(card, name, 'changed');
-    return toolFail('skills__read', mcpSkillVerifyFailedText(card, name, read.problem));
+    return toolFailIn(sink, 'skills__read', mcpSkillVerifyFailedText(card, name, read.problem));
   }
-  if (read.text == null) return toolFail('skills__read', 'Fichier binaire, non lisible par cet outil : ' + target.uri);
-  _pendingToolAcks.push(target.isSkillMd
+  if (read.text == null) return toolFailIn(sink, 'skills__read', 'Fichier binaire, non lisible par cet outil : ' + target.uri);
+  sink.acks.push(target.isSkillMd
     ? { kind: 'skill_read', server: card, uri: target.uri, title: name }
     : { kind: 'skill_file_read', server: card, uri: target.uri, skillUri: fresh.entry.uri, title: name });
   return formatMcpSkillForModel({ card: card, uri: target.uri, entry: fresh.entry, text: read.text, isSkillMd: target.isSkillMd });
@@ -1031,9 +1109,14 @@ function withSkillReaderIfGated(names, tools, remoteDefs) {
 let _pendingToolBlocks = [];
 function getPendingToolBlocks() { return _pendingToolBlocks.slice(); }
 function clearPendingToolBlocks() { _pendingToolBlocks = []; }
-// Filtre in-place _pendingToolBlocks (appelé par internResourcesFromResult pour
+// Filtre in-place les blocs du tour (appelé par internResourcesFromResult pour
 // retirer les blocs non-text dont le stockage IDB prend le relais).
-function retainPendingToolBlocks(keepFn) { _pendingToolBlocks = _pendingToolBlocks.filter(keepFn); }
+// `sink` : la file de la boucle propriétaire (absente : la file désignée).
+function retainPendingToolBlocks(keepFn, sink) {
+  const q = (sink || toolSink()).blocks;
+  const kept = q.filter(keepFn);
+  q.splice(0, q.length, ...kept);
+}
 
 // Validation pure des arguments de files__promote (lot Cbis) — extraite du
 // handler (async, non testable synchrone via callTool/QuickJS, cf. pattern
@@ -1108,7 +1191,10 @@ function validateResourceFromResultArgs(args) {
 // pas des records appendables (cycle de vie différent — une pièce jointe est
 // figée, un fichier de bibliothèque est un dépôt utilisateur), et les accepter
 // pour échouer plus profond serait moins clair qu'un refus nommant le format
-// attendu. Retourne un message d'erreur si invalide, '' sinon.
+// attendu. Garde de FORME seulement : un alias d'agent délégué a la forme res_…
+// quelle que soit la nature du record qu'il désigne (pièce jointe, fichier de
+// bibliothèque) ; c'est appendRefusalFor (resources.js), au point d'écriture,
+// qui juge le record. Retourne un message d'erreur si invalide, '' sinon.
 function validateResourceAppendArgs(args) {
   const id = String((args && args.id) || '').trim();
   const content = args && args.content != null ? String(args.content) : '';
@@ -1182,7 +1268,7 @@ const TOOLS = [
       const owned = resolveOwnedAgent(args.id, ctx);
       if (owned) {
         const label = owned.agentIntent || 'Agent sans libellé';
-        _pendingToolAcks.push({ kind: 'conversation_read', title: label, convId: args.id });
+        toolAcks().push({ kind: 'conversation_read', title: label, convId: args.id });
         const head = { id: owned.id, intent: owned.agentIntent || '', status: agentStatus(owned.id) };
         if (!args.with_contents) return JSON.stringify(head);
         return JSON.stringify(Object.assign({}, head, { messages: owned.messages || [] }));
@@ -1209,7 +1295,7 @@ const TOOLS = [
       const convSpace = conv ? (conv.spaceId || DEFAULT_SPACE_ID) : DEFAULT_SPACE_ID;
       if (convSpace !== spaceId) return toolFail('conv__get', 'Conversation introuvable ou souvenir supprimé.');
       const light = summaryLight(entry);
-      _pendingToolAcks.push({ kind: 'conversation_read', title: light.title, convId: args.id });
+      toolAcks().push({ kind: 'conversation_read', title: light.title, convId: args.id });
       if (!args.with_contents) return JSON.stringify(light);
       if (!conv) return JSON.stringify(light);   // résumé présent mais conversation absente : cas limite
       return JSON.stringify(Object.assign({}, light, { messages: conv.messages ?? conv }));
@@ -1305,7 +1391,7 @@ const TOOLS = [
         }
       }
       const light = entries.map(e => summaryLight(e, args.query));
-      _pendingToolAcks.push({ kind: 'conversation_list', count: light.length });
+      toolAcks().push({ kind: 'conversation_list', count: light.length });
       if (!args.with_contents) return JSON.stringify(light);
       return JSON.stringify(light.map(e => {
         const conv = loadConversation(e.id);
@@ -1336,7 +1422,7 @@ const TOOLS = [
       // 'profile' réservée à une action UI (jamais depuis cet outil).
       const scope = ctx.spaceId;
       saveMemory({ id, content, created_at: now, updated_at: now, suppressed: false, scope });
-      _pendingToolAcks.push({ kind: 'memory_create', id, content });
+      toolAcks().push({ kind: 'memory_create', id, content });
       return 'Souvenir enregistré. Identifiant : ' + id;
     },
   },
@@ -1369,7 +1455,7 @@ const TOOLS = [
       const spaceId = ctx.spaceId;
       if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__update', 'Souvenir introuvable.');
       editMemory(args.id, content);
-      _pendingToolAcks.push({
+      toolAcks().push({
         kind: 'memory_update',
         id: args.id,
         content,
@@ -1400,7 +1486,7 @@ const TOOLS = [
       const record = getCachedRecord(id);
       if (!record) return toolFail('resource__present', 'Ressource introuvable (identifiant inconnu ou non disponible en session).');
       // Le rendu du bloc est délégué à placeToolAck (live et reload via même chemin).
-      _pendingToolAcks.push({ kind: 'resource_presented', id, resourceName: record.name, mime: record.mime });
+      toolAcks().push({ kind: 'resource_presented', id, resourceName: record.name, mime: record.mime });
       return 'Ressource présentée à l\'utilisateur.';
     },
   },
@@ -1434,8 +1520,9 @@ const TOOLS = [
     // pixels (piège 19). Il faut donc pouvoir en allouer un à la volée, ce qui
     // impose une écriture IDB, donc l'asynchronie.
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const ref = String(args.ref || '');
-      if (!ref) return toolFail('recall_attachment', 'Identifiant manquant.');
+      if (!ref) return toolFailIn(sink, 'recall_attachment', 'Identifiant manquant.');
       // getCachedRecordByAttId est dans resources.js (chargé avant). La
       // conversation de rattachement est celle de la GÉNÉRATION (ctx, lot
       // T-1c), même pattern que conv__list ci-dessus.
@@ -1452,7 +1539,7 @@ const TOOLS = [
         ? getCachedRecordByAttId(ref, activeId)
         : resolveHandleRecord(ref, ctx);
       const invalid = recallableImageError(record);
-      if (invalid) return toolFail('recall_attachment', invalid);
+      if (invalid) return toolFailIn(sink, 'recall_attachment', invalid);
       // L'attId est la CLEF du chemin de ré-injection, pas un attribut décoratif :
       // l'ack le porte, resolveRecallImages le relit à chaque envoi ultérieur.
       // Un record qui n'en a pas (tout ce qui vient de _storeBlock) s'en voit
@@ -1462,7 +1549,7 @@ const TOOLS = [
       let attRef = record.attId || '';
       if (!attRef) {
         attRef = reserveAttIdFor(activeId);
-        if (!attRef) return toolFail('recall_attachment', 'Conversation introuvable pour rattacher l\'image.');
+        if (!attRef) return toolFailIn(sink, 'recall_attachment', 'Conversation introuvable pour rattacher l\'image.');
         record.attId = attRef;
         // `conversationId` n'est JAMAIS réécrit : le record appartient à la
         // conversation qui l'a stocké. Le réaffecter à l'agent volerait le
@@ -1471,7 +1558,7 @@ const TOOLS = [
         // (attId, convId), qui ment dès que les deux diffèrent.
         try { await putResource(record); } catch (e) { /* cache session déjà à jour */ }
       }
-      _pendingToolAcks.push({ kind: 'attachment_recalled', attId: attRef, recordId: record.id,
+      sink.acks.push({ kind: 'attachment_recalled', attId: attRef, recordId: record.id,
         resourceName: record.name, mime: record.mime, convId: activeId });
       if (record.mime && record.mime.startsWith('image/')) {
         // Brief A2 (probe validée 2026-07-05, voie (b)) : les pixels SONT
@@ -1488,7 +1575,7 @@ const TOOLS = [
         // n'est jamais persistée (seul attId l'est). Le tool result ci-dessous
         // ne fait qu'annoncer l'image qui suit.
         if (record.data) {
-          _pendingImageInjections.push({
+          sink.images.push({
             attId: attRef,
             dataUrl: 'data:' + record.mime + ';base64,' + arrayBufferToBase64(record.data),
           });
@@ -1536,7 +1623,7 @@ const TOOLS = [
         if (e.description) row.description = e.description;
         return row;
       });
-      _pendingToolAcks.push({ kind: 'files_list', count: light.length });
+      toolAcks().push({ kind: 'files_list', count: light.length });
       return JSON.stringify(light);
     },
   },
@@ -1563,7 +1650,7 @@ const TOOLS = [
       // Foreign-Space ou id inconnu → même posture no-oracle que conv__get/mémoires
       // (message ET ack identiques dans les deux sorties : aucun oracle créé).
       if (!record || record.kind !== 'library' || record.spaceId !== spaceId) return toolFail('files__read', 'Fichier introuvable.');
-      _pendingToolAcks.push({ kind: 'files_read', id: args.id, resourceName: record.name, mime: record.mime });
+      toolAcks().push({ kind: 'files_read', id: args.id, resourceName: record.name, mime: record.mime });
       if (record.mime && record.mime.startsWith('image/')) {
         const model = typeof activeModel === 'function' ? activeModel() : '';
         const server = typeof activeApiServer === 'function' ? activeApiServer() : null;
@@ -1622,10 +1709,11 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       // validateFilesPromoteArgs reste PURE (testée à part) : elle renvoie le
       // message, c'est le site de sortie qui pousse l'ack.
       const invalid = validateFilesPromoteArgs(args);
-      if (invalid) return toolFail('files__promote', invalid);
+      if (invalid) return toolFailIn(sink, 'files__promote', invalid);
       const ref = String(args.ref || '');
       const description = String(args.description || '').trim();
       const activeId = ctx.convId;
@@ -1635,14 +1723,14 @@ const TOOLS = [
       // session EST le filtre, aucun scope réécrit ici). La famille file-<id> a
       // déjà été refusée par le validateur pur.
       const record = resolveHandleRecord(ref, ctx);
-      if (!record) return toolFail('files__promote', 'Fichier introuvable.');   // ref inconnue/périmée, même posture que files__read
+      if (!record) return toolFailIn(sink, 'files__promote', 'Fichier introuvable.');   // ref inconnue/périmée, même posture que files__read
       const spaceId = ctx.spaceId;
       const name = args.name ? String(args.name).trim() : record.name;
       const stored = await storeLibraryFile(   // resources.js — copie, l'attachment d'origine reste intact
         spaceId, record.mime, name, record.data, record.class, activeId, description, Date.now(), Math.random
       );
-      if (!stored) return toolFail('files__promote', 'Échec de l\'enregistrement dans la bibliothèque.');
-      _pendingToolAcks.push({ kind: 'file_promote', id: libraryRefFromId(stored.id), resourceName: stored.name });
+      if (!stored) return toolFailIn(sink, 'files__promote', 'Échec de l\'enregistrement dans la bibliothèque.');
+      sink.acks.push({ kind: 'file_promote', id: libraryRefFromId(stored.id), resourceName: stored.name });
       return 'Fichier ajouté à la bibliothèque de l\'espace. Identifiant : ' + libraryRefFromId(stored.id);
     },
   },
@@ -1685,16 +1773,17 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       // validateResourceCreateArgs reste PURE (testée à part) : elle renvoie le
       // message, c'est le site de sortie qui pousse l'ack (cf. toolFail).
       const invalid = validateResourceCreateArgs(args);
-      if (invalid) return toolFail('resource__create', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__create', invalid);
       const content = String(args.content || '');
       const mime = args.mime ? String(args.mime).trim() : 'text/plain';
       const name = args.name ? String(args.name).trim() : 'resource';
       const activeId = ctx.convId;
-      const id = await _storeBlock(mime, name, utf8Encode(content), 'inline', activeId, Date.now(), Math.random);
-      if (!id) return toolFail('resource__create', 'Échec de stockage.');
+      const id = await _storeBlock(mime, name, utf8Encode(content), 'inline', activeId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'resource__create', 'Échec de stockage.');
       // JAMAIS _makeResourceRef ici (AUDIT-O §5) : un [resource_ref:…] vers un
       // record 'inline' ré-inlinerait tout le contenu au tour suivant. L'ack
       // resource_stored est déjà poussé par _storeBlock, rien à pousser ici.
@@ -1738,8 +1827,9 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const invalid = validateResourceFromResultArgs(args);
-      if (invalid) return toolFail('resource__from_result', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__from_result', invalid);
       const ref = String(args.ref || '').trim();
       const description = String(args.description || '').trim();
       const name = args.name ? String(args.name).trim() : 'resource';
@@ -1748,7 +1838,7 @@ const TOOLS = [
       // await_reentrancy_guard) : findAckByCallId partage la dérivation d'id
       // avec expandThread (source unique, jamais dupliquée).
       const hit = findAckByCallId(thread, ref);
-      if (!hit) return toolFail('resource__from_result', 'Résultat introuvable.');
+      if (!hit) return toolFailIn(sink, 'resource__from_result', 'Résultat introuvable.');
       const targetAck = hit.ack;
       if (isInlineHandleResult(targetAck.result)) {
         // Refus ACTIONNABLE : nommer la ressource, pas seulement constater.
@@ -1765,7 +1855,7 @@ const TOOLS = [
         // résultat ». js__eval sert à en faire quelque chose sans le repayer
         // en tokens — autre besoin, cité ensuite.
         const already = inlineHandleResourceId(targetAck.result);
-        return toolFail('resource__from_result', already
+        return toolFailIn(sink, 'resource__from_result', already
           ? 'Ce résultat est déjà la ressource ' + already + ' — rien à convertir. '
             + 'Pour en relire le contenu : miaou__recall_attachment(ref="' + already + '"). '
             + 'Pour l\'exploiter sans le ramener dans ton contexte : passe ' + already
@@ -1773,11 +1863,11 @@ const TOOLS = [
           : 'Ce résultat est déjà une ressource.');
       }
       const text = targetAck.result != null ? String(targetAck.result) : '';
-      if (!text) return toolFail('resource__from_result', 'Résultat vide, rien à convertir.');
+      if (!text) return toolFailIn(sink, 'resource__from_result', 'Résultat vide, rien à convertir.');
       const mime = 'text/plain';
       const activeId = ctx.convId;
-      const id = await _storeBlock(mime, name, utf8Encode(text), 'inline', activeId, Date.now(), Math.random);
-      if (!id) return toolFail('resource__from_result', 'Échec de stockage.');
+      const id = await _storeBlock(mime, name, utf8Encode(text), 'inline', activeId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'resource__from_result', 'Échec de stockage.');
       // JAMAIS _makeResourceRef (AUDIT-O §5) — record 'inline', un ref
       // ré-inlinerait tout au tour suivant. Handle compact + description modèle.
       const handle = formatInlineHandleForModel(id, mime, getCachedRecord(id)) + ' — ' + description;
@@ -1823,20 +1913,21 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const invalid = validateResourceAppendArgs(args);
-      if (invalid) return toolFail('resource__append', invalid);
+      if (invalid) return toolFailIn(sink, 'resource__append', invalid);
       const id = String(args.id || '').trim();
       // Cache session (herméticité, piège 18) : un res_… hors-scope y est absent
       // → « introuvable », jamais un oracle d'existence.
       const record = resolveHandleRecord(id, ctx);   // ctx EXPLICITE (piège 28)
-      if (!record) return toolFail('resource__append', 'Ressource introuvable : ' + id + '.');
+      if (!record) return toolFailIn(sink, 'resource__append', 'Ressource introuvable : ' + id + '.');
       // _appendBlock est adressé par l'ID DE RECORD (record.id), JAMAIS par le
       // handle : pour un agent, un res_… peut être un ALIAS délégué au spawn
       // (resolveDelegatedRecordId, lot X-1b) qui n'est l'id d'aucun record — le
       // relire par handle échouerait silencieusement. resolveHandleRecord est le
       // seul résolveur, et c'est SON résultat qui adresse l'écriture.
-      const out = await _appendBlock(record.id, String(args.content));
-      if (!out.ok) return toolFail('resource__append', out.message);
+      const out = await _appendBlock(record.id, String(args.content), false, sink);
+      if (!out.ok) return toolFailIn(sink, 'resource__append', out.message);
       // JAMAIS _makeResourceRef (record 'inline' → ré-inlinerait tout au tour
       // suivant, piège du lot M) : handle compact, comme resource__create.
       return formatInlineHandleForModel(id, out.record.mime, out.record) +
@@ -1864,7 +1955,7 @@ const TOOLS = [
       const spaceId = ctx.spaceId;
       if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__delete', 'Souvenir introuvable.');
       suppressMemory(args.id);
-      _pendingToolAcks.push({ kind: 'memory_delete', id: args.id, content: existing ? existing.content : null });
+      toolAcks().push({ kind: 'memory_delete', id: args.id, content: existing ? existing.content : null });
       return 'Souvenir supprimé (réversible depuis les paramètres).';
     },
   },
@@ -1894,7 +1985,7 @@ const TOOLS = [
       // appeler une lecture qui sera refusée.
       const list = listEnabledSkills().map(s => ({ slug: s.slug, name: s.name, description: s.description, system: s.system === true }))
         .concat(filterMcpSkillEntries(mcpSkillListEntries(mcpSkillCatalogues()), mcpDisabledFor(ctx)));
-      _pendingToolAcks.push({ kind: 'skill_list', count: list.length });
+      toolAcks().push({ kind: 'skill_list', count: list.length });
       return JSON.stringify(list);
     },
   },
@@ -1923,19 +2014,20 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false },
     handler: (args, c) => {
+      const sink = sinkOf(c);   // file du tour, tenue pour l'après-await (AZ-0a)
       const target = resolveSkillReadTarget(args, mcpSkillCatalogues());
-      if (target.error) return toolFail('skills__read', target.error);
+      if (target.error) return toolFailIn(sink, 'skills__read', target.error);
       if (target.kind === 'mcp') return readMcpSkillForModel(target, c);
       const slug = target.slug;   // non vide : resolveSkillReadTarget refuse l'appel sans argument
       const meta = getSkillMeta(slug);                 // cache mémoire (synchrone)
-      if (!meta) return toolFail('skills__read', mcpSkillHintForSlug(slug, mcpSkillCatalogues()) || ('Skill introuvable : ' + slug));
-      if (meta.enabled === false) return toolFail('skills__read', 'Skill désactivée : ' + slug);
+      if (!meta) return toolFailIn(sink, 'skills__read', mcpSkillHintForSlug(slug, mcpSkillCatalogues()) || ('Skill introuvable : ' + slug));
+      if (meta.enabled === false) return toolFailIn(sink, 'skills__read', 'Skill désactivée : ' + slug);
       // Activée : fetch IDB async. L'ack est poussé une fois le contenu obtenu.
       return getSkillContent(slug).then(content => {
-        if (content == null) return toolFail('skills__read', 'Contenu indisponible pour la skill : ' + slug);
+        if (content == null) return toolFailIn(sink, 'skills__read', 'Contenu indisponible pour la skill : ' + slug);
         // Nom d'affichage de la skill stocké en `title` (pas `name` : onEnrichLastAck
         // écrase `name` avec le nom canonique de l'outil pour la réinjection cross-turn).
-        _pendingToolAcks.push({ kind: 'skill_read', slug, title: meta.name });
+        sink.acks.push({ kind: 'skill_read', slug, title: meta.name });
         return content;
       });
     },
@@ -1972,18 +2064,19 @@ const TOOLS = [
       required: ['slug'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-    handler: (args) => {
+    handler: (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const slug = String((args && args.slug) || '').trim();
       const existingMeta = slug ? getSkillMeta(slug) : null;
       if (existingMeta && existingMeta.system === true) {
-        return toolFail('skills__write', 'Skill système : « ' + slug + ' » n\'est pas modifiable par cet outil.');
+        return toolFailIn(sink, 'skills__write', 'Skill système : « ' + slug + ' » n\'est pas modifiable par cet outil.');
       }
       // validateSkillSlug reste PURE (testée à part) : elle renvoie le message,
       // c'est le site de sortie qui pousse l'ack.
       const err = validateSkillSlug(slug, existingMeta ? [] : listAllSkillsCache().map(s => s.slug));
-      if (err) return toolFail('skills__write', err);
+      if (err) return toolFailIn(sink, 'skills__write', err);
       if (existingMeta && args.overwrite !== true) {
-        return toolFail('skills__write', 'Une skill « ' + slug + ' » existe déjà. Passe overwrite:true pour la modifier.');
+        return toolFailIn(sink, 'skills__write', 'Une skill « ' + slug + ' » existe déjà. Passe overwrite:true pour la modifier.');
       }
       const created = !existingMeta;
       const finish = (base) => {
@@ -1996,7 +2089,7 @@ const TOOLS = [
           autotrigger: base ? base.autotrigger === true : false,
         };
         return putSkill(rec).then(() => {
-          _pendingToolAcks.push({ kind: 'skill_write', slug, title: rec.name, created });
+          sink.acks.push({ kind: 'skill_write', slug, title: rec.name, created });
           return (created ? 'Skill créée : ' : 'Skill modifiée : ') + slug;
         });
       };
@@ -2036,7 +2129,7 @@ const TOOLS = [
       // apercu manque (HELP_CONTENT={} sous QuickJS non stubé).
       const topic = HELP_CONTENT[requested] != null ? requested : 'apercu';
       const content = HELP_CONTENT[topic];
-      _pendingToolAcks.push({ kind: 'about_read', topic });
+      toolAcks().push({ kind: 'about_read', topic });
       // Jetons {{…}} résolus depuis les constantes vivantes (cf.
       // resolveHelpPlaceholders) : l'aide ne cite jamais une valeur figée au
       // build alors que la config du déploiement en dit une autre.
@@ -2073,7 +2166,7 @@ const TOOLS = [
       const query = String((args && args.query) || '').trim();
       if (!query) return toolFail('about_search', 'query manquant.');
       const results = searchHelpContent(helpContentResolved(), query);
-      _pendingToolAcks.push({ kind: 'about_search', query, count: results.length });
+      toolAcks().push({ kind: 'about_search', query, count: results.length });
       if (results.length === 0) {
         return 'Aucun sujet d\'aide ne contient tous ces mots-clefs : ' + query;
       }
@@ -2150,6 +2243,7 @@ const TOOLS = [
     // un mode d'usage réel est pire qu'un hint légèrement pessimiste dans l'autre.
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('js__eval', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       // `input_handles` ABSENT est un cas légitime (calcul pur : arithmétique,
@@ -2172,14 +2266,14 @@ const TOOLS = [
       // on accepterait silencieusement une forme positionnelle que le schéma ne
       // déclare pas, et dont les « clés » (0, 1, 2) ne porteraient aucune intention.
       if (hasInputs && (typeof rawInputs !== 'object' || Array.isArray(rawInputs))) {
-        return toolFail('js__eval', 'input_handles invalide (attendu un objet {"cle": "handle"}, ou rien du tout pour un calcul sans ressource).');
+        return toolFailIn(sink, 'js__eval', 'input_handles invalide (attendu un objet {"cle": "handle"}, ou rien du tout pour un calcul sans ressource).');
       }
       const inputKeys = hasInputs ? Object.keys(rawInputs) : [];
       if (inputKeys.length > JS_EVAL_MAX_INPUTS) {
-        return toolFail('js__eval', 'input_handles porte ' + inputKeys.length + ' clés, maximum ' +
+        return toolFailIn(sink, 'js__eval', 'input_handles porte ' + inputKeys.length + ' clés, maximum ' +
           JS_EVAL_MAX_INPUTS + '.');
       }
-      if (!code) return toolFail('js__eval', 'Code manquant.');
+      if (!code) return toolFailIn(sink, 'js__eval', 'Code manquant.');
       // REFUS TOTAL (décision 4 du brief) : la PREMIÈRE clé fautive arrête tout,
       // avant le moindre runInQuickJs. Pas d'exécution partielle sur des entrées
       // incomplètes — un code qui croise deux ressources et n'en reçoit qu'une
@@ -2189,14 +2283,14 @@ const TOOLS = [
       const texts = {};
       for (const key of inputKeys) {
         const handle = String(rawInputs[key] || '').trim();
-        if (!handle) return toolFail('js__eval', 'Handle manquant pour la clé "' + key + '".');
+        if (!handle) return toolFailIn(sink, 'js__eval', 'Handle manquant pour la clé "' + key + '".');
         if (classifyHandleRef(handle) === null) {
-          return toolFail('js__eval', 'Handle invalide pour la clé "' + key + '" : ' + handle +
+          return toolFailIn(sink, 'js__eval', 'Handle invalide pour la clé "' + key + '" : ' + handle +
             ' (attendu att-N, file-<id> ou res_<id>).');
         }
         const record = resolveHandleRecord(handle, ctx);   // ctx EXPLICITE (piège 28) ; impur : cache session (herméticité)
         if (!record || !record.data) {
-          return toolFail('js__eval', 'Handle introuvable pour la clé "' + key + '" : ' + handle + '.');
+          return toolFailIn(sink, 'js__eval', 'Handle introuvable pour la clé "' + key + '" : ' + handle + '.');
         }
         texts[key] = utf8Decode(record.data);   // resources.js — AL3 : contenu textuel
       }
@@ -2204,16 +2298,23 @@ const TOOLS = [
       // handle de sortie invalide doit échouer sans faire calculer la VM pour
       // rien, et sans exposer un emit() qui n'aurait nulle part où écrire.
       // Même garde de famille que resource__append : SEULE la famille res_…
-      // (les records _storeBlock) est appendable.
+      // (les records _storeBlock) est appendable. Garde de forme seulement — la
+      // nature du record est jugée plus bas (appendRefusalFor).
       const outHandle = String((args && args.output_handle) || '').trim();
       let outRecordId = null;
       if (outHandle) {
         if (classifyHandleRef(outHandle) !== 'resource') {
-          return toolFail('js__eval', 'output_handle invalide : ' + outHandle +
+          return toolFailIn(sink, 'js__eval', 'output_handle invalide : ' + outHandle +
             ' (attendu res_<id> — seule une ressource peut recevoir emit()).');
         }
         const outRec = resolveHandleRecord(outHandle, ctx);   // ctx EXPLICITE (piège 28)
-        if (!outRec) return toolFail('js__eval', 'output_handle introuvable : ' + outHandle + '.');
+        if (!outRec) return toolFailIn(sink, 'js__eval', 'output_handle introuvable : ' + outHandle + '.');
+        // Garde de NATURE, avant d'exécuter : la famille du handle ne suffit pas
+        // (un alias d'agent délégué a la forme res_… quel que soit le record).
+        // appendTextToRecord la porte aussi ; la poser ici évite de faire calculer
+        // la VM pour une écriture qui sera refusée.
+        const outRefusal = appendRefusalFor(outRec);   // resources.js
+        if (outRefusal) return toolFailIn(sink, 'js__eval', 'output_handle refusé : ' + outRefusal);
         // Même raison qu'en resource__append : c'est l'id de RECORD résolu qui
         // adresse l'écriture, pas le handle (qui peut être un alias d'agent).
         outRecordId = outRec.id;
@@ -2236,7 +2337,7 @@ const TOOLS = [
         // parfaitement finie.
         const partial = !r.ok && r.reason === 'error';
         if (outHandle && r.emitted) {
-          const out = await _appendBlock(outRecordId, r.emitted, partial);
+          const out = await _appendBlock(outRecordId, r.emitted, partial, sink);
           if (out.ok) appendedLen = out.appendedLen;
           else appendError = ' (échec d\'écriture dans ' + outHandle + ' : ' + out.message + ')';
         }
@@ -2246,12 +2347,12 @@ const TOOLS = [
               'relis-la avant de reprendre pour ne pas réécrire ce qui y est déjà.' : '.')
           : (appendError || '');
         if (r.ok) {
-          _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: true, outLen: r.output.length, code,
+          sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: true, outLen: r.output.length, code,
             outputHandle: outHandle || null, appendedLen });
           return r.output + (emitNote ? '\n' + emitNote : '');
         }
         if (r.reason === 'cap') {
-          _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, outLen: r.len, code,
+          sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, outLen: r.len, code,
             outputHandle: outHandle || null, appendedLen });
           // REFUS explicite (§3), PAS un isError : result texte cadré pour que le
           // modèle re-cible dans le même tour (borné par MAX_TURNS). isError
@@ -2262,7 +2363,7 @@ const TOOLS = [
         }
         // reason === 'error' : throw guest / timeout / OOM. result texte (pas
         // isError) pour laisser le modèle corriger son code au tour suivant.
-        _pendingToolAcks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, code,
+        sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: false, code,
           outputHandle: outHandle || null, appendedLen });
         return 'Erreur d\'exécution dans le bac à sable : ' + r.message +
           '. Vérifie ton code (syntaxe, borne mémoire/temps).' + emitNote;
@@ -2307,15 +2408,16 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: true, destructiveHint: false },   // lecture seule, aucune écriture d'état
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('docs__list', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
-      if (!ref) return toolFail('docs__list', 'Handle manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__list', 'Handle manquant.');
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__list', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__list', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);   // ctx EXPLICITE (piège 28)
-      if (!record || !record.data) return toolFail('docs__list', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__list', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);   // utils.js, pur — aux octets
 
@@ -2325,8 +2427,8 @@ const TOOLS = [
       // serveur branché s'il y en a un — le cas dégradé est rattrapé par
       // l'outil, jamais par la doctrine (décision 6 du cadrage).
       const reader = DOC_READERS[kind];
-      if (!reader || !reader.list) return toolFail('docs__list', docsUnsupportedFormatMessage(record));
-      return reader.list(u8, record, ref);
+      if (!reader || !reader.list) return toolFailIn(sink, 'docs__list', docsUnsupportedFormatMessage(record));
+      return reader.list(u8, record, ref, sink);
     },
   },
   {
@@ -2356,34 +2458,35 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },   // écrit un record IDB
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('docs__extract', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
       const path = String((args && args.path) || '').trim();
-      if (!ref) return toolFail('docs__extract', 'Handle manquant.');
-      if (!path) return toolFail('docs__extract', 'Chemin de membre manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__extract', 'Handle manquant.');
+      if (!path) return toolFailIn(sink, 'docs__extract', 'Chemin de membre manquant.');
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__extract', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__extract', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);   // ctx EXPLICITE (piège 28)
-      if (!record || !record.data) return toolFail('docs__extract', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__extract', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const entries = parseZipCentralDirectory(u8);
-      if (!entries) return toolFail('docs__extract', docsUnsupportedFormatMessage(record));
+      if (!entries) return toolFailIn(sink, 'docs__extract', docsUnsupportedFormatMessage(record));
 
       const decision = decideZipMemberExtraction(entries, path, MAX_INLINE_BYTES);   // utils.js, pur
       if (!decision.ok) {
         // REFUS métier : ack rouge (ok:false, lu par ackIsError) mais result
         // TEXTE non-isError — le modèle doit pouvoir re-cibler dans le même tour
         // sans que la boucle d'outils soit coupée (doctrine js__eval, piège 25).
-        _pendingToolAcks.push({ kind: 'docs_extract', handle: ref, path, ok: false, message: decision.message });
+        sink.acks.push({ kind: 'docs_extract', handle: ref, path, ok: false, message: decision.message });
         return decision.message;
       }
 
       let ff;
       try { ff = await ensureFflate(); }   // ui.js — échec PROPAGÉ, pas dégradé
       catch (e) {
-        return toolFail('docs__extract', 'Moteur de décompression indisponible : ' +
+        return toolFailIn(sink, 'docs__extract', 'Moteur de décompression indisponible : ' +
           (e && e.message ? e.message : 'échec de chargement') + '.');
       }
 
@@ -2399,10 +2502,10 @@ const TOOLS = [
         });
         data = out && out[decision.entry.name];
       } catch (e) {
-        return toolFail('docs__extract', 'Échec de décompression du membre ' + path + ' : ' +
+        return toolFailIn(sink, 'docs__extract', 'Échec de décompression du membre ' + path + ' : ' +
           (e && e.message ? e.message : 'archive illisible') + '.');
       }
-      if (!data) return toolFail('docs__extract', 'Le membre ' + path + ' n\'a pas pu être décompressé.');
+      if (!data) return toolFailIn(sink, 'docs__extract', 'Le membre ' + path + ' n\'a pas pu être décompressé.');
 
       // Classement inline/binary par la fonction EXISTANTE (resources.js) : un
       // membre image ou PDF imbriqué suit la règle commune, on ne force jamais
@@ -2411,10 +2514,10 @@ const TOOLS = [
       const mime = zipMemberMime(decision.entry.name);   // utils.js, pur
       const cls = _isTextualMime(mime) ? 'inline' : 'binary';
       const name = zipMemberBaseName(decision.entry.name);   // utils.js, pur
-      const id = await _storeBlock(mime, name, data, cls, ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__extract', 'Échec de stockage du membre extrait.');
+      const id = await _storeBlock(mime, name, data, cls, ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__extract', 'Échec de stockage du membre extrait.');
 
-      _pendingToolAcks.push({
+      sink.acks.push({
         kind: 'docs_extract', handle: ref, path, ok: true,
         resourceName: name, mime, size: data.byteLength,
       });
@@ -2468,18 +2571,19 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },   // as_resource écrit un record IDB
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('docs__read', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
       const selector = String((args && args.selector) || '').trim();
       const asResource = !!(args && args.as_resource);
-      if (!ref) return toolFail('docs__read', 'Handle manquant.');
-      if (!selector) return toolFail('docs__read', "Selector manquant (attendu 'N' ou 'N-M', par exemple '3' ou '2-5').");
+      if (!ref) return toolFailIn(sink, 'docs__read', 'Handle manquant.');
+      if (!selector) return toolFailIn(sink, 'docs__read', "Selector manquant (attendu 'N' ou 'N-M', par exemple '3' ou '2-5').");
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__read', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__read', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);   // ctx EXPLICITE (piège 28)
-      if (!record || !record.data) return toolFail('docs__read', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__read', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);   // utils.js, pur — aux octets
 
@@ -2489,14 +2593,14 @@ const TOOLS = [
       const reader = DOC_READERS[kind];
       if (!reader || !reader.read) {
         if (reader && reader.list) {
-          return toolFail('docs__read', 'Ce document (' + kind + ') ne se lit pas par unités : ' +
+          return toolFailIn(sink, 'docs__read', 'Ce document (' + kind + ') ne se lit pas par unités : ' +
             'appelle miaou__docs__list pour en voir la structure, puis miaou__docs__extract ' +
             'sur le membre qui t\'intéresse.');
         }
-        return toolFail('docs__read', docsUnsupportedFormatMessage(record));
+        return toolFailIn(sink, 'docs__read', docsUnsupportedFormatMessage(record));
       }
 
-      const out = await reader.read(u8, record, ref, selector);
+      const out = await reader.read(u8, record, ref, selector, sink);
       if (typeof out === 'string') return out;   // refus déjà formaté par le lecteur
       const text = out.text;
       // Ce qui a été EFFECTIVEMENT servi (après clamp), et sous quel nom le
@@ -2507,7 +2611,7 @@ const TOOLS = [
       const label = out.label || selector;
 
       if (!asResource) {
-        _pendingToolAcks.push({
+        sink.acks.push({
           kind: 'docs_read', handle: ref, resourceName: record.name,
           selector: label, sourceName: record.name,
           size: text.length,
@@ -2527,9 +2631,9 @@ const TOOLS = [
 
       const name = out.resourceName || docReadResourceName(record.name, '');   // utils.js, pur
       const id = await _storeBlock('text/plain', name, utf8Encode(text), 'inline',
-        ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__read', 'Échec de stockage du texte lu.');
-      _pendingToolAcks.push({
+        ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__read', 'Échec de stockage du texte lu.');
+      sink.acks.push({
         kind: 'docs_read', handle: ref, ok: true, resourceName: name,
         // sourceName = le document LU, resourceName = l'extrait PRODUIT : c'est
         // du premier que se déduit le mot d'unité de l'ack (« Section … lue »),
@@ -2580,25 +2684,26 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },   // stocke un attachment IDB
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('docs__render_page', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const ref = String((args && args.ref) || '').trim();
-      if (!ref) return toolFail('docs__render_page', 'Handle manquant.');
+      if (!ref) return toolFailIn(sink, 'docs__render_page', 'Handle manquant.');
       const pageNum = Math.floor(Number(args && args.page));
       if (!(pageNum >= 1)) {
-        return toolFail('docs__render_page', "Numéro de page invalide (attendu un entier ≥ 1, par exemple 3).");
+        return toolFailIn(sink, 'docs__render_page', "Numéro de page invalide (attendu un entier ≥ 1, par exemple 3).");
       }
       if (classifyHandleRef(ref) === null) {
-        return toolFail('docs__render_page', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+        return toolFailIn(sink, 'docs__render_page', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
       }
       const record = resolveHandleRecord(ref, ctx);   // ctx EXPLICITE (piège 28)
-      if (!record || !record.data) return toolFail('docs__render_page', 'Handle introuvable : ' + ref + '.');
+      if (!record || !record.data) return toolFailIn(sink, 'docs__render_page', 'Handle introuvable : ' + ref + '.');
       const u8 = new Uint8Array(record.data);
       const kind = sniffDocumentKind(u8, record.name);   // utils.js, pur — aux octets
       if (kind !== 'pdf') {
         // Refus MÉTIER : seul le PDF se rend en image aujourd'hui. Le message
         // nomme la voie qui existe pour ce document plutôt que de constater.
-        return toolFail('docs__render_page', 'Seul un PDF peut être rendu en image ; ' +
+        return toolFailIn(sink, 'docs__render_page', 'Seul un PDF peut être rendu en image ; ' +
           'ce document est ' + (kind ? 'de type ' + kind : 'de format inconnu') + '. ' +
           'Utilise miaou__docs__list pour voir sa structure.');
       }
@@ -2607,25 +2712,25 @@ const TOOLS = [
       // resources.js) et dans la conversation de LA GÉNÉRATION, jamais celle
       // affichée (piège 28).
       const attId = reserveAttIdFor(ctx.convId);   // resources.js
-      if (!attId) return toolFail('docs__render_page', 'Conversation introuvable pour rattacher l\'image.');
+      if (!attId) return toolFailIn(sink, 'docs__render_page', 'Conversation introuvable pour rattacher l\'image.');
 
-      const out = await renderPdfPageImage(u8, record, pageNum);   // docs.js
+      const out = await renderPdfPageImage(u8, record, pageNum, sink);   // docs.js
       if (out.fail) return out.fail;   // ack d'échec déjà poussé par toolFail
 
       const name = pdfRenderResourceName(record.name, pageNum);   // docs.js, pur
       const b64 = dataUrlBase64Payload(out.dataUrl);              // docs.js, pur
-      if (!b64) return toolFail('docs__render_page', 'Image illisible après rendu.');
+      if (!b64) return toolFailIn(sink, 'docs__render_page', 'Image illisible après rendu.');
       const bytes = base64ToArrayBuffer(b64);                      // resources.js
       const stored = await storeAttachment(attId, 'image/png', name, bytes, 'binary',
         ctx.convId, Date.now(), Math.random, { w: out.w, h: out.h });   // resources.js
-      if (!stored) return toolFail('docs__render_page', 'Échec du stockage de l\'image rendue.');
+      if (!stored) return toolFailIn(sink, 'docs__render_page', 'Échec du stockage de l\'image rendue.');
 
       // MÊME kind que recall_attachment, DÉLIBÉRÉMENT : c'est lui qui fait que
       // resolveRecallImages (resources.js) reprend l'image aux envois ultérieurs,
       // sans un second prédicat de ré-injection à maintenir en parallèle (le
       // chemin image est unique, piège 19). `origin` ne sert qu'à l'AFFICHAGE de
       // l'ack — libellé et icône (ui.js) —, jamais au routage.
-      _pendingToolAcks.push({
+      sink.acks.push({
         kind: 'attachment_recalled', origin: 'docs_render',
         attId, resourceName: name, sourceName: record.name,
         selector: String(pageNum), mime: 'image/png', convId: ctx.convId,
@@ -2634,7 +2739,7 @@ const TOOLS = [
       // par runConversation (api.js) après les tool results. Le result ci-dessous
       // ne fait qu'annoncer l'image qui suit — un contenu image dans un
       // role:'tool' confabule (probe du brief A2).
-      _pendingImageInjections.push({ attId, dataUrl: out.dataUrl });
+      sink.images.push({ attId, dataUrl: out.dataUrl });
       // « te la montre » et pas « affichée à l'utilisateur » : c'est le DERNIER
       // texte que le modèle lit avant de recevoir les pixels, et la version
       // précédente lui désignait l'utilisateur comme destinataire — un modèle de
@@ -2732,6 +2837,7 @@ const TOOLS = [
     },
     annotations: { readOnlyHint: false, destructiveHint: false },   // écrit un record IDB
     handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
       const skillRefusal = refuseUnlessSkillRead('docs__pack', toolCtx(ctx));
       if (skillRefusal) return skillRefusal;
       const handles = args && Array.isArray(args.handles) ? args.handles : [];
@@ -2739,16 +2845,16 @@ const TOOLS = [
       const removes = args && Array.isArray(args.remove) ? args.remove : [];
       const renames = args && Array.isArray(args.rename) ? args.rename : [];
       if (!baseRef && (removes.length || renames.length)) {
-        return toolFail('docs__pack', (removes.length ? 'remove' : 'rename') +
+        return toolFailIn(sink, 'docs__pack', (removes.length ? 'remove' : 'rename') +
           ' n\'a de sens qu\'avec base : indique l\'archive à modifier.');
       }
       if (!baseRef && !handles.length) {
-        return toolFail('docs__pack', 'Aucun handle fourni : passe au moins une ressource à archiver.');
+        return toolFailIn(sink, 'docs__pack', 'Aucun handle fourni : passe au moins une ressource à archiver.');
       }
       const refuse = message => {
         // REFUS métier : ack rouge (ok:false) mais result TEXTE non-isError —
         // le modèle re-cible dans le même tour (même posture que docs__extract).
-        _pendingToolAcks.push({ kind: 'docs_pack', ok: false, message, count: handles.length });
+        sink.acks.push({ kind: 'docs_pack', ok: false, message, count: handles.length });
         return message;
       };
 
@@ -2760,10 +2866,10 @@ const TOOLS = [
       const renamedTargets = new Set();
       if (baseRef) {
         if (classifyHandleRef(baseRef) === null) {
-          return toolFail('docs__pack', 'Handle de base invalide : ' + baseRef + ' (attendu att-N, file-<id> ou res_<id>).');
+          return toolFailIn(sink, 'docs__pack', 'Handle de base invalide : ' + baseRef + ' (attendu att-N, file-<id> ou res_<id>).');
         }
         baseRecord = resolveHandleRecord(baseRef, ctx);   // ctx EXPLICITE (piège 28)
-        if (!baseRecord || !baseRecord.data) return toolFail('docs__pack', 'Handle introuvable : ' + baseRef + '.');
+        if (!baseRecord || !baseRecord.data) return toolFailIn(sink, 'docs__pack', 'Handle introuvable : ' + baseRef + '.');
         baseU8 = new Uint8Array(baseRecord.data);
         layout = parseZipLayout(baseU8);   // utils.js, pur
         if (!layout.ok) return refuse(layout.message);
@@ -2795,16 +2901,16 @@ const TOOLS = [
         // silencieusement l'ancienne laisserait le modèle croire que `path`
         // a été pris en compte alors qu'il n'aurait pas pu être fourni.
         if (!item || typeof item !== 'object' || Array.isArray(item)) {
-          return toolFail('docs__pack', 'Chaque entrée de handles doit être un objet ' +
+          return toolFailIn(sink, 'docs__pack', 'Chaque entrée de handles doit être un objet ' +
             '{ handle, path? } — reçu : ' + JSON.stringify(item) + '.');
         }
         const ref = String(item.handle == null ? '' : item.handle).trim();
-        if (!ref) return toolFail('docs__pack', 'Handle vide dans la liste.');
+        if (!ref) return toolFailIn(sink, 'docs__pack', 'Handle vide dans la liste.');
         if (classifyHandleRef(ref) === null) {
-          return toolFail('docs__pack', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
+          return toolFailIn(sink, 'docs__pack', 'Handle invalide : ' + ref + ' (attendu att-N, file-<id> ou res_<id>).');
         }
         const record = resolveHandleRecord(ref, ctx);   // ctx EXPLICITE (piège 28)
-        if (!record || !record.data) return toolFail('docs__pack', 'Handle introuvable : ' + ref + '.');
+        if (!record || !record.data) return toolFailIn(sink, 'docs__pack', 'Handle introuvable : ' + ref + '.');
         // resolveZipMemberPath (utils.js, pur) porte les quatre branches de
         // nommage ET la dedup ; en modification, resolveZipEditMemberPath y
         // ajoute la collision avec la base (remplacement ou dedup).
@@ -2839,7 +2945,7 @@ const TOOLS = [
         let ff;
         try { ff = await ensureFflate(); }   // ui.js — échec PROPAGÉ, pas dégradé
         catch (e) {
-          return toolFail('docs__pack', 'Moteur de compression indisponible : ' +
+          return toolFailIn(sink, 'docs__pack', 'Moteur de compression indisponible : ' +
             (e && e.message ? e.message : 'échec de chargement') + '.');
         }
         try {
@@ -2851,7 +2957,7 @@ const TOOLS = [
           for (const r of resolved) files[r.name] = new Uint8Array(r.record.data);
           addU8 = ff.zipSync(files, { level: 6 });
         } catch (e) {
-          return toolFail('docs__pack', 'Échec de compression : ' +
+          return toolFailIn(sink, 'docs__pack', 'Échec de compression : ' +
             (e && e.message ? e.message : 'inconnu') + '.');
         }
       }
@@ -2876,8 +2982,8 @@ const TOOLS = [
       const baseMime = baseRecord ? String(baseRecord.mime || '').split(';')[0].trim() : '';
       const mime = baseMime && baseMime !== 'application/octet-stream' ? baseMime : 'application/zip';
       const id = await _storeBlock(mime, archiveName, data, 'binary',
-                                   ctx.convId, Date.now(), Math.random);
-      if (!id) return toolFail('docs__pack', 'Échec de stockage de l\'archive.');
+                                   ctx.convId, Date.now(), Math.random, null, { sink });
+      if (!id) return toolFailIn(sink, 'docs__pack', 'Échec de stockage de l\'archive.');
 
       const ack = {
         kind: 'docs_pack', ok: true, resourceName: archiveName,
@@ -2886,7 +2992,7 @@ const TOOLS = [
       if (baseRecord) {
         ack.zipEdit = { added: resolved.length - replaced, replaced, removed: removedCount, renamed: renameMap.size };
       }
-      _pendingToolAcks.push(ack);
+      sink.acks.push(ack);
 
       // DESCRIPTEUR, jamais le contenu, et JAMAIS _makeResourceRef (piège 26c).
       // formatInlineHandleForModel ne conviendrait PAS ici : sa note « texte
@@ -3000,7 +3106,7 @@ const TOOLS = [
         reasoningEffort: effort,
       });
       if (!id) return toolFail('agent__spawn', 'Lancement impossible.');
-      _pendingToolAcks.push({ kind: 'agent_spawn', convId: id, title: intent });
+      toolAcks().push({ kind: 'agent_spawn', convId: id, title: intent });
       // Le retour NOMME les fichiers délégués avec l'alias vu par l'agent : le
       // parent doit pouvoir en reparler dans un prompt de relance, et sans cette
       // ligne il ne connaîtrait que ses propres handles (que l'agent, lui,
@@ -3037,7 +3143,7 @@ const TOOLS = [
       const conv = resolveOwnedAgent(args && args.id, toolCtx(ctx));
       if (!conv) return toolFail('agent__status', AGENT_NOT_FOUND);
       const st = agentStatus(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
       return JSON.stringify({
         id: conv.id,
         intent: conv.agentIntent || '',
@@ -3067,7 +3173,7 @@ const TOOLS = [
       const conv = resolveOwnedAgent(args && args.id, toolCtx(ctx));
       if (!conv) return toolFail('agent__result', AGENT_NOT_FOUND);
       const st = agentStatus(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_result', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_result', convId: conv.id, title: conv.agentIntent || '' });
       // Réponse lue au moment où le modèle est tenté d'attendre en boucle :
       // « tu seras prévenu » ne lui disait pas quoi faire EN ATTENDANT, et un
       // modèle qui voulait tous les résultats avant de synthétiser a rappelé
@@ -3124,7 +3230,7 @@ const TOOLS = [
         // Rien n'a été interrompu : ce qui s'est passé est une lecture d'état,
         // et l'ack le dit (agent_abort annoncerait une interruption qui n'a
         // pas eu lieu).
-        _pendingToolAcks.push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
+        toolAcks().push({ kind: 'agent_status', convId: conv.id, title: conv.agentIntent || '' });
         return 'Agent ' + conv.id + ' : déjà terminé, rien à interrompre.';
       }
       // Statut posé AVANT l'abort : deliverAgentResult, appelé depuis le finally
@@ -3133,7 +3239,7 @@ const TOOLS = [
       // qui se trouve être la bonne valeur ici, mais par coïncidence.
       setAgentTerminalStatus(conv.id, 'aborted');
       abortStream(conv.id);
-      _pendingToolAcks.push({ kind: 'agent_abort', convId: conv.id, title: conv.agentIntent || '' });
+      toolAcks().push({ kind: 'agent_abort', convId: conv.id, title: conv.agentIntent || '' });
       return 'Agent ' + conv.id + ' interrompu.';
     },
   },
@@ -3324,6 +3430,8 @@ function toolCtx(ctx) {
     spaceId: (ctx && ctx.spaceId !== undefined)
       ? ctx.spaceId
       : (typeof activeSpaceId !== 'undefined' ? activeSpaceId : DEFAULT_SPACE_ID),
+    // File du tour (AZ-0a) : gardée telle quelle, absente hors boucle d'outils.
+    sink: (ctx && ctx.sink) || undefined,
   };
 }
 
@@ -3338,25 +3446,34 @@ function toolCtx(ctx) {
 // l'écran (le plus anormal était le plus invisible). toolFail renvoie le message,
 // ce qui évite de le dupliquer entre l'ack et le tool result.
 function callInternalTool(toolName, args, ctx) {
-  const tool = TOOLS.find(t => t.name === toolName);
-  if (!tool) return { content: [{ type: 'text', text: toolFail(toolName, 'Outil inconnu : ' + toolName) }], isError: true };
-  try {
-    // ctx normalisé UNE fois ici : chaque handler le reçoit déjà résolu et n'a
-    // plus aucune raison de lire une globale (ni de garde `typeof`).
-    const text = tool.handler(args || {}, toolCtx(ctx));
-    // Handler ASYNC (ex. skills__read lit le contenu en IDB) : il renvoie une
-    // Promise<string>. On la mappe vers la forme MCP. Les handlers synchrones
-    // (tous les autres) restent synchrones → branche interne testable sans async.
-    if (text && typeof text.then === 'function') {
-      return text.then(
-        t => ({ content: [{ type: 'text', text: String(t) }], isError: false }),
-        e => ({ content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + ((e && e.message) || e)) }], isError: true })
-      );
+  // File du tour (AZ-0a) : celle du contexte, sinon celle que callTool a déjà
+  // désignée, sinon la file globale (appel direct hors boucle : tests, drawer).
+  // Le handler la reçoit dans `ctx.sink` — le code qu'il exécute APRÈS un await
+  // doit pousser là, la désignation ne couvrant que la partie synchrone.
+  const sink = (ctx && ctx.sink) || _activeToolSink || GLOBAL_TOOL_SINK;
+  return withToolSink(sink, () => {
+    const tool = TOOLS.find(t => t.name === toolName);
+    if (!tool) return { content: [{ type: 'text', text: toolFail(toolName, 'Outil inconnu : ' + toolName) }], isError: true };
+    try {
+      // ctx normalisé UNE fois ici : chaque handler le reçoit déjà résolu et n'a
+      // plus aucune raison de lire une globale (ni de garde `typeof`).
+      let hctx = toolCtx(ctx);
+      if (hctx.sink !== sink) hctx = Object.assign({}, hctx, { sink });
+      const text = tool.handler(args || {}, hctx);
+      // Handler ASYNC (ex. skills__read lit le contenu en IDB) : il renvoie une
+      // Promise<string>. On la mappe vers la forme MCP. Les handlers synchrones
+      // (tous les autres) restent synchrones → branche interne testable sans async.
+      if (text && typeof text.then === 'function') {
+        return text.then(
+          t => ({ content: [{ type: 'text', text: String(t) }], isError: false }),
+          e => ({ content: [{ type: 'text', text: toolFailIn(sink, toolName, 'Erreur outil ' + toolName + ' : ' + ((e && e.message) || e)) }], isError: true })
+        );
+      }
+      return { content: [{ type: 'text', text: String(text) }], isError: false };
+    } catch (e) {
+      return { content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + e.message) }], isError: true };
     }
-    return { content: [{ type: 'text', text: String(text) }], isError: false };
-  } catch (e) {
-    return { content: [{ type: 'text', text: toolFail(toolName, 'Erreur outil ' + toolName + ' : ' + e.message) }], isError: true };
-  }
+  });
 }
 
 // Point d'entrée unique de dispatch. Splitte le nom canonique sur
@@ -3375,6 +3492,12 @@ function callInternalTool(toolName, args, ctx) {
 // (avec miaou_intent) restent dans l'objet référencé par api.js → stockés dans
 // entry.args via onEnrichLastAck → réinjectés tels quels aux tours suivants.
 function callTool(name, args, ctx) {
+  // File du tour (AZ-0a) : celle de la boucle (ctx.sink), désignée pendant
+  // toute la partie synchrone de l'appel (cf. toolSink, tools.js).
+  const sink = (ctx && ctx.sink) || _activeToolSink || GLOBAL_TOOL_SINK;
+  return withToolSink(sink, () => callToolIn(sink, name, args, ctx));
+}
+function callToolIn(sink, name, args, ctx) {
   const parsed = parseToolName(name);
   // Le REGISTRE tranche, pas la forme du nom : depuis que des outils internes
   // portent un sous-namespace (`memory__`, `conv__`, `resource__`, lot P), le
@@ -3389,7 +3512,7 @@ function callTool(name, args, ctx) {
     delete cleanArgs.miaou_intent;
     // Repère la position AVANT l'appel, pour savoir si CE handler a poussé un
     // ack (length > baseAcks).
-    const baseAcks = _pendingToolAcks.length;
+    const baseAcks = sink.acks.length;
     const result = callInternalTool(internalName, cleanArgs, ctx);
     // Tout appel interne laisse UN ack à lui : s'il n'en a poussé aucun, on en
     // pose un neutre. Sans lui, `onEnrichLastAck` (main.js, agents.js), qui
@@ -3401,12 +3524,14 @@ function callTool(name, args, ctx) {
     // seulement, l'intent : posé sur l'ack de CE handler, neutre compris.
     // La plupart des handlers poussent leur ack de façon synchrone ; certains
     // (ex. skills__read) ne le poussent qu'après résolution de leur Promise —
-    // les deux gestes attendent alors cette résolution.
+    // les deux gestes attendent alors cette résolution. Ils portent sur la file
+    // de CET appel (`sink`), que la résolution ne peut plus retrouver autrement :
+    // une autre génération a pu tourner pendant l'await (AZ-0a).
     const settle = () => {
-      if (_pendingToolAcks.length <= baseAcks) {
-        _pendingToolAcks.push({ kind: 'tool_called', name: 'miaou__' + internalName });
+      if (sink.acks.length <= baseAcks) {
+        sink.acks.push({ kind: 'tool_called', name: 'miaou__' + internalName });
       }
-      if (intent != null) updateLastPendingToolAck({ intent }, baseAcks);
+      if (intent != null) updateLastPendingToolAck({ intent }, baseAcks, sink);
     };
     if (result && typeof result.then === 'function') {
       return result.then(r => { settle(); return r; });
@@ -3444,11 +3569,11 @@ function callTool(name, args, ctx) {
   // entre la résolution du serveur et l'appel, et non dans un handler : un outil
   // distant n'en a pas, et rien d'autre ne se tranche avant lui.
   const refusal = mcpRemoteSkillGateRefusal(server.name, remoteToolRequiresSkill(fullName),
-    mcpSkillCatalogues(), toolConvThread(toolCtx(ctx).convId), _pendingToolAcks);
+    mcpSkillCatalogues(), toolConvThread(toolCtx(ctx).convId), sink.acks);
   if (refusal) {
     const ack = { kind: 'tool_failed', name: fullName, message: refusal, error: true };
     if (intent != null) ack.intent = intent;
-    _pendingToolAcks.push(ack);
+    sink.acks.push(ack);
     return { content: [{ type: 'text', text: refusal }], isError: true };
   }
   const serverArgs = args ? Object.assign({}, args) : {};

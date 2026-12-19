@@ -337,6 +337,137 @@ describe('callTool : un handler interne sans ack reçoit un ack tool_called', fu
   });
 });
 
+// File du tour par boucle d'outils (AZ-0a). Avant, les acks d'un tour vivaient
+// dans une file GLOBALE : pendant l'await d'un outil async de A, le tour d'une
+// génération B la vidait dans son fil, et `settle` de A posait un tool_called
+// parasite. Le runner n'attend pas les promesses : un thenable SYNCHRONE, résolu
+// à la main, reproduit l'entrelacement (A attend, B passe, A reprend).
+describe('callTool : la file du tour suit l\'appel, pas la page (AZ-0a)', function() {
+  function syncDeferred() {
+    var subs = [], settled = false, value;
+    var promise = {
+      then: function (onF) {
+        var child = syncDeferred();
+        var run = function (v) { child.resolve(onF ? onF(v) : v); };
+        if (settled) run(value); else subs.push(run);
+        return child.promise;
+      },
+    };
+    return { promise: promise, resolve: function (v) {
+      settled = true; value = v; subs.forEach(function (f) { f(v); });
+    } };
+  }
+  function withFakeTool(name, handler, fn) {
+    TOOLS.push({ name: name, description: '', inputSchema: { type: 'object', properties: {} }, handler: handler });
+    try { fn(); } finally {
+      for (var i = TOOLS.length - 1; i >= 0; i--) if (TOOLS[i].name === name) TOOLS.splice(i, 1);
+    }
+  }
+  it('un appel porteur d\'une file y pousse son ack, rien dans la file globale', function() {
+    localStorage.clear();
+    clearPendingToolAcks();
+    var sink = createToolSink();
+    callTool('memory__create', { content: 'un fait', miaou_intent: 'intent-un' }, { sink: sink });
+    expect(getPendingToolAcks().length).toBe(0);
+    expect(sink.acks.length).toBe(1);
+    expect(sink.acks[0].kind).toBe('memory_create');
+    expect(sink.acks[0].intent).toBe('intent-un');
+  });
+  it('le handler reçoit la file de l\'appel dans son ctx', function() {
+    var seen = null;
+    var sink = createToolSink();
+    withFakeTool('test__ctxsink', function (args, ctx) { seen = ctx.sink; return 'ok'; }, function () {
+      callTool('miaou__test__ctxsink', {}, { convId: 'c1', spaceId: 's1', sink: sink });
+    });
+    expect(seen === sink).toBe(true);
+  });
+  it('A attend, B passe un tour, A reprend : chaque trace reste dans sa file', function() {
+    localStorage.clear();
+    clearPendingToolAcks();
+    var gate = syncDeferred();
+    var sinkA = createToolSink(), sinkB = createToolSink();
+    withFakeTool('test__slow', function (args, ctx) {
+      var held = sinkOf(ctx);
+      return gate.promise.then(function () { held.acks.push({ kind: 'test_slow' }); return 'fini'; });
+    }, function () {
+      // Tour de A : un outil synchrone, puis l'outil lent.
+      callTool('memory__create', { content: 'fait de A', miaou_intent: 'liste-A' }, { sink: sinkA });
+      var pendingA = callTool('miaou__test__slow', { miaou_intent: 'lent-A' }, { sink: sinkA });
+      // Tour complet de B pendant l'attente de A, puis vidage de SA file.
+      callTool('memory__create', { content: 'fait de B', miaou_intent: 'liste-B' }, { sink: sinkB });
+      var drainedB = drainToolAcks(sinkB);
+      expect(drainedB.length).toBe(1);
+      expect(drainedB[0].intent).toBe('liste-B');
+      // A reprend.
+      gate.resolve();
+      expect(typeof pendingA.then).toBe('function');
+    });
+    var kindsA = sinkA.acks.map(function (a) { return a.kind; }).join(',');
+    expect(kindsA).toBe('memory_create,test_slow');
+    expect(sinkA.acks[1].intent).toBe('lent-A');
+    expect(getPendingToolAcks().length).toBe(0);
+  });
+  it('un handler synchrone qui marque son ack sans nommer de file vise celle de l\'appel', function() {
+    clearPendingToolAcks();
+    var sink = createToolSink();
+    withFakeTool('test__mark', function () {
+      toolAcks().push({ kind: 'files_read' });
+      updateLastPendingToolAck({ error: true });   // geste de files__read (vision absente)
+      return 'non présentable';
+    }, function () {
+      callTool('miaou__test__mark', {}, { sink: sink });
+    });
+    expect(sink.acks.length).toBe(1);
+    expect(sink.acks[0].error).toBe(true);
+    expect(getPendingToolAcks().length).toBe(0);
+  });
+  it('enrichissement borné sur la file de l\'appel (updateLastPendingToolAck)', function() {
+    var sink = createToolSink();
+    sink.acks.push({ kind: 'k1' });
+    updateLastPendingToolAck({ intent: 'x' }, undefined, sink);
+    expect(sink.acks[0].intent).toBe('x');
+    updateLastPendingToolAck({ intent: 'y' }, 1, sink);
+    expect(sink.acks[0].intent).toBe('x');
+  });
+  it('trace poussée hors section pendant une boucle ouverte : erreur console, file globale', function() {
+    clearPendingToolAcks();
+    var realError = console.error;
+    var logged = 0;
+    console.error = function () { logged++; };
+    try {
+      toolAcks().push({ kind: 'hors_boucle' });
+      expect(logged).toBe(0);
+      noteToolLoopOpen();
+      try { toolAcks().push({ kind: 'oubli' }); } finally { noteToolLoopClosed(); }
+      expect(logged).toBe(1);
+      // Désignée, la file est servie sans bruit.
+      noteToolLoopOpen();
+      var sink = createToolSink();
+      try { withToolSink(sink, function () { toolAcks().push({ kind: 'designee' }); }); } finally { noteToolLoopClosed(); }
+      expect(logged).toBe(1);
+      expect(sink.acks.length).toBe(1);
+    } finally { console.error = realError; }
+    var kinds = getPendingToolAcks().map(function (a) { return a.kind; }).join(',');
+    expect(kinds).toBe('hors_boucle,oubli');
+    clearPendingToolAcks();
+  });
+  it('vidages : la file de la boucle, sans toucher la globale', function() {
+    clearPendingToolAcks();
+    clearPendingToolBlocks();
+    clearPendingImageInjections();
+    var sink = createToolSink();
+    sink.acks.push({ kind: 'a' });
+    sink.blocks.push({ type: 'image' }, { type: 'image' });
+    sink.images.push({ attId: 'att-1' });
+    expect(pendingToolBlockCount(sink)).toBe(2);
+    expect(drainToolAcks(sink).length).toBe(1);
+    expect(drainToolBlocks(sink).length).toBe(2);
+    expect(drainImageInjections(sink).length).toBe(1);
+    expect(sink.acks.length + sink.blocks.length + sink.images.length).toBe(0);
+    expect(pendingToolBlockCount()).toBe(0);
+  });
+});
+
 // Champ de traçage (miaou_intent) : ajouté par MIAOU aux schémas, il ne doit
 // pas distinguer deux appels par ailleurs identiques dans la borne de
 // répétition.

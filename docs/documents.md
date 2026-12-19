@@ -43,7 +43,7 @@ ce contrôle à chaque ajout.**
 Ce n'est **pas** « `docs.js` n'appelle que `utils.js` ». Le domaine s'appuie sur
 des fonctions déclarées **plus bas** dans `JS_ORDER`, toutes depuis des corps de
 fonction (runtime, après chargement complet) — c'est légal et voulu :
-`toolFail`, `_pendingToolAcks` et `docsUnsupportedFormatMessage` (`tools.js`),
+`toolFailIn`, `toolSink` et `docsUnsupportedFormatMessage` (`tools.js`),
 `humanSize` (`resources.js`), les lazy-loads `ensure*` et — depuis le lot AD —
 les entrées du worker de parsing `parseXlsxInWorker`/`parseDocxInWorker`
 (`ui.js`). Un grep
@@ -450,7 +450,7 @@ la lui montre. Ce n'est **pas de l'OCR** : MIAOU rend, le modèle lit. C'est un
 - **Une page rendue EMPRUNTE LE CHEMIN DES PIÈCES JOINTES, et c'est ce qui fait
   tout tenir.** Le record est créé par `storeAttachment` (donc porteur d'un
   `attId`), l'ack porte `kind: 'attachment_recalled'`, et les pixels partent par
-  `_pendingImageInjections` — exactement comme `recall_attachment`. Il n'y a
+  la file d'injections d'image du tour (`sink.images`) — exactement comme `recall_attachment`. Il n'y a
   qu'**un seul** chemin d'entrée d'image dans le contexte (piège 19), et il est
   adressé par `attId` : `resolveRecallImages` cherche
   `getCachedRecordByAttId(m.attId, m.convId)`. Un `res_…` de classe `binary`

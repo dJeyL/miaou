@@ -1214,6 +1214,8 @@ async function streamCompletion(messages, opts) {
 //         onHalt(leadIn, question, {usage}) [outil halting], onError(msg).
 // {usage} : usage API du DERNIER tour reçu (Bbis) — jamais sommé sur l'échange,
 // tolère null (backend sans stream_options.include_usage).
+// `sink` (onEarlyAcks, onToolAcks, onEnrichLastAck) : la file du tour de CETTE
+// boucle (createToolSink, tools.js) — le hook y vide les acks et les blocs.
 // h.model (optionnel) : modèle à utiliser pour cet échange (override conv).
 // h.noTools (optionnel) : omet `tools` de streamCompletion — utilisé par la
 // continuation d'une réponse tronquée (feature C, dispatchSend/main.js) : on ne
@@ -1223,7 +1225,19 @@ async function streamCompletion(messages, opts) {
 // Résultat d'un appel d'outil que le Stop a devancé (relecture A6).
 const TOOL_NOT_RUN_AFTER_STOP = 'Non exécuté : l\'utilisateur a arrêté la génération avant cet appel.';
 
+// Boucle d'outils OUVERTE pendant tout l'échange (AZ-0a) : c'est la condition
+// du signalement d'une trace poussée hors de sa file (toolSink, tools.js).
+// Garde `typeof` : le runner évalue api.js sans tools.js.
 async function runConversation(messages, hooks) {
+  if (typeof noteToolLoopOpen === 'function') noteToolLoopOpen();
+  try {
+    return await runConversationLoop(messages, hooks);
+  } finally {
+    if (typeof noteToolLoopClosed === 'function') noteToolLoopClosed();
+  }
+}
+
+async function runConversationLoop(messages, hooks) {
   const h = hooks || {};
   // Borne de répétition, par échange : clé nom + ':' + arguments bruts → nombre
   // d'appels déjà servis (voir plus bas, pas 'nom:id'/'nom:since' — deux appels
@@ -1249,13 +1263,18 @@ async function runConversation(messages, hooks) {
   // génération propriétaire, donc figé pour toute la boucle — y compris après un
   // changement de conversation ou d'Espace côté écran. Repli sur l'état d'écran
   // hors génération (h.gen absent : drawer d'outils, tests).
+  //
+  // File du tour (AZ-0a) : acks, blocs non-texte et injections d'image de CETTE
+  // boucle, et d'elle seule. Elle voyage dans le contexte (`sink`) jusqu'aux
+  // handlers, et les hooks la reçoivent pour la vider. Avant, les trois files
+  // étaient globales : une autre génération qui finissait son tour pendant
+  // l'await d'un outil d'ici vidait nos traces dans SON fil, et sa boucle
+  // purgeait au démarrage l'injection d'image en attente ici. Fraîche à chaque
+  // échange, elle n'a rien à purger. Sans tools.js (runner), pas de file.
+  const toolSinkOfRun = typeof createToolSink === 'function' ? createToolSink() : undefined;
   const toolExecContext = h.gen
-    ? { convId: h.gen.convId, spaceId: h.gen.spaceId }
-    : undefined;
-  // Filet : purge toute injection image résiduelle (brief A2) d'un échange
-  // précédent avorté avant le drain (le handler push et la boucle draine dans la
-  // même itération synchrone, mais on ne laisse rien traîner entre échanges).
-  if (typeof clearPendingImageInjections === 'function') clearPendingImageInjections();
+    ? { convId: h.gen.convId, spaceId: h.gen.spaceId, sink: toolSinkOfRun }
+    : (toolSinkOfRun ? { sink: toolSinkOfRun } : undefined);
   // raisonnement accumulé sur tout l'échange (les tours tool_calls peuvent en
   // produire avant l'appel d'outil) ; relayé en live avec ce préfixe.
   let reasoningAcc = '';
@@ -1396,13 +1415,14 @@ async function runConversation(messages, hooks) {
           // Trace UI du refus : sans elle, l'appel ne laisserait AUCUN ack dans
           // le fil (aucun handler n'a tourné). Ack tool_failed rouge
           // + enrichissement standard (args/result/ts/group) pour la fidélité
-          // reload/export. isMcp: false — l'ack est poussé dans
-          // _pendingToolAcks quel que soit l'outil visé, jamais dans le
+          // reload/export. isMcp: false — l'ack est poussé dans la file du
+          // tour quel que soit l'outil visé, jamais dans le
           // chemin earlyRendered. Garde typeof : le test runner évalue api.js
           // sans tools.js (cf. internResourcesFromResult plus bas).
           if (typeof pushRepeatLimitAck === 'function') {
-            pushRepeatLimitAck(tc.function.name, out);
+            pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
+              sink: toolSinkOfRun,
               isMcp: false,
               name: tc.function.name,
               args,
@@ -1420,16 +1440,16 @@ async function runConversation(messages, hooks) {
           // garde son résultat (invariant du backend) et un ack.
           out = TOOL_NOT_RUN_AFTER_STOP;
           if (typeof pushRepeatLimitAck === 'function') {
-            pushRepeatLimitAck(tc.function.name, out);
+            pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
-              isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
+              sink: toolSinkOfRun, isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
             });
           }
         } else {
           const bgTask = bgActivityStart('outil…');
           try {
-            // Pour les outils distants, callRemoteTool pousse l'ack dans
-            // _pendingToolAcks de manière synchrone (avant son premier await).
+            // Pour les outils distants, callRemoteTool pousse l'ack dans la
+            // file du tour de manière synchrone (avant son premier await).
             // On démarre l'appel, on vide immédiatement les acks en attente
             // (onEarlyAcks), puis on attend la réponse : l'ack s'affiche PENDANT
             // le round-trip réseau, pas seulement après.
@@ -1438,15 +1458,15 @@ async function runConversation(messages, hooks) {
             // lui, un outil scopé lancé par une génération détachée répondrait
             // dans le référentiel de la conversation AFFICHÉE (piège 18).
             const toolPromise = callTool(tc.function.name, args, toolExecContext);
-            // isMcp = appel d'un serveur MCP DISTANT — déterminé par le préfixe du
-            // nom (serveur ≠ 'miaou'/''), pas par le type de retour : un outil
-            // interne ASYNC (ex. miaou__skills__read) renvoie aussi une Promise mais
-            // n'est pas distant. Le distinguer par le nom évite de router son ack
-            // dans le chemin MCP (onEarlyAcks/earlyRendered).
-            const isMcp = (function () {
-              const p = parseToolName(tc.function.name).serverPrefix;
-              return p !== '' && p !== 'miaou';
-            })();
+            // isMcp = appel d'un serveur MCP DISTANT — déterminé par le NOM, pas
+            // par le type de retour : un outil interne ASYNC (ex.
+            // miaou__skills__read) renvoie aussi une Promise mais n'est pas
+            // distant. Et par le registre, comme callTool, pas par le seul
+            // préfixe : un interne appelé NU (`js__eval`) a le préfixe `js`
+            // (isRemoteToolCall, utils.js). Garde `typeof` : le test runner
+            // évalue api.js sans tools.js, donc sans TOOLS.
+            const isMcp = isRemoteToolCall(tc.function.name,
+              typeof TOOLS !== 'undefined' ? TOOLS : []);
             // `args` passés DÈS l'émission : ce sont les arguments ORIGINAUX du
             // tool_call, ceux-là mêmes que `onEnrichLastAck` posera à la réponse
             // — donc aucune seconde source, et aucune valeur qui changerait sous
@@ -1458,7 +1478,7 @@ async function runConversation(messages, hooks) {
             // `content_b64` de plusieurs Mo, que l'inspecteur afficherait. La
             // doctrine existante veut que l'ack porte les args non inflés (cf.
             // callDocsInflatedRemoteTool) ; api.js est le seul endroit qui les a.
-            if (h.onEarlyAcks && isMcp) h.onEarlyAcks({ args });
+            if (h.onEarlyAcks && isMcp) h.onEarlyAcks({ args, sink: toolSinkOfRun });
             const rawResult = await toolPromise;
             // Interception ressources : stocke les blocs non-textuels dans IDB,
             // réécrit rawResult.content avec des références. Même contexte que l'outil lui-même — la
@@ -1477,7 +1497,7 @@ async function runConversation(messages, hooks) {
               const ictx = (typeof toolCtx === 'function')
                 ? toolCtx(toolExecContext)
                 : (toolExecContext || {});
-              await internResourcesFromResult(rawResult, ictx.convId, Date.now, Math.random);
+              await internResourcesFromResult(rawResult, ictx.convId, Date.now, Math.random, toolSinkOfRun);
             }
             // `webMeta` (lot AI) : métadonnées de page que l'outil a posées
             // dans le `_meta` de son résultat, hors `content` — donc hors
@@ -1498,8 +1518,9 @@ async function runConversation(messages, hooks) {
             // Enrichit l'ack de ce tool_call avec les champs nécessaires à la
             // réinjection cross-turn (args, result aplati, ts, group). Pour les
             // outils distants l'ack est déjà dans earlyRendered ; pour les
-            // outils internes il est encore dans _pendingToolAcks.
+            // outils internes il est encore dans la file du tour.
             if (h.onEnrichLastAck) h.onEnrichLastAck({
+              sink: toolSinkOfRun,
               isMcp,
               name: tc.function.name,
               args,
@@ -1555,7 +1576,7 @@ async function runConversation(messages, hooks) {
       }
 
       // Brief A2 — ré-injection image intra-échange. Un recall_attachment
-      // sur une image a empilé { dataUrl, attId } dans _pendingImageInjections
+      // sur une image a empilé { dataUrl, attId } dans la file d'injections du tour (`sink.images`)
       // (tools.js) ; on pousse pour chacune un message user SYNTHÉTIQUE porteur
       // de la part image, APRÈS tous les tool results du tour, pour que la
       // relance ci-dessous (continue) le fasse voir au modèle. Sans ça, le
@@ -1563,9 +1584,8 @@ async function runConversation(messages, hooks) {
       // confabulerait. Même forme de content parts que expandThread (envois
       // ultérieurs) — un seul contrat de message image. Accès défensif : le
       // registre n'existe pas dans le test runner qui évalue api.js seul.
-      if (typeof getPendingImageInjections === 'function') {
-        const injections = getPendingImageInjections();
-        clearPendingImageInjections();
+      if (typeof drainImageInjections === 'function') {
+        const injections = drainImageInjections(toolSinkOfRun);
         for (const inj of injections) {
           messages.push({ role: 'user', content: [
             { type: 'text', text: '[Contenu de la pièce jointe ' + (inj.attId || '') + ' ré-injecté :]' },
@@ -1578,7 +1598,7 @@ async function runConversation(messages, hooks) {
       // les vidanger MAINTENANT (avant la réponse finale du tour suivant), pour
       // qu'ils s'affichent au-dessus de la réponse et au fil des tours. api.js
       // reste DOM-free : le hook vit dans main.js.
-      if (h.onToolAcks) h.onToolAcks({ usage: result.usage });
+      if (h.onToolAcks) h.onToolAcks({ usage: result.usage, sink: toolSinkOfRun });
 
       // Interjections utilisateur (lot Q) — drain B, à la frontière de tour :
       // les messages tapés PENDANT la génération sont résolus côté main.js

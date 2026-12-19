@@ -1438,6 +1438,109 @@ describe('agent__spawn délègue des fichiers (X-1b, bout en bout)', function() 
   });
 });
 
+describe('écriture dans un fichier délégué : seule une ressource de session se prolonge', function() {
+  // Un alias délégué a la forme d'un res_…, donc passe la garde de FAMILLE de
+  // resource__append et de js__eval/output_handle. La garde doit porter sur le
+  // RECORD : une pièce jointe (figée) et un fichier de bibliothèque (dépôt de
+  // l'utilisateur) déléguées restent en lecture seule.
+  var savedPut;
+  function setup() {
+    localStorage.clear();
+    _activeGenerations.clear();
+    _pendingToolAcks.length = 0;
+    savedPut = putResource;
+    putResource = function(rec) { return Promise.resolve(rec.id); };
+    _resourceCache['att_wr1'] = { id: 'att_wr1', attId: 'att-1', conversationId: 'p1',
+      class: 'inline', mime: 'text/plain', name: 'piece.txt', size: 3, data: utf8Encode('abc') };
+    _resourceCache['file_wr2'] = { id: 'file_wr2', kind: 'library', spaceId: 'default',
+      class: 'inline', mime: 'text/plain', name: 'biblio.txt', size: 3, data: utf8Encode('abc') };
+    _resourceCache['res_wr3'] = { id: 'res_wr3', conversationId: 'p1',
+      class: 'inline', mime: 'text/plain', name: 'sortie.txt', size: 3, data: utf8Encode('abc') };
+    saveConversation({ id: 'p1', title: 'p', timestamp: 1, messages: [agentsSkillReadAck()], spaceId: 'default' });
+    var out = callInternalTool('agent__spawn',
+      { prompt: 'x', intent: 'y', attachments: ['att-1', 'file-wr2', 'res_wr3'] },
+      { convId: 'p1', spaceId: 'default' }).content[0].text;
+    return out.match(/identifiant : (\S+?)\./)[1];
+  }
+  function teardown() {
+    putResource = savedPut;
+    delete _resourceCache['att_wr1'];
+    delete _resourceCache['file_wr2'];
+    delete _resourceCache['res_wr3'];
+    _pendingToolAcks.length = 0;
+    _activeGenerations.clear();
+  }
+  function append(agentId, alias) {
+    return runAsync(callInternalTool('resource__append', { id: alias, content: 'XYZ' },
+      { convId: agentId, spaceId: 'default' }));
+  }
+
+  it('resource__append refuse une pièce jointe déléguée, en la nommant', function() {
+    var id = setup();
+    var r = append(id, 'res_wr1');
+    expect(utf8Decode(_resourceCache['att_wr1'].data)).toBe('abc');
+    expect(r.content[0].text).toContain('piece.txt');
+    expect(_pendingToolAcks.some(function(a) { return a.kind === 'tool_failed'; })).toBe(true);
+    teardown();
+  });
+
+  it('resource__append refuse un fichier de bibliothèque délégué, en le nommant', function() {
+    var id = setup();
+    var r = append(id, 'res_wr2');
+    expect(utf8Decode(_resourceCache['file_wr2'].data)).toBe('abc');
+    expect(r.content[0].text).toContain('biblio.txt');
+    expect(_pendingToolAcks.some(function(a) { return a.kind === 'tool_failed'; })).toBe(true);
+    teardown();
+  });
+
+  it('resource__append prolonge toujours une ressource de session déléguée (déléguer, c\'est confier)', function() {
+    var id = setup();
+    append(id, 'res_wr3');
+    expect(utf8Decode(_resourceCache['res_wr3'].data)).toBe('abcXYZ');
+    teardown();
+  });
+
+  it('js__eval refuse un output_handle délégué hors ressource de session, AVANT d\'exécuter', function() {
+    var id = setup();
+    var calls = 0;
+    var savedRun = runInQuickJs;
+    runInQuickJs = function() { calls++; return Promise.resolve({ ok: true, output: '', emitted: 'XYZ' }); };
+    _pendingToolAcks.push({ kind: 'skill_read', slug: 'js-eval' });   // garde « skill lue d'abord »
+    try {
+      var lib = callInternalTool('js__eval', { code: 'emit("XYZ")', output_handle: 'res_wr2' },
+        { convId: id, spaceId: 'default' });
+      if (lib && typeof lib.then === 'function') lib = runAsync(lib);
+      var att = callInternalTool('js__eval', { code: 'emit("XYZ")', output_handle: 'res_wr1' },
+        { convId: id, spaceId: 'default' });
+      if (att && typeof att.then === 'function') att = runAsync(att);
+      expect(calls).toBe(0);
+      expect(lib.content[0].text).toContain('biblio.txt');
+      expect(att.content[0].text).toContain('piece.txt');
+      expect(utf8Decode(_resourceCache['file_wr2'].data)).toBe('abc');
+      expect(utf8Decode(_resourceCache['att_wr1'].data)).toBe('abc');
+    } finally {
+      runInQuickJs = savedRun;
+      teardown();
+    }
+  });
+});
+
+describe('appendTextToRecord : la garde porte sur le record, quel que soit le handle', function() {
+  it('pièce jointe et fichier de bibliothèque refusés, nommés ; ressource de session acceptée', function() {
+    var att = appendTextToRecord({ id: 'att_a', attId: 'att-1', name: 'pj.txt', data: utf8Encode('a') }, 'b');
+    expect(att.ok).toBe(false);
+    expect(att.message).toContain('pj.txt');
+    var lib = appendTextToRecord({ id: 'file_a', kind: 'library', name: 'lib.txt', data: utf8Encode('a') }, 'b');
+    expect(lib.ok).toBe(false);
+    expect(lib.message).toContain('lib.txt');
+    expect(appendTextToRecord({ id: 'res_a', name: 'r.txt', data: utf8Encode('a') }, 'b').ok).toBe(true);
+  });
+  it('un res_… rappelé par recall_attachment (attId posé) reste une ressource de session', function() {
+    var rec = { id: 'res_b', attId: 'att-3', name: 'r.txt', data: utf8Encode('a') };
+    expect(appendTextToRecord(rec, 'b').ok).toBe(true);
+  });
+});
+
 describe('isFinishedAgentConv — cause (b) du readonly (X-1e)', function() {
   function setup() {
     localStorage.clear();

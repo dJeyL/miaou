@@ -29,7 +29,7 @@
 // Ce n'est PAS « docs.js n'appelle que utils.js ». Le domaine s'appuie sur des
 // fonctions déclarées PLUS BAS dans JS_ORDER, toutes depuis des corps de
 // fonction (runtime, après chargement complet) — c'est légal et voulu :
-//   - tools.js : toolFail, _pendingToolAcks, docsUnsupportedFormatMessage ;
+//   - tools.js : toolFailIn, toolSink, docsUnsupportedFormatMessage ;
 //   - resources.js : humanSize ;
 //   - ui.js : ensureFflate / ensurePdfJs / ensureSheetJs, et depuis le lot AD
 //     les entrées du worker de parsing (parseXlsxInWorker / parseDocxInWorker).
@@ -1547,10 +1547,10 @@ function nativeDocKinds() {
 // Pousse son ack lui-même : chaque lecteur est responsable de la trace qu'il
 // laisse, parce que ce qu'il y a d'intéressant à tracer dépend du format (un
 // nombre de membres ici, un nombre de pages pour un PDF).
-function listZipDocument(u8, record, ref) {
+function listZipDocument(u8, record, ref, sink) {
   const entries = parseZipCentralDirectory(u8);   // utils.js, pur
-  if (!entries) return toolFail('docs__list', docsUnsupportedFormatMessage(record));
-  _pendingToolAcks.push({
+  if (!entries) return toolFailIn(sink, 'docs__list', docsUnsupportedFormatMessage(record));
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name,
     count: entries.filter(e => !e.directory).length,
   });
@@ -1570,12 +1570,12 @@ function listZipDocument(u8, record, ref) {
 // Rend { doc } ou { fail } — jamais d'exception : les appelants sont des
 // lecteurs de DOC_READERS, et un throw y remonterait en « erreur outil »
 // technique alors qu'un PDF protégé est un refus métier ordinaire.
-async function openPdfDocument(u8, record, toolName) {
+async function openPdfDocument(u8, record, toolName, sink) {
   let lib;
   try {
     lib = await ensurePdfJs();   // ui.js — résout « pdf.js prêt, worker compris »
   } catch (e) {
-    return { fail: toolFail(toolName, 'Moteur de lecture PDF indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Moteur de lecture PDF indisponible : ' +
       ((e && e.message) || 'chargement impossible') + '. Le chargement se fait depuis un CDN : ' +
       'sans réseau, MIAOU ne peut pas ouvrir de PDF.') };
   }
@@ -1589,13 +1589,13 @@ async function openPdfDocument(u8, record, toolName) {
       // Refus MÉTIER : result texte non-isError (le modèle doit pouvoir le dire
       // à l'utilisateur sans que la boucle d'outils soit coupée), ack rouge via
       // ok:false — même posture que decideZipMemberExtraction (piège 25).
-      _pendingToolAcks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
+      (sink || toolSink()).acks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
         resourceName: record && record.name,
         message: 'PDF protégé par mot de passe' });
       return { fail: 'PDF protégé par mot de passe : MIAOU ne peut pas l\'ouvrir. ' +
         'Demande à l\'utilisateur une version non protégée.' };
     }
-    return { fail: toolFail(toolName, 'PDF illisible : ' +
+    return { fail: toolFailIn(sink, toolName, 'PDF illisible : ' +
       ((e && e.message) || 'structure invalide') + '.') };
   }
 }
@@ -1675,8 +1675,8 @@ function outlinePageFromIndex(idx) {
 // (« résoudre les N premières ») avait été envisagée puis abandonnée : elle
 // aurait coûté un message de troncature et un sommaire hétérogène pour
 // économiser une milliseconde.
-async function listPdfDocument(u8, record, ref) {
-  const opened = await openPdfDocument(u8, record, 'docs__list');
+async function listPdfDocument(u8, record, ref, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
   const doc = opened.doc;
   try {
@@ -1715,7 +1715,7 @@ async function listPdfDocument(u8, record, ref) {
       flat[i].page = resolved[i];
       delete flat[i].dest;   // formatPdfListing ne lit que level/title/page
     }
-    _pendingToolAcks.push({
+    (sink || toolSink()).acks.push({
       kind: 'docs_list', handle: ref, resourceName: record.name, count: pages,
     });
     return formatPdfListing({          // pur, plus haut dans ce fichier
@@ -1790,15 +1790,15 @@ function dataUrlBase64Payload(dataUrl) {
 // La dégradation d'échelle re-rend sur un canvas NEUF à chaque tour : réutiliser
 // le précédent laisserait les pixels de l'échelle supérieure sous une page
 // transparente.
-async function renderPdfPageImage(u8, record, pageNum) {
-  const opened = await openPdfDocument(u8, record, 'docs__render_page');
+async function renderPdfPageImage(u8, record, pageNum, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__render_page', sink);
   if (opened.fail) return { fail: opened.fail };
   const doc = opened.doc;
   try {
     const total = doc.numPages;
     const n = Math.floor(Number(pageNum) || 0);
     if (!(n >= 1 && n <= total)) {
-      return { fail: toolFail('docs__render_page', 'Page ' + (pageNum == null ? '?' : pageNum) +
+      return { fail: toolFailIn(sink, 'docs__render_page', 'Page ' + (pageNum == null ? '?' : pageNum) +
         ' hors document (' + total + (total > 1 ? ' pages).' : ' page).')) };
     }
     const page = await doc.getPage(n);
@@ -1817,7 +1817,7 @@ async function renderPdfPageImage(u8, record, pageNum) {
       // Toutes les échelles débordent : REFUS explicite plutôt que de pousser
       // 4 Mo+ dans le contexte (doctrine du cap js__eval, piège 25 — refuser,
       // jamais tronquer). Le message dit le poids ET la sortie.
-      return { fail: toolFail('docs__render_page', 'Page ' + n + ' trop lourde à rendre : ' +
+      return { fail: toolFailIn(sink, 'docs__render_page', 'Page ' + n + ' trop lourde à rendre : ' +
         Math.round(last.dataUrl.length / 1024 / 1024) + ' Mo même à la plus basse résolution, ' +
         'au-delà de la limite de ' + Math.round(PDF_RENDER_MAX_B64 / 1024 / 1024) + ' Mo. ' +
         'Essaie une autre page, ou lis son texte avec miaou__docs__read.') };
@@ -1825,7 +1825,7 @@ async function renderPdfPageImage(u8, record, pageNum) {
       try { page.cleanup(); } catch (e) { /* rien à rattraper */ }
     }
   } catch (e) {
-    return { fail: toolFail('docs__render_page', 'Rendu impossible : ' +
+    return { fail: toolFailIn(sink, 'docs__render_page', 'Rendu impossible : ' +
       ((e && e.message) || 'erreur de rendu') + '.') };
   } finally {
     try { doc.destroy(); } catch (e) { /* rien à rattraper */ }
@@ -1891,13 +1891,13 @@ async function collectPdfPageImages(page) {
 // le borner, donc l'ouverture précède. C'est le seul ordre possible, et il fait
 // qu'un selector invalide coûte un chargement de pdf.js — accepté, parce que
 // l'inverse (refuser sans connaître le document) empêcherait le clamp.
-async function readPdfDocument(u8, record, ref, selector) {
-  const opened = await openPdfDocument(u8, record, 'docs__read');
+async function readPdfDocument(u8, record, ref, selector, sink) {
+  const opened = await openPdfDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
   const doc = opened.doc;
   try {
     const range = parsePageSelector(selector, doc.numPages);   // pur, plus haut dans ce fichier
-    if (!range.ok) return toolFail('docs__read', range.message);
+    if (!range.ok) return toolFailIn(sink, 'docs__read', range.message);
     const pages = [];
     for (let n = range.start; n <= range.end; n++) {
       const page = await doc.getPage(n);
@@ -2023,14 +2023,14 @@ function sheetToMatrix(sheet, refA1) {
 // d'erreur remonté par le worker : SheetJS n'a PAS l'équivalent du
 // PasswordException de pdf.js, il lève une erreur ordinaire. Repli sur l'erreur
 // générique — reconnaître un message est fragile, mais le silence serait pire.
-async function openXlsxDocument(u8, record, toolName, op, opts) {
+async function openXlsxDocument(u8, record, toolName, op, opts, sink) {
   let res;
   try {
     res = await parseXlsxInWorker(u8, op, opts);   // ui.js
   } catch (e) {
     const msg = (e && e.message) || '';
     if (/password|encrypt/i.test(msg)) {
-      _pendingToolAcks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
+      (sink || toolSink()).acks.push({ kind: 'docs_list', handle: record && record.id, ok: false,
         resourceName: record && record.name,
         message: 'Classeur protégé par mot de passe' });
       return { fail: 'Classeur Excel protégé par mot de passe : MIAOU ne peut pas l\'ouvrir. ' +
@@ -2040,12 +2040,12 @@ async function openXlsxDocument(u8, record, toolName, op, opts) {
     // échec (CDN injoignable) arrive ici comme n'importe quelle autre erreur de
     // worker, d'où le message qui couvre les deux cas sans prétendre les
     // distinguer.
-    return { fail: toolFail(toolName, 'Classeur illisible ou moteur de lecture Excel indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Classeur illisible ou moteur de lecture Excel indisponible : ' +
       (msg || 'structure invalide') + '. Le moteur se charge depuis un CDN : sans réseau, ' +
       'MIAOU ne peut pas ouvrir de classeur.') };
   }
   if (res && res.empty) {
-    return { fail: toolFail(toolName, 'Classeur sans aucune feuille lisible.') };
+    return { fail: toolFailIn(sink, toolName, 'Classeur sans aucune feuille lisible.') };
   }
   return res;
 }
@@ -2058,11 +2058,11 @@ async function openXlsxDocument(u8, record, toolName, op, opts) {
 // La dérivation des dimensions (le !ref de chaque feuille lu en lignes/colonnes)
 // vit désormais DANS le worker (lot AD) : elle a besoin du workbook, qui n'en
 // sort plus. C'est ce qui rend le listing aussi non bloquant que la lecture.
-async function listXlsxDocument(u8, record, ref) {
-  const opened = await openXlsxDocument(u8, record, 'docs__list', 'list');
+async function listXlsxDocument(u8, record, ref, sink) {
+  const opened = await openXlsxDocument(u8, record, 'docs__list', 'list', undefined, sink);
   if (opened.fail) return opened.fail;
   const sheets = opened.sheets || [];
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: sheets.length,
   });
   return formatXlsxListing(sheets);   // pur, plus haut dans ce fichier
@@ -2185,14 +2185,14 @@ async function xlsxImageAnchors(u8) {
 // dernier parce que parseSheetSelector a besoin de wb.SheetNames, qui ne sort
 // plus du worker. Le faire remonter pour décider ici imposerait un SECOND
 // parsing du classeur, soit exactement le coût que le lot supprime.
-async function readXlsxDocument(u8, record, ref, selector) {
-  const opened = await openXlsxDocument(u8, record, 'docs__read', 'read', { selector: selector });
+async function readXlsxDocument(u8, record, ref, selector, sink) {
+  const opened = await openXlsxDocument(u8, record, 'docs__read', 'read', { selector: selector }, sink);
   if (opened.fail) return opened.fail;
 
   // Les refus du selector sont décidés dans le worker (qui seul voit les noms de
   // feuilles) mais TOURNÉS EN toolFail ici : le worker ne connaît pas les outils.
-  if (opened.selectorFail) return toolFail('docs__read', opened.selectorFail);
-  if (opened.restrictFail) return toolFail('docs__read', opened.restrictFail);
+  if (opened.selectorFail) return toolFailIn(sink, 'docs__read', opened.selectorFail);
+  if (opened.restrictFail) return toolFailIn(sink, 'docs__read', opened.restrictFail);
 
   if (opened.emptySheet) {
     // Feuille présente mais vide : ce n'est pas une erreur, et le dire vaut
@@ -2277,7 +2277,7 @@ async function readXlsxDocument(u8, record, ref, selector) {
 // chargement mammoth, désormais fondu dans celui du worker). Il reste dans la
 // signature par symétrie avec openPdfDocument/openXlsxDocument, que ses trois
 // appelants alimentent déjà — le retirer coûterait trois sites pour rien.
-async function openDocxDocument(u8, record, toolName) {
+async function openDocxDocument(u8, record, toolName, sink) {
   // Annuaire des pièces de word/media/, clé (taille, hash) → chemin, construit
   // AVANT la conversion pour que convertImage puisse résoudre à la volée.
   // Best-effort : un échec ici ne prive pas le modèle du texte, les ancres
@@ -2304,7 +2304,7 @@ async function openDocxDocument(u8, record, toolName) {
     const res = await parseDocxInWorker(u8, mediaIndex);   // ui.js
     html = (res && res.html) || '';
   } catch (e) {
-    return { fail: toolFail(toolName, 'Document Word illisible ou moteur de lecture indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Document Word illisible ou moteur de lecture indisponible : ' +
       ((e && e.message) || 'structure invalide') + '. Un .docx protégé par mot de passe ' +
       "n'est plus une archive OOXML lisible et échoue ici : demande à l'utilisateur " +
       'une version non protégée si c\'est le cas. Le moteur se charge depuis un CDN : ' +
@@ -2323,10 +2323,10 @@ async function openDocxDocument(u8, record, toolName) {
 // conteneur OOXML (word/document.xml, [Content_Types].xml…) : exact, et sans
 // aucun intérêt pour qui veut lire le document. Le listing d'un .docx par ses
 // membres zip reste atteignable, mais il n'est plus ce qu'on sert par défaut.
-async function listDocxDocument(u8, record, ref) {
-  const opened = await openDocxDocument(u8, record, 'docs__list');
+async function listDocxDocument(u8, record, ref, sink) {
+  const opened = await openDocxDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: opened.sections.length,
   });
   return formatDocxListing(opened.sections, { tables: opened.tables });   // pur, plus haut dans ce fichier
@@ -2349,12 +2349,12 @@ async function listDocxDocument(u8, record, ref) {
 // troncature effective : sans elle, le texte tronqué PLUS sa notice repasserait
 // au-dessus du cap et le handler refuserait quand même — la garde se serait
 // annulée elle-même.
-async function readDocxDocument(u8, record, ref, selector) {
-  const opened = await openDocxDocument(u8, record, 'docs__read');
+async function readDocxDocument(u8, record, ref, selector, sink) {
+  const opened = await openDocxDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
 
   const res = resolveDocxSection(selector, opened.sections);   // pur, plus haut dans ce fichier
-  if (!res.ok) return toolFail('docs__read', res.message);
+  if (!res.ok) return toolFailIn(sink, 'docs__read', res.message);
 
   return {
     text: formatDocxRead(res.section, { maxChars: MAX_DOCX_SECTION_CHARS }),   // pur, plus haut dans ce fichier
@@ -2403,12 +2403,12 @@ async function readDocxDocument(u8, record, ref, selector) {
 //
 // Ne pas porter ce format « par symétrie » avec les deux autres : la symétrie
 // est précisément le raisonnement que cette phrase existe pour arrêter.
-async function openPptxDocument(u8, record, toolName) {
+async function openPptxDocument(u8, record, toolName, sink) {
   let lib;
   try {
     lib = await ensureFflate();   // ui.js — AUCUN artefact nouveau, cf. supra
   } catch (e) {
-    return { fail: toolFail(toolName, 'Moteur de décompression indisponible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Moteur de décompression indisponible : ' +
       ((e && e.message) || 'chargement impossible') + '. Le chargement se fait depuis un CDN : ' +
       'sans réseau, MIAOU ne peut pas ouvrir de présentation.') };
   }
@@ -2426,7 +2426,7 @@ async function openPptxDocument(u8, record, toolName) {
     // Un .pptx protégé n'est plus une archive OOXML lisible (même situation que
     // le .docx chiffré) : fflate échoue à l'ouverture. Le message le dit sans
     // promettre de distinguer les deux cas.
-    return { fail: toolFail(toolName, 'Présentation illisible : ' +
+    return { fail: toolFailIn(sink, toolName, 'Présentation illisible : ' +
       ((e && e.message) || 'structure invalide') + '. Un .pptx protégé par mot de passe ' +
       "n'est plus une archive OOXML lisible et échoue ici : demande à l'utilisateur " +
       'une version non protégée si c\'est le cas.') };
@@ -2449,7 +2449,7 @@ async function openPptxDocument(u8, record, toolName) {
   try {
     parser = new DOMParser();
   } catch (e) {
-    return { fail: toolFail(toolName, 'Analyseur XML indisponible dans ce navigateur.') };
+    return { fail: toolFailIn(sink, toolName, 'Analyseur XML indisponible dans ce navigateur.') };
   }
 
   const slides = [];
@@ -3128,10 +3128,10 @@ function pptxSlideTitle(doc) {
 // Remplace listZipDocument, qui rendait la mécanique interne du conteneur
 // OOXML. Le listing zip d'un .pptx reste atteignable par docs__extract, il
 // n'est simplement plus ce qu'on sert par défaut (V-5-PLAN §4.2).
-async function listPptxDocument(u8, record, ref) {
-  const opened = await openPptxDocument(u8, record, 'docs__list');
+async function listPptxDocument(u8, record, ref, sink) {
+  const opened = await openPptxDocument(u8, record, 'docs__list', sink);
   if (opened.fail) return opened.fail;
-  _pendingToolAcks.push({
+  (sink || toolSink()).acks.push({
     kind: 'docs_list', handle: ref, resourceName: record.name, count: opened.slides.length,
   });
   return formatPptxListing(opened.slides, { untitled: opened.untitled });   // pur, plus haut dans ce fichier
@@ -3149,14 +3149,14 @@ async function listPptxDocument(u8, record, ref) {
 // — servir les slides seules donnerait au modèle le squelette en lui cachant le
 // contenu. formatPptxRead les sépare par un intertitre explicite, sans quoi le
 // modèle attribuerait au public ce qui était destiné au présentateur.
-async function readPptxDocument(u8, record, ref, selector) {
-  const opened = await openPptxDocument(u8, record, 'docs__read');
+async function readPptxDocument(u8, record, ref, selector, sink) {
+  const opened = await openPptxDocument(u8, record, 'docs__read', sink);
   if (opened.fail) return opened.fail;
   const all = opened.slides;
-  if (!all.length) return toolFail('docs__read', 'Cette présentation ne contient aucune slide lisible.');
+  if (!all.length) return toolFailIn(sink, 'docs__read', 'Cette présentation ne contient aucune slide lisible.');
 
   const sel = parsePageSelector(selector, all.length);   // pur, plus haut dans ce fichier
-  if (!sel.ok) return toolFail('docs__read', sel.message);
+  if (!sel.ok) return toolFailIn(sink, 'docs__read', sel.message);
 
   const picked = [];
   for (let n = sel.start; n <= sel.end; n++) {
@@ -3301,7 +3301,7 @@ async function describePdfForLibrary(u8, maxChars, out) {
 // qui porte du texte. C'est une description, pas une lecture.
 async function describeDocxForLibrary(u8, maxChars) {
   try {
-    const opened = await openDocxDocument(u8, { name: '' }, 'library');
+    const opened = await openDocxDocument(u8, { name: '' }, 'library', createToolSink());   // hors tour : traces jetées
     if (opened.fail || !opened.sections.length) return null;
     const head = formatDocxListing(opened.sections, { tables: opened.tables });   // pur, plus haut dans ce fichier
     let preview = '';
@@ -3329,7 +3329,7 @@ async function describeDocxForLibrary(u8, maxChars) {
 // met dans chaque ligne. En rajouter ferait de la description une lecture.
 async function describePptxForLibrary(u8, maxChars) {
   try {
-    const opened = await openPptxDocument(u8, { name: '' }, 'library');
+    const opened = await openPptxDocument(u8, { name: '' }, 'library', createToolSink());   // hors tour : traces jetées
     if (opened.fail || !opened.slides.length) return null;
     return formatPptxListing(opened.slides, { untitled: opened.untitled }).slice(0, maxChars);   // pur, plus haut dans ce fichier
   } catch (e) {

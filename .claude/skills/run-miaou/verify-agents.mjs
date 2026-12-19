@@ -1691,8 +1691,12 @@ const res10 = await page.evaluate(async (pid) => {
   const attId = reserveAttIdFor(pid);
   const att = await storeAttachment(attId, 'text/plain', 'notes-jointes.txt',
     utf8Encode('pièce jointe du parent'), 'inline', pid, Date.now(), Math.random, null);
+  // `noAck` : une fixture n'est pas un appel d'outil. Sans lui, l'ack
+  // resource_stored partait dans la file d'une boucle en cours (lot AZ-0a :
+  // erreur console de la garde de toolSink).
   const id = await _storeBlock('text/csv', 'donnees.csv',
-    utf8Encode('client,requetes\nalpha,42\nbeta,17\n'), 'inline', pid, Date.now(), Math.random);
+    utf8Encode('client,requetes\nalpha,42\nbeta,17\n'), 'inline', pid, Date.now(), Math.random,
+    null, { noAck: true });
   return { id: id, cached: !!getCachedRecord(id), attRef: attId, attStored: !!att };
 }, parent10);
 check('10. la ressource du parent est bien stockée et en cache', res10.cached === true);
@@ -1738,8 +1742,12 @@ const res10B = await page.evaluate(async (pid) => {
   const attId = reserveAttIdFor(pid);
   await storeAttachment(attId, 'text/plain', 'notes-jointes.txt',
     utf8Encode('pièce jointe du parent'), 'inline', pid, Date.now(), Math.random, null);
+  // `noAck` : une fixture n'est pas un appel d'outil. Sans lui, l'ack
+  // resource_stored partait dans la file d'une boucle en cours (lot AZ-0a :
+  // erreur console de la garde de toolSink).
   const id = await _storeBlock('text/csv', 'donnees.csv',
-    utf8Encode('client,requetes\nalpha,42\nbeta,17\n'), 'inline', pid, Date.now(), Math.random);
+    utf8Encode('client,requetes\nalpha,42\nbeta,17\n'), 'inline', pid, Date.now(), Math.random,
+    null, { noAck: true });
   return { id: id, attRef: attId };
 }, parent10B);
 await armSpawn('P10B', 'A10B', { intent: 'Analyser le CSV', tools: ['miaou__js__eval'],
@@ -1893,7 +1901,7 @@ const img11 = await page.evaluate(async (pid) => {
   // PNG 1x1 valide (le contenu importe peu, la présence des octets si).
   const b64 = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
   const id = await _storeBlock('image/png', 'photo.png', base64ToArrayBuffer(b64),
-    'binary', pid, Date.now(), Math.random, 'https://exemple.test/photo.png');
+    'binary', pid, Date.now(), Math.random, 'https://exemple.test/photo.png', { noAck: true });   // fixture, cf. plus haut
   const rec = getCachedRecord(id);
   return { id: id, hasAttId: !!(rec && rec.attId) };
 }, parent11);

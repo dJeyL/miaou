@@ -1079,7 +1079,8 @@ describe('mode bare (setBareMode)', function() {
     setBareMode(true);
     try {
       expect(payloadToolDefsJson()).toBe('');
-      expect(String(runConversation)).toContain('bareModeActive()');
+      // La boucle vit dans runConversationLoop (runConversation l'enveloppe, AZ-0a).
+      expect(String(runConversationLoop)).toContain('bareModeActive()');
     } finally { setBareMode(false); }
     expect(payloadToolDefsJson().length > 0).toBe(true);
   });

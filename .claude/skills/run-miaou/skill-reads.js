@@ -9,7 +9,8 @@
 //
 // `assumeSkillsRead(page)` enveloppe callInternalTool dans la page : avant
 // chaque appel à un outil gardé, l'ack de lecture de SA skill est posé dans la
-// file du lot (`_pendingToolAcks`, le chemin « lu dans le même lot » de
+// file du lot (celle de la boucle de l'appel, `ctx.sink`, ou la file globale
+// hors boucle — le chemin « lu dans le même lot » de
 // skillReadSince), puis retiré par identité au retour, pour ne rien laisser
 // dans une file que le verify inspecte ensuite. La garde tourne avant le premier
 // await de chaque handler : le retrait au retour synchrone ne la contourne pas.
@@ -27,12 +28,16 @@ export async function assumeSkillsRead(page) {
     window.callInternalTool = function (name, args, ctx) {
       const tool = TOOLS.find((t) => t.name === name);
       const read = tool && tool.requiresSkill ? { kind: 'skill_read', slug: tool.requiresSkill } : null;
-      if (read) _pendingToolAcks.push(read);
+      // La file que la garde lit : celle de la boucle de l'appel (ctx.sink,
+      // désignée par callTool), sinon la file globale hors boucle (AZ-0a).
+      const q = (ctx && ctx.sink) ? ctx.sink.acks
+        : (typeof toolSink === 'function' ? toolSink().acks : _pendingToolAcks);
+      if (read) q.push(read);
       try { return real(name, args, ctx); }
       finally {
         if (read) {
-          const i = _pendingToolAcks.indexOf(read);
-          if (i >= 0) _pendingToolAcks.splice(i, 1);
+          const i = q.indexOf(read);
+          if (i >= 0) q.splice(i, 1);
         }
       }
     };

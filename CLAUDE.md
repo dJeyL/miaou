@@ -624,11 +624,11 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   `EXPORT_SCRIPT` (pièges 21 et 22), fonctions d'horodatage.
 - **`docs/fonts.md`** — lots de fontes appairés : `@import` unique, contraintes
   d'une mono (tabular-nums de l'inspecteur), export en statu quo.
-- **`docs/generations.md`** — générations en vol (piège 28) : registre
-  `_activeGenerations`, `persistCurrent` contre `persistGeneration` et sa garde
-  anti-troncature, `genOwnsScreen`, points d'écriture partagés (`pushGenToolAck`…),
-  étape annoncée (`setGenPhase`), non-vu du bouton « aller tout en bas » reporté
-  sur le badge, bulles d'une réponse regroupées (`assistantGroup`).
+- **`docs/generations.md`** — générations en vol (piège 28) : `_activeGenerations`,
+  `persistCurrent`/`persistGeneration` et sa garde anti-troncature, `genOwnsScreen`,
+  points d'écriture partagés (`pushGenToolAck`…), `setGenPhase`, non-vu reporté sur
+  le badge, `assistantGroup`, file du tour par boucle d'outils (`createToolSink`,
+  `withToolSink`, `sinkOf`, `toolFailIn`).
 - **`docs/interjections.md`** — messages tapés pendant une génération : file
   par conversation, drain à la frontière de tour ou en fin d'échange, puces du
   composer, bulle `_acksOnly` (piège 27), reflux et file échouée.

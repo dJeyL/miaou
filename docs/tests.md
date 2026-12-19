@@ -409,7 +409,11 @@ est **injectable** précisément pour que ce refus soit testable sans allouer
 `data` factice qui ne porte que son `byteLength`, le contrôle de taille ayant
 lieu avant tout décodage). Chaque refus est doublé d'un **contrôle de prémisse**
 (« sans la garde, ce même append aboutirait ») pour qu'un test ne puisse pas
-passer en étant vide. `tests/test-tools.js` couvre `validateResourceAppendArgs`
+passer en étant vide. `tests/test-agents.js` rejoue la garde de nature
+(`appendRefusalFor`) sur des fichiers délégués à un agent : pièce jointe et
+fichier de bibliothèque intacts après `resource__append`, `js__eval` refusé
+avant d'exécuter (VM stubée, compteur à 0), et la ressource de session déléguée
+toujours prolongée. `tests/test-tools.js` couvre `validateResourceAppendArgs`
 (garde de famille sur `att-N`/`file-<id>`, refus du contenu vide, et le cas
 inverse — un `\n` seul reste un ajout légitime), la forme des deux outils
 (`resource__append` requiert `id`+`content` et n'expose ni `mime` ni `name` ;

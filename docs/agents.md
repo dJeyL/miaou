@@ -264,8 +264,15 @@ préfixe). Un test pin la prémisse qui justifie la forme : l'alias produit est 
 classé `'resource'` par `classifyHandleRef`.
 
 **3. Un alias, pas une copie.** Aucun octet n'est dupliqué en IDB : la table
-mappe `alias → recordId`, et le record reste celui du parent. L'agent le lit, ne
-le modifie pas — ce que garantissent déjà les outils à handle.
+mappe `alias → recordId`, et le record reste celui du parent. Ce que l'agent peut
+y écrire dépend du **record**, jamais de l'alias (qui a toujours la forme
+`res_…`) : une ressource de session déléguée se prolonge (`resource__append`,
+`emit` de `js__eval` — « déléguer, c'est confier », `docs/tools.md`, lot Y), et
+l'écriture atterrit dans le record du parent ; une pièce jointe ou un fichier de
+bibliothèque délégués restent en lecture seule. La garde est
+`appendRefusalFor` (`resources.js`), au point d'écriture commun ; une garde sur
+la famille du handle laisserait passer les deux, et l'a fait jusqu'au
+2026-12-19. Aucun autre outil à handle n'écrit dans un record existant.
 
 #### La borne, et où elle vit
 

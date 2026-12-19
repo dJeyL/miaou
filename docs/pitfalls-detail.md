@@ -817,7 +817,7 @@ HTML, ou à la synchro multi-onglets.
     chemin.** `docs__render_page` rend une page de PDF en PNG : le record est
     créé par `storeAttachment` (pas `_storeBlock`), l'ack porte
     `kind: 'attachment_recalled'`, les pixels partent par
-    `_pendingImageInjections`. Le chemin est adressé **par `attId`**
+    la file d'injections d'image du tour (`sink.images`). Le chemin est adressé **par `attId`**
     (`resolveRecallImages` cherche `getCachedRecordByAttId`), donc un record de
     ressource `res_…` — qui n'en a pas — verrait ses pixels rester hors du
     contexte. Faire autrement aurait demandé un **second prédicat de

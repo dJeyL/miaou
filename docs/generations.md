@@ -933,14 +933,49 @@ un trou de doc se lit comme « impossible ». La section `interface` de
   scopé) est celui qui attrape le foyer 3 — **sans lui, T-1 serait vert et
   faux** ; les tests QuickJS de T-1c couvrent le contrat de `ctx` au niveau
   unitaire, mais **pas** le câblage bout-en-bout. Le relay multi-onglets est
-  couvert à part (scénario 7 de `verify-multitab-sync.mjs`).
+  couvert à part (scénario 7 de `verify-multitab-sync.mjs`). Les files du tour
+  sous deux générations concurrentes, outil async compris :
+  `verify-tool-sink-cross-gen.mjs` (paragraphe suivant).
 
-**Le scoping des registres pendants est tranché** (mesuré, pas raisonné) : les registres pendants
-(`_pendingToolAcks` / `_pendingImageInjections` / `_pendingToolBlocks`) restent
-des **singletons de module, sans scoping**. Le scénario 3bis du verify construit
-le cas redouté — deux générations bloquées ensemble dans leur tour d'outils,
-libérées simultanément — et constate qu'elles ne mélangent rien : chaque
-conversation porte exactement son ack. Le drain synchrone dans le tour qui les
-produit (`onEarlyAcks` avant l'await, `onToolAcks` après) suffit. Ne pas
-« corriger » ce qui n'est pas cassé ; si un cas futur les fait diverger, c'est
-ce scénario qu'il faut étendre d'abord.
+**Les registres pendants ont une file par boucle d'outils** (lot AZ-0a, 2026-12-19).
+Ils étaient des singletons de module (`_pendingToolAcks`, `_pendingToolBlocks`,
+`_pendingImageInjections`). Le scénario 3bis (deux générations libérées ensemble,
+outils SYNCHRONES) ne les voyait pas diverger. Mais un outil interne ASYNC
+(`js__eval`, `skills__read`, `docs__*`, `recall_attachment`…) laisse les traces
+antérieures du tour dans la file pendant son await, et une autre génération qui
+finissait son tour les vidait dans SON fil. Mesuré par une sonde à deux
+conversations : acks de A persistés dans B, `tool_called` parasite et ack nu
+dans A, blocs image d'un MCP de A peints dans B, injection d'image de A purgée
+au démarrage de la boucle de B (perdue pour les deux modèles).
+
+Mécanisme (tools.js) :
+- `runConversation` crée une file par échange (`createToolSink()` :
+  `{ acks, blocks, images }`), la passe dans le contexte d'exécution
+  (`toolExecContext.sink`), et la remet à ses hooks (`onEarlyAcks`,
+  `onToolAcks`, `onEnrichLastAck` reçoivent `sink`). Les hooks la vident par
+  `drainToolAcks`/`drainToolBlocks`, et la boucle par `drainImageInjections`. Elle
+  est fraîche à chaque échange : l'ancienne purge des injections au démarrage
+  a disparu, puisque c'était elle qui détruisait l'image d'une autre génération.
+- `callTool` et `callInternalTool` DÉSIGNENT cette file (`withToolSink`) pendant la
+  partie synchrone de l'appel. `toolFail` et `toolAcks().push` y tombent donc
+  sans paramètre, avant le premier await.
+- Après un await, la désignation n'existe plus. Le code async pousse dans la
+  file qu'il TIENT : `sinkOf(ctx)` à l'entrée du handler, `toolFailIn(sink, …)`,
+  le `sink` passé aux lecteurs de docs.js, `opts.sink` de `_storeBlock`, le
+  `sink` de `_appendBlock`, de `internResourcesFromResult` et de
+  `callRemoteTool`. **Un oubli fait du bruit** : une poussée sans file
+  désignée PENDANT qu'une boucle est ouverte (`_openToolLoops`) part dans la
+  file globale avec une erreur console. Les verify qui exigent « aucune erreur
+  console » l'attrapent.
+- Hors boucle (drawer d'outils, tests, appels directs des verify), la file est la
+  file globale historique (`GLOBAL_TOOL_SINK`). `getPendingToolAcks` &
+  co. la lisent toujours. Les appels hors tour qui poussaient par accident dans
+  cette file (aperçu de bibliothèque docx/pptx, image de description d'un PDF)
+  passent désormais une file jetable.
+- `placeToolAck` reçoit le nombre de blocs du tour (`liveBlocks`) au lieu de lire
+  la file globale.
+
+Vérification : `.claude/skills/run-miaou/verify-tool-sink-cross-gen.mjs` (acks, blocs
+MCP, injection d'image, deux générations dont l'une attend un outil async ;
+`--bare` pour les noms d'outils nus). Contre la file globale : 8 FAIL, témoin vert.
+C'est ce script qu'il faut étendre si un nouveau canal de tour apparaît.

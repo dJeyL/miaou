@@ -1889,7 +1889,10 @@ function ackGroupAddAck(group, entry, node, animate) {
   group.track.addEventListener('transitionend', onEnd, { once: true });
 }
 
-function placeToolAck(wrap, entry, animate) {
+// `liveBlocks` : nombre de blocs non-texte du tour, vidés de la file de la
+// boucle juste avant (onToolAcks, AZ-0a). Absent (rendu au rechargement), la
+// file globale, vide hors boucle, en tient lieu.
+function placeToolAck(wrap, entry, animate, liveBlocks) {
   const node = buildToolAck(entry);
   if (wrap) {
     const group = ensureAckGroup(wrap);
@@ -1898,11 +1901,13 @@ function placeToolAck(wrap, entry, animate) {
   const body = wrap && wrap.querySelector('.body');
   // resource_presented : rend le bloc ressource (toute classe).
   // resource_stored : rend le bloc pour les binaires uniquement (les inline sont
-  // stockés en IDB mais non affichés automatiquement) ; en live, _pendingToolBlocks
-  // est non vide (binaires) → on laisse placeToolBlocks les rendre, pas de double.
+  // stockés en IDB mais non affichés automatiquement) ; en live, les blocs du
+  // tour sont non vides (binaires) → on laisse placeToolBlocks les rendre, pas de double.
   const kindNow = ackKindOf(entry);
+  const pendingBlocks = typeof liveBlocks === 'number' ? liveBlocks
+    : (typeof getPendingToolBlocks === 'function' ? getPendingToolBlocks().length : 0);
   const needsBlock = kindNow === 'resource_presented' ||
-    (kindNow === 'resource_stored' && typeof getPendingToolBlocks === 'function' && getPendingToolBlocks().length === 0);
+    (kindNow === 'resource_stored' && pendingBlocks === 0);
   if (needsBlock && entry.id && wrap) {
     const record = typeof getCachedRecord === 'function' ? getCachedRecord(entry.id) : null;
     if (record && (kindNow !== 'resource_stored' || record.class !== 'inline')) {

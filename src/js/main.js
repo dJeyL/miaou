@@ -505,10 +505,11 @@ async function settleStepLabels(gen) {
 // relue au reload, seule cible de la reprise quand la génération n'a pas
 // d'écran) ; `node` est null hors écran, et les affordances différées savent
 // l'accepter.
-function pushGenToolAck(gen, ack) {
+// `liveBlocks` : blocs non-texte du tour encore en file (cf. placeToolAck).
+function pushGenToolAck(gen, ack, liveBlocks) {
   const entry = copyAckFields(ack, { role: 'tool-ack' });
   gen.thread.push(entry);
-  const node = genOwnsScreen(gen) ? placeToolAck(gen.wrap, entry) : null;
+  const node = genOwnsScreen(gen) ? placeToolAck(gen.wrap, entry, undefined, liveBlocks) : null;
   return { entry, node };
 }
 
@@ -4845,14 +4846,14 @@ async function dispatchSend(matches, continuation) {
       // démarrage de callTool() et AVANT l'await, pour que la ligne s'affiche
       // pendant le round-trip réseau (pas seulement après). Les acks des outils
       // internes (synchrones) ne sont jamais ici — ils arrivent dans onToolAcks.
-      onEarlyAcks: ({ args } = {}) => {
+      onEarlyAcks: ({ args, sink } = {}) => {
         const owns = genOwnsScreen(gen);
         // Lu avant les insertions DOM ci-dessous : cf. streamInto/finalizeAssistant,
         // sinon isAtBottom() verrait déjà le nouveau contenu et répondrait "faux"
         // même quand l'utilisateur suivait le fil.
         const follow = owns && shouldFollowStream(gen.convId);
-        const pending = getPendingToolAcks();
-        clearPendingToolAcks();
+        // La file du tour de CETTE boucle (AZ-0a), jamais une file partagée.
+        const pending = drainToolAcks(sink);
         for (const ack of pending) {
           // Whitelist unique ACK_COPY_FIELDS (utils.js) : couvre aussi les
           // champs d'enrichissement cross-turn, déjà posés si un outil interne
@@ -4862,7 +4863,7 @@ async function dispatchSend(matches, continuation) {
           // node null si détachée : earlyRendered garde l'entrée (la rétro-
           // application d'erreur en onToolAcks porte sur la DONNÉE, elle doit
           // avoir lieu dans les deux cas), seul le nœud DOM manque.
-          const node = owns ? placeToolAck(gen.wrap, entry) : null;
+          const node = owns ? placeToolAck(gen.wrap, entry, undefined, pendingToolBlockCount(sink)) : null;
           // Appel parti, réponse pas encore là : la loupe s'affiche DÈS
           // MAINTENANT, et la fiche porte déjà les ARGUMENTS — sans eux,
           // inspecter un appel en vol ne montrerait que son nom, ce qui rate
@@ -4880,7 +4881,7 @@ async function dispatchSend(matches, continuation) {
       // (icône + nom du modèle) et le corps (patienteur puis réponse), via
       // placeToolAck. Pas de persistCurrent ici (mutation mémoire + DOM seulement) :
       // l'unique écriture de l'échange a lieu dans onFinal.
-      onToolAcks: ({ usage } = {}) => {
+      onToolAcks: ({ usage, sink } = {}) => {
         // Rétro-application de l'état d'erreur sur les acks MCP déjà rendus : après
         // l'await réseau, callRemoteTool a pu poser ack.error = true sur le descripteur
         // brut. On met à jour l'entrée currentThread et le nœud DOM si présent.
@@ -4917,23 +4918,24 @@ async function dispatchSend(matches, continuation) {
         const owns = genOwnsScreen(gen);
         // Lu avant les insertions DOM ci-dessous, même raison que onEarlyAcks.
         const follow = owns && shouldFollowStream(gen.convId);
-        const pending = getPendingToolAcks();
-        clearPendingToolAcks();
+        // Files du tour de CETTE boucle (AZ-0a). Blocs vidés AVANT de peindre
+        // les acks : placeToolAck en lit le nombre (resource_stored d'un
+        // binaire rendu par placeToolBlocks, pas en double).
+        const pending = drainToolAcks(sink);
+        // Blocs NON-text renvoyés par un outil distant (image/resource/binaire) :
+        // rendus DANS la bulle courante via la cascade de blocs non-text, purement éphémères —
+        // jamais poussés dans currentThread ni persistés. Une génération
+        // détachée les PERD (ils ne sont ni persistés ni reconstructibles) : c'est
+        // la contrepartie assumée de leur nature éphémère.
+        const blocks = drainToolBlocks(sink);
         for (const ack of pending) {
           // Whitelist unique ACK_COPY_FIELDS (utils.js) : couvre aussi les
           // champs d'enrichissement cross-turn (posés par updateLastPendingToolAck
           // via le hook onEnrichLastAck, après exécution de chaque outil interne).
           const entry = copyAckFields(ack, { role: 'tool-ack' });
           gen.thread.push(entry);
-          if (owns) placeToolAck(gen.wrap, entry);
+          if (owns) placeToolAck(gen.wrap, entry, undefined, blocks.length);
         }
-        // Blocs NON-text renvoyés par un outil distant (image/resource/binaire) :
-        // rendus DANS la bulle courante via la cascade de blocs non-text, purement éphémères —
-        // jamais poussés dans currentThread ni persistés. Une génération
-        // détachée les PERD (ils ne sont ni persistés ni reconstructibles) : c'est
-        // la contrepartie assumée de leur nature éphémère.
-        const blocks = getPendingToolBlocks();
-        clearPendingToolBlocks();
         if (owns && blocks.length) placeToolBlocks(gen.wrap, blocks);
         applyStepLabels(gen);   // étiquette déjà reçue pour ce tour (lot AW)
         if (follow) scrollBottomCapped(gen.convId);
@@ -4971,7 +4973,7 @@ async function dispatchSend(matches, continuation) {
       // Enrichit l'ack du tool_call qui vient de s'exécuter avec les champs
       // nécessaires à la réinjection cross-turn. Appelé par api.js après chaque
       // outil, AVANT onToolAcks. Pour les outils distants (isMcp) l'ack est
-      // déjà dans earlyRendered ; pour les internes il est dans _pendingToolAcks.
+      // déjà dans earlyRendered ; pour les internes il est dans la file du tour (`sink`).
       // Liste des champs : ackEnrichmentFields (utils.js), partagée avec les
       // deux hooks d'agents.js — dont `webMeta` d'un appel MCP (lot AI).
       onEnrichLastAck: (payload) => {
@@ -4996,7 +4998,7 @@ async function dispatchSend(matches, continuation) {
             settleEarlyAckPending(last.entry, last.node);
           }
         } else {
-          updateLastPendingToolAck(fields);
+          updateLastPendingToolAck(fields, undefined, payload && payload.sink);
         }
       },
       // Interjections (lot Q, drain B) : appelé par runConversation à la
@@ -5986,7 +5988,7 @@ async function libraryDescriptionImage(record, isImage, scanned) {
     if (!scanned) return null;
     // Page 1 seulement : c'est une description, pas une lecture — même borne que
     // describePdfForLibrary, qui ne regarde jamais au-delà de la première page.
-    const out = await renderPdfPageImage(new Uint8Array(record.data), record, 1);
+    const out = await renderPdfPageImage(new Uint8Array(record.data), record, 1, createToolSink());   // hors tour : traces jetées
     if (!out || out.fail || !out.dataUrl) return null;   // cap dépassé, moteur absent : texte seul
     return { dataUrl: out.dataUrl, descriptor: formatDescriptionImageDescriptor('pdf-page') };
   } catch (e) {

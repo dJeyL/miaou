@@ -435,8 +435,11 @@ const AGENT_TASK_SEPARATOR = '--- Tâche ---\n\n';
 //     handle, et getCachedRecordByAttId rend le premier trouvé.
 //  3. LE HANDLE DÉLÉGUÉ EST UN ALIAS, pas une copie. Aucun octet n'est dupliqué
 //     en IDB : la table mappe alias → id de record réel, et le record reste
-//     celui du parent. Un agent ne peut donc pas plus qu'y accéder en lecture,
-//     ce que font déjà tous les outils à handle (readOnly sur le record).
+//     celui du parent. Une ressource de session déléguée peut être prolongée
+//     par l'agent (resource__append, emit : « déléguer, c'est confier ») ; une
+//     pièce jointe ou un fichier de bibliothèque délégués restent en lecture
+//     seule — garde portée par le record (appendRefusalFor, resources.js), pas
+//     par l'alias, qui a toujours la forme res_….
 
 // Alias res_… d'un record délégué. DÉTERMINISTE et sans allocation : dérivé de
 // l'id de record par substitution de préfixe, donc deux délégations du même
@@ -900,9 +903,11 @@ async function driveAgentConversation(gen, apiMessages, tools) {
           if (gen.abort) gen.abort.abort();
         }
       },
-      onEarlyAcks: ({ args } = {}) => {
-        for (const ack of getPendingToolAcks()) {
-          const { entry, node } = pushGenToolAck(gen, ack);
+      onEarlyAcks: ({ args, sink } = {}) => {
+        // File du tour de CETTE boucle (AZ-0a), jamais une file partagée.
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) {
+          const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
           // Appel parti, réponse pas encore là : loupe immédiate, et fiche
           // portant DÉJÀ les arguments (c'est ce qu'on vient y lire pendant
           // qu'un outil lent travaille). Posé ICI et non dans `pushGenToolAck`,
@@ -911,29 +916,28 @@ async function driveAgentConversation(gen, apiMessages, tools) {
           markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
         }
-        clearPendingToolAcks();
       },
-      onToolAcks: () => {
+      onToolAcks: ({ sink } = {}) => {
         applyEarlyAckError(earlyRendered);
-        for (const ack of getPendingToolAcks()) pushGenToolAck(gen, ack);
-        clearPendingToolAcks();
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) pushGenToolAck(gen, ack, liveBlocks);
         // Blocs non-texte d'un outil distant : éphémères par conception,
         // jamais persistés, donc jamais reconstructibles au reload. On les
         // draine sans les rendre, même quand le fil est affiché : les peindre
         // ici ferait diverger live et reload sur un contenu que le second ne
         // peut pas montrer (docs/generations.md, « ce qu'une génération
         // détachée perd »).
-        clearPendingToolBlocks();
+        drainToolBlocks(sink);
       },
       onEnrichLastAck: (payload) => {
         const isMcp = payload && payload.isMcp;
         const fields = ackEnrichmentFields(payload);
-        // Un ack MCP a déjà QUITTÉ _pendingToolAcks (drainé par onEarlyAcks) :
+        // Un ack MCP a déjà QUITTÉ la file du tour (drainé par onEarlyAcks) :
         // l'enrichir par updateLastPendingToolAck viserait une file vide, et
         // args/result n'atteindraient jamais l'entrée persistée — c'est ce qui
         // privait les fils d'agent de la loupe de l'inspecteur, pendant ET après.
         if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
-        else updateLastPendingToolAck(fields);
+        else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
       },
       // Interjections DANS le fil d'un agent (X-1f). Le lot X-1e câblait ici
       // `() => null`, au motif que la file était un état d'ÉCRAN — prémisse
@@ -1312,9 +1316,11 @@ async function driveDetachedConversation(gen, apiMessages) {
         // même étiqueteur que dispatchSend. APRÈS le message de tour éventuel.
         noteToolTourForSteps(gen, toolCalls, group);
       },
-      onEarlyAcks: ({ args } = {}) => {
-        for (const ack of getPendingToolAcks()) {
-          const { entry, node } = pushGenToolAck(gen, ack);
+      onEarlyAcks: ({ args, sink } = {}) => {
+        // File du tour de CETTE boucle (AZ-0a), jamais une file partagée.
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) {
+          const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
           // Appel parti, réponse pas encore là : loupe immédiate, et fiche
           // portant DÉJÀ les arguments (c'est ce qu'on vient y lire pendant
           // qu'un outil lent travaille). Posé ICI et non dans `pushGenToolAck`,
@@ -1323,25 +1329,24 @@ async function driveDetachedConversation(gen, apiMessages) {
           markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
         }
-        clearPendingToolAcks();
         applyStepLabels(gen);
       },
-      onToolAcks: () => {
+      onToolAcks: ({ sink } = {}) => {
         applyEarlyAckError(earlyRendered);
-        for (const ack of getPendingToolAcks()) pushGenToolAck(gen, ack);
-        clearPendingToolAcks();
-        clearPendingToolBlocks();
+        const liveBlocks = pendingToolBlockCount(sink);
+        for (const ack of drainToolAcks(sink)) pushGenToolAck(gen, ack, liveBlocks);
+        drainToolBlocks(sink);
         applyStepLabels(gen);
       },
       onEnrichLastAck: (payload) => {
         const isMcp = payload && payload.isMcp;
         const fields = ackEnrichmentFields(payload);
-        // Un ack MCP a déjà QUITTÉ _pendingToolAcks (onEarlyAcks l'a drainé) :
+        // Un ack MCP a déjà QUITTÉ la file du tour (onEarlyAcks l'a drainé) :
         // l'enrichir par updateLastPendingToolAck viserait une file vide, et
         // args/result n'atteindraient jamais l'entrée persistée — c'est ce qui
         // privait les fils d'agent de la loupe de l'inspecteur.
         if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
-        else updateLastPendingToolAck(fields);
+        else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
       },
       // File d'interjections : état d'ÉCRAN, jamais drainée par une génération
       // détachée (docs/generations.md).

@@ -86,8 +86,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
    pur, appliqué dans `connectMcpServer` après `tools/list`). **Denylist gagne**
    en conflit ; allowlist vide → tout passe. Portent sur le nom **nu**.
 7b. **Acks `mcp_call` (visibilité des appels dans le thread).** Chaque appel
-   `callRemoteTool` pousse un ack `{ kind:'mcp_call', server, name }` dans
-   `_pendingToolAcks` **de manière synchrone** (avant le premier `await`), ce qui
+   `callRemoteTool` pousse un ack `{ kind:'mcp_call', server, name }` dans la
+   file d'acks du tour (`sink.acks`, tenue dès l'entrée) **de manière synchrone**
+   (avant le premier `await`), ce qui
    permet à `onEarlyAcks` de le peindre **pendant** le round-trip. Le champ `server`
    (= premier segment, l'identité du serveur) identifie le serveur d'origine.
    `name` est le nom complet `a__b__c`, découpé sur **chaque** `__` pour le breadcrumb
@@ -99,8 +100,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
    **Toujours affichés** dans le thread, sans toggle de masquage — posture de
    transparence de MIAOU.
 8. **Blocs non-text = données persistées en IDB, rendu via IDB au reload.**
-   `callRemoteTool` pousse tous les blocs non-text reçus du serveur dans
-   `_pendingToolBlocks` (tools.js). `internResourcesFromResult` (api.js) intercepte
+   `callRemoteTool` pousse tous les blocs non-text reçus du serveur dans la file
+   de blocs du tour (`sink.blocks`, jamais une file partagée avec une autre
+   génération). `internResourcesFromResult` (api.js) intercepte
    le résultat **avant** `flattenToolResult` :
    - Blocs **inline** (`resource.text`) → stocke en IDB (persistance, accès via
      `resource__present`) ; appelle `retainPendingToolBlocks` pour retirer le bloc de
@@ -130,7 +132,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
    Son fallback `[image rendue dans l'interface]` ne se déclenche que si le bloc
    échappe à `internResourcesFromResult` — le marqueur (pas le vide) est délibéré :
    un message `tool` vide poussait le modèle à **simuler/encoder** l'image.
-   Les blocs **binaires** de `_pendingToolBlocks` sont drainés par `onToolAcks` et
+   Les blocs **binaires** de la file du tour sont drainés par `onToolAcks` et
    rendus dans la bulle par `placeToolBlocks` (image → `<img>` ; binaire →
    téléchargement éphémère). **Les blocs inline ont été retirés de la queue** par
    `retainPendingToolBlocks` — seul le chip `resource_stored` reste visible.

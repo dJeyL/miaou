@@ -859,10 +859,10 @@ function clearAuthorizationRefusal(ackEntry) {
 }
 
 // Route un appel vers un serveur distant : tools/call → { content, isError }.
-// Pousse les blocs NON-text dans _pendingToolBlocks (rendu UI éphémère). Le
+// Pousse les blocs NON-text dans la file du tour (`sink.blocks`, rendu UI éphémère). Le
 // retour conserve TOUS les blocs ; flattenToolResult ne gardera que le text pour
 // le modèle. Échec/timeout → résultat isError textuel, jamais de throw.
-// L'ack mcp_call est poussé dans _pendingToolAcks de manière SYNCHRONE, avant le
+// L'ack mcp_call est poussé dans la file du tour de manière SYNCHRONE, avant le
 // premier await, pour permettre le rendu pendant le round-trip (cf. onEarlyAcks).
 // `intent` : description en langage naturel extraite de miaou_intent par callTool
 // (déjà strippée des args envoyés au serveur). Stockée dans l'ack pour l'UI.
@@ -930,7 +930,10 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
   const fullName = server.name + '__' + toolName;
   const ackEntry = reuseAckEntry || { kind: 'mcp_call', server: server.name, name: fullName };
   if (intent != null) ackEntry.intent = intent;
-  if (!reuseAckEntry) _pendingToolAcks.push(ackEntry);   // synchrone — avant tout await
+  // File du tour (AZ-0a), TENUE dès l'entrée : les blocs non-texte partent
+  // après l'await de la requête, quand aucune file n'est plus désignée.
+  const sink = (ctx && ctx.sink) || toolSink();
+  if (!reuseAckEntry) sink.acks.push(ackEntry);   // synchrone — avant tout await
 
   try {
     const baseParams = { name: toolName, arguments: args || {} };
@@ -997,7 +1000,7 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
     }
     const content = (result && Array.isArray(result.content)) ? result.content : [];
     const nonText = content.filter(b => b && b.type !== 'text');
-    if (nonText.length) _pendingToolBlocks.push.apply(_pendingToolBlocks, nonText);
+    if (nonText.length) sink.blocks.push.apply(sink.blocks, nonText);
     // Un appel qui PASSE prouve le serveur joignable, y compris quand l'outil
     // repond une erreur metier : c'est le transport qui est en cause dans un
     // 'error' pose par `noteMcpCallFailure`, et il vient de fonctionner.

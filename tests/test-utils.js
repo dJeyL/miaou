@@ -384,6 +384,26 @@ describe('resolveInternalToolName (le registre tranche, pas la forme du nom — 
   });
 });
 
+describe('isRemoteToolCall (même aiguillage que callTool)', function() {
+  var reg = [{ name: 'about' }, { name: 'js__eval' }, { name: 'memory__create' }];
+  it('interne à sous-namespace appelé NU → pas distant (le préfixe `js` n\'est pas un serveur)', function() {
+    expect(isRemoteToolCall('js__eval', reg)).toBe(false);
+    expect(isRemoteToolCall('memory__create', reg)).toBe(false);
+  });
+  it('interne préfixé miaou__ ou nom simple → pas distant', function() {
+    expect(isRemoteToolCall('miaou__js__eval', reg)).toBe(false);
+    expect(isRemoteToolCall('about', reg)).toBe(false);
+  });
+  it('interne inconnu sous préfixe miaou ou sans préfixe → pas distant', function() {
+    expect(isRemoteToolCall('miaou__nope', reg)).toBe(false);
+    expect(isRemoteToolCall('nope', reg)).toBe(false);
+  });
+  it('préfixe de serveur hors registre → distant', function() {
+    expect(isRemoteToolCall('jira__search', reg)).toBe(true);
+    expect(isRemoteToolCall('js__other', reg)).toBe(true);
+  });
+});
+
 
 describe('validateMcpServerName', function() {
   it('accepte un nom valide', function() { expect(validateMcpServerName('jira', [])).toBe(null); });

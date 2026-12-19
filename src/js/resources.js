@@ -1301,9 +1301,10 @@ async function _storeBlock(mime, name, data, cls, conversationId, now, rand, ori
     await putResource(record);
     _cacheRecord(record);
     requestPersistence();
-    // _pendingToolAcks est déclaré dans tools.js ; accessible en runtime (même scope).
+    // `opts.sink` : la file du tour, TENUE par l'appelant — l'ack part après un
+    // await, quand aucune file n'est plus désignée (toolSink, tools.js, AZ-0a).
     if (!(opts && opts.noAck)) {
-      _pendingToolAcks.push({ kind: 'resource_stored', id, resourceName: record.name, mime: record.mime, size: record.size });
+      ((opts && opts.sink) || toolSink()).acks.push({ kind: 'resource_stored', id, resourceName: record.name, mime: record.mime, size: record.size });
     }
     return id;
   } catch (e) {
@@ -1395,6 +1396,35 @@ function evacuatedResourceName(ack) {
 
 // ── Écriture incrémentale d'une ressource (lot Y) ────────────────────────────
 
+// Seule une ressource de SESSION (record de _storeBlock : id res_…, hors
+// kind:'library') se prolonge. Jugée sur l'ID du record, pas sur `attId` :
+// recall_attachment en pose un sur un record res_… qu'il rappelle, sans en
+// faire une pièce jointe. Une pièce jointe est figée à l'attache ; un
+// fichier de bibliothèque est un dépôt de l'utilisateur, partagé par tout le
+// Space. La garde porte sur le RECORD, pas sur le handle : un agent reçoit les
+// fichiers que son parent lui délègue sous un alias res_… (agentDelegatedAlias,
+// agents.js), quelle que soit leur nature — une garde de famille de handle
+// (classifyHandleRef) laisse donc passer une pièce jointe ou un fichier de
+// bibliothèque délégués. Le message nomme le fichier : l'agent n'en voit que
+// l'alias, et le nom est ce qu'il sait relier à ce qu'on lui a confié.
+// Rend '' si appendable, sinon le motif du refus. Pur.
+function appendRefusalFor(record) {
+  if (!record) return 'Ressource introuvable.';
+  const name = '« ' + String(record.name || 'fichier') + ' »';
+  const fix = ' Pour écrire un résultat, crée une ressource avec miaou__resource__create et écris-y.';
+  const id = String(record.id || '');
+  if (/^att_/.test(id)) {
+    return name + ' est une pièce jointe : elle est en lecture seule et ne peut pas être prolongée.' + fix;
+  }
+  if (record.kind === 'library') {
+    return name + ' est un fichier de la bibliothèque de l\'Espace : il est en lecture seule et ne peut pas être prolongé.' + fix;
+  }
+  if (!/^res_/.test(id)) {
+    return name + ' n\'est pas une ressource de session : il ne peut pas être prolongé.' + fix;
+  }
+  return '';
+}
+
 // NOYAU PUR de l'append (lot Y), extrait exprès du wrapper IDB pour rester
 // testable en QuickJS (mémoire project_extract_pure_helper_over_idb_stub) :
 // c'est ici que vivent le décodage/concaténation/réencodage ET la garde de
@@ -1412,6 +1442,9 @@ function evacuatedResourceName(ack) {
 // « garde d'entrée vs capacité aval » déjà payée (mémoire éponyme). Le refus est
 // EXPLICITE (message), jamais une troncature silencieuse.
 //
+// Garde de NATURE (appendRefusalFor, ci-dessus) : portée par le record, ici,
+// au point d'écriture commun à resource__append et à js__eval/output_handle.
+//
 // Retourne { ok: true, record } (NOUVEL objet record, l'original n'est pas muté)
 // ou { ok: false, message } — le site appelant traduit en toolFail.
 // `cap` est injectable (défaut MAX_INLINE_BYTES) pour que le refus de plafond
@@ -1419,6 +1452,8 @@ function evacuatedResourceName(ack) {
 // ne le passe.
 function appendTextToRecord(record, extraText, cap) {
   if (!record || !record.data) return { ok: false, message: 'Ressource introuvable.' };
+  const refusal = appendRefusalFor(record);
+  if (refusal) return { ok: false, message: refusal };
   const extra = String(extraText == null ? '' : extraText);
   if (!extra) return { ok: false, message: 'Contenu vide, rien à ajouter.' };
   const limit = cap != null ? cap : MAX_INLINE_BYTES;
@@ -1452,7 +1487,7 @@ function appendTextToRecord(record, extraText, cap) {
 // déduction locale ; et il ne vaut QUE pour `reason: 'error'` : un refus de cap
 // (`reason: 'cap'`) laisse l'écriture complète, le calcul étant allé au bout.
 // Retourne { ok: true, record } ou { ok: false, message }.
-async function _appendBlock(id, extraText, partial) {
+async function _appendBlock(id, extraText, partial, sink) {
   const current = getCachedRecord(id);
   if (!current) return { ok: false, message: 'Ressource introuvable : ' + id + '.' };
   const out = appendTextToRecord(current, extraText);
@@ -1461,14 +1496,14 @@ async function _appendBlock(id, extraText, partial) {
     await putResource(out.record);
     _cacheRecord(out.record);
     requestPersistence();
-    // _pendingToolAcks est déclaré dans tools.js ; accessible en runtime (même scope).
+    // `sink` : la file du tour, tenue par l'appelant (après un await, AZ-0a).
     const ack = { kind: 'resource_appended', id, resourceName: out.record.name,
       mime: out.record.mime, size: out.record.size, appendedLen: out.appendedLen };
     // `ok` posé UNIQUEMENT dans le cas partiel : copyAckFields ne recopie que les
     // champs non-null, et `ok: true` sur tous les autres acks n'apporterait rien
     // (ackIsError teste `ok === false`, jamais l'absence).
     if (partial) ack.ok = false;
-    _pendingToolAcks.push(ack);
+    (sink || toolSink()).acks.push(ack);
     return { ok: true, record: out.record, appendedLen: out.appendedLen };
   } catch (e) {
     if (typeof console !== 'undefined') console.warn('[miaou] _appendBlock:', e && e.message);
@@ -1498,8 +1533,10 @@ function formatInlineTextForModel(text) {
 //   "présentée" pour que le modèle sache que la ressource est déjà affichée.
 // Les blocs non-text des binaires restent dans _pendingToolBlocks pour le rendu visuel
 // immédiat ; les blocs inline en sont retirés (retainPendingToolBlocks).
+// `sink` : la file du tour de la boucle appelante (AZ-0a) — acks resource_stored
+// et blocs filtrés y portent, jamais sur la file d'une autre génération.
 // Appelé depuis api.js après await callTool, avant flattenToolResult.
-async function internResourcesFromResult(result, conversationId, now, rand) {
+async function internResourcesFromResult(result, conversationId, now, rand, sink) {
   if (!result || !Array.isArray(result.content)) return;
   const theNow = (typeof now === 'function') ? now() : (now || Date.now());
   const theRand = (typeof rand === 'function') ? rand : Math.random;
@@ -1512,7 +1549,7 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
     if (part.action === 'store_binary') {
       const id = await _storeBlock(part.mime, part.name,
         base64ToArrayBuffer(part.fromBase64), 'binary', conversationId, theNow, theRand,
-        part.originUrl);
+        part.originUrl, { sink });
       if (id) {
         newContent.push({ type: 'text', text: _makeResourceRef(id) + PRESENTED_NOTE });
       } else {
@@ -1531,10 +1568,11 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
       if (typeof retainPendingToolBlocks === 'function') {
         retainPendingToolBlocks(b =>
           !(b.type === 'resource' && b.resource != null &&
-            b.resource.blob != null && _isTextualMime(b.resource.mimeType)));
+            b.resource.blob != null && _isTextualMime(b.resource.mimeType)), sink);
       }
       const id = await _storeBlock(part.mime, part.name,
-        base64ToArrayBuffer(part.fromBase64), 'inline', conversationId, theNow, theRand);
+        base64ToArrayBuffer(part.fromBase64), 'inline', conversationId, theNow, theRand,
+        null, { sink });
       if (id) {
         // PAS de _makeResourceRef ici (contrairement à store_binary ; store_inline
         // n'en pose pas non plus — il pousse le texte en clair) :
@@ -1554,7 +1592,7 @@ async function internResourcesFromResult(result, conversationId, now, rand) {
       if (typeof retainPendingToolBlocks === 'function') {
         retainPendingToolBlocks(b =>
           !(b.type === 'resource' && b.resource != null &&
-            b.resource.text != null && b.resource.blob == null));
+            b.resource.text != null && b.resource.blob == null), sink);
       }
       // Le modèle reçoit le texte brut, sans ressource ni ID — suivi de la note
       // de non-présentation (le contenu n'est affiché nulle part côté UI).

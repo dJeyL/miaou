@@ -371,6 +371,19 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   Either put new scenarios before the reloading block, or re-apply every
   `page.evaluate` patch right after the post-reload boot wait — grep the script
   for `window.` assignments to list them.
+- **A fixture that calls a trace-pushing helper while a generation runs trips
+  the tool-sink guard.** Each tool loop has its own queue (`createToolSink`,
+  docs/generations.md); a push with no designated queue while a loop is open
+  logs `[miaou] trace d'outil poussée hors de la partie synchrone d'un appel`
+  as a console error, and every "no console error" check goes red. When that
+  line shows up in a verify, look first at the SCRIPT: a `page.evaluate` that
+  calls `_storeBlock`, `_appendBlock`, `toolFail`… to build fixtures while an
+  agent or another conversation is generating. Pass `{ noAck: true }` to
+  `_storeBlock` (a fixture is not a tool call), or a throwaway
+  `createToolSink()` where the helper takes a `sink`. Before the per-loop
+  queues, those fixture acks landed silently in the running generation's
+  thread. Paid on 2026-12-19 (`verify-agents.mjs`, three `_storeBlock`
+  fixtures): one rerun with a stack trace patched into the bundle to find them.
 - **There is no localStorage state across driver runs** — Playwright
   launches a fresh, empty profile each time (`chromium.launch()` with no
   persistent context), so the app always boots to "Nouvelle
