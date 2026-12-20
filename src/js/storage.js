@@ -1347,7 +1347,7 @@ function saveMcpDisabledDefaults(list) {
 // système, pièces jointes) tombait en silence sur un historique déjà migré.
 // Bumper le schéma = changer CE nombre, et ajouter le palier aux DEUX
 // `onupgradeneeded`, qui doivent rester identiques.
-const MIAOU_DB_VERSION = 5;
+const MIAOU_DB_VERSION = 6;
 const CONV_MESSAGES_LRU_MAX = 12;
 
 let _convDbPromise = null;
@@ -1396,7 +1396,8 @@ function openConvDB() {
   if (_convDbPromise) return _convDbPromise;
   _convDbPromise = new Promise(function(resolve, reject) {
     // v4 (lot U) : ajout des stores `conversations` et `summaries`. v5 :
-    // store `usage_stats` (statistiques de consommation, usage-stats.js). Comme les
+    // store `usage_stats` (statistiques de consommation, usage-stats.js). v6 (lot AZ-2) :
+    // store `versions` (états remplacés des fichiers de bibliothèque). Comme les
     // paliers précédents, `onupgradeneeded` est idempotent (contains-check par
     // store/index) → chaque palier ne touche que ce qui manque.
     const req = indexedDB.open('miaou', MIAOU_DB_VERSION);
@@ -1425,6 +1426,11 @@ function openConvDB() {
       }
       if (!db.objectStoreNames.contains('usage_stats')) {
         db.createObjectStore('usage_stats', { keyPath: ['day', 'serverId', 'model', 'purpose'] });
+      }
+      if (!db.objectStoreNames.contains('versions')) {
+        const store = db.createObjectStore('versions', { keyPath: 'id' });
+        store.createIndex('by_target', 'targetId', { unique: false });
+        store.createIndex('by_space', 'spaceId', { unique: false });
       }
     };
     req.onsuccess = function(e) {
@@ -1615,7 +1621,7 @@ async function hydrateConvCache() {
 //
 // **Exception, impérative** : une conversation portant une génération en vol
 // n'est jamais relue (piège 28). Son thread de travail est en AVANCE sur le
-// storage — l'unique écriture d'un échange a lieu dans `onFinal`/`onHalt` —, et
+// storage — l'unique écriture d'un échange a lieu dans `onFinal` —, et
 // écraser l'étage 2 avec les octets du disque lui retirerait le tour en cours
 // sous les pieds. On rafraîchit seulement sa position LRU.
 async function warmConversation(id) {
@@ -2620,6 +2626,10 @@ function normalizeSpace(s) {
     // dessus ne doit pas le faire taire.
     includeUserPrompt: o.id === DEFAULT_SPACE_ID ? true : o.includeUserPrompt !== false,
     createdAt: o.createdAt || Date.now(),
+    // Mode de la bibliothèque (lot AZ-2) : défaut et plafond, gardés s'ils sont
+    // lisibles, le défaut ramené au plafond (normalizeSpaceLibraryModes,
+    // modes.js). Absents = « Demander » et « Fichiers libres ».
+    ...normalizeSpaceLibraryModes(o),
   };
 }
 

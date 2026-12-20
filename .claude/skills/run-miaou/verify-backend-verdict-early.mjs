@@ -2,7 +2,7 @@
 // Vérif e2e — verdict de santé du backend API : posé TÔT, et sur le BON serveur.
 //
 // Trois défauts corrigés, un bloc chacun :
-//   1. le « rétabli » n'arrivait qu'en fin d'échange (onFinal/onHalt), après la
+//   1. le « rétabli » n'arrivait qu'en fin d'échange (onFinal), après la
 //      réponse complète, tours d'outils compris — alors que le premier chunk
 //      streamé prouvait déjà que le serveur répond. Il tombe désormais au
 //      premier chunk SSE valide (streamCompletion) ;

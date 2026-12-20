@@ -36,20 +36,6 @@ const MCP_LOCAL_PAIRING_REQUIRED = 'LOCAL_PAIRING_REQUIRED';
 const MCP_LOCAL_PAIRING_CODE_REFUSED = 'LOCAL_PAIRING_CODE_REFUSED';
 const MCP_LOCAL_META_KEY = 'miaou/local';
 
-// Modes, du plus restrictif au plus permissif : l'ordre EST le rang.
-// `shellDesc` : la description quand un serveur actif lance des commandes.
-const LOCAL_MODES = [
-  { id: 'read-only', name: 'Lecture seule', desc: 'Le modèle lit, n’écrit rien.',
-    shellDesc: 'Le modèle lit, n’écrit rien ; ses commandes n’écrivent nulle part.' },
-  { id: 'ask', name: 'Demander', desc: 'Chaque écriture, fichier ou git, passe par une question.',
-    shellDesc: 'Chaque écriture et chaque commande passent par une question.' },
-  { id: 'accept-edits', name: 'Fichiers libres', desc: 'Fichiers écrits sans demander ; git sur question.',
-    shellDesc: 'Fichiers écrits sans demander ; git et commandes sur question.' },
-  { id: 'sandboxed', name: 'Bac à sable', desc: 'Fichiers et git local sans demander, un instantané avant chaque geste git.',
-    shellDesc: 'Fichiers, git local et commandes sans demander ; commandes confinées aux racines, un instantané avant chaque geste.' },
-  { id: 'unrestricted', name: 'Tout accepter', desc: 'Tout sans demander, hooks de commit compris.',
-    shellDesc: 'Tout sans demander, hooks et commandes compris, réseau ouvert.', danger: true },
-];
 const LOCAL_DEFAULT_MODE = 'ask';
 
 // Opérations git locales qu'un accord « toujours » peut libérer. Jamais push
@@ -831,255 +817,21 @@ function localStateOnScreen() {
   return localStateFor({ convId: typeof currentConvId !== 'undefined' ? currentConvId : null });
 }
 
-// Pilule + bandeau. Absente sans serveur `local` actif dans la conversation.
-// Appelée par `syncMcpSelectorUI` (connexion, ouverture d'une conversation,
-// réglages, sélecteur MCP) et après chaque écriture du mode.
-function syncLocalModeUI() {
-  if (typeof document === 'undefined') return;
-  const box = $('composer-local');
-  if (!box) return;
-  const entries = localEntriesOnScreen();
-  const state = localStateOnScreen();
-  const show = entries.length > 0;
-  box.hidden = !show;
-  const btn = $('composer-local-btn');
-  if (btn && show) {
-    const spec = localModeSpec(state.mode);
-    const t = localPillText(state);
-    btn.className = 'pill-select-btn'
-      + (state.mode === 'ask' || state.mode === 'read-only' ? ' is-default' : '')
-      + (spec.danger ? ' local-danger' : '');
-    // Réseau EFFECTIF des commandes (« Tout accepter » compris) : marqué
-    // d'un globe, comme le bandeau et les accords.
-    const net = localNetworkFlagged(state, entries);
-    // Séparateurs en éléments propres (`.local-sep`, espaces gardées) : logés
-    // dans la marque réseau, conteneur flex, leur espace de tête sautait
-    // (« libres· »), et les deux puces ne portaient pas le même style. Au
-    // palier 1, « réseau » et « accords » cèdent : globe seul, double coche et
-    // nombre. Le textContent reste celui de la forme longue.
-    const sep = '<span class="local-sep"> · </span>';
-    const html = (spec.danger ? '<span class="local-beacon"></span>' : LOCAL_FOLDER_ICON)
-      + '<span class="local-txt">' + escHtml(t.mode)
-      + (net ? sep + '<span class="local-net-mark">' + LOCAL_GLOBE_ICON + '<span class="pill-wide-1">réseau</span></span>' : '')
-      + (t.grants ? sep + '<span class="local-grants">' + LOCAL_GRANTS_ICON + t.count
-        + '<span class="pill-wide-1">' + escHtml(t.grants.slice(String(t.count).length)) + '</span></span>' : '')
-      + '</span>'
-      + LOCAL_CHEV_ICON;
-    // La pilule est resynchronisée à chaque ouverture du panneau (statut relu),
-    // pointeur encore dessus : rien n'y est réécrit qui n'a pas changé. Sinon la
-    // bulle, masquée par le clic, revenait par-dessus le panneau, de deux
-    // façons : un contenu remplacé fait « entrer » le pointeur dans ses nouveaux
-    // nœuds au moindre mouvement (`pointerover`), et setTip réaffiche la bulle
-    // d'un porteur survolé. La règle ARIA suit quand même le libellé visible.
-    if (btn.dataset.html !== html) {
-      btn.innerHTML = html;
-      btn.dataset.html = html;
-    }
-    const tip = 'Fichiers de l’ordinateur : mode de cette conversation';
-    if (getTip(btn) !== tip) setTip(btn, tip);
-    else refreshTipAria(btn);
-  }
-  const menu = $('composer-local-menu');
-  if (menu && menu.classList.contains('show')) {
-    if (show) renderComposerLocalOptions(); else menu.classList.remove('show');
-  }
-  syncLocalDangerBar(show ? entries : [], state);
-  syncLocalNetBar(show ? entries : [], state);
-}
-
-// Racines et accords dépliés (« tout voir »), le temps d'une ouverture du
-// panneau : chaque ouverture repart pliée, un re-rendu (retrait, statut relu)
-// garde l'état.
-let _localUnfold = {};
-// Clé `data-kb` à focaliser au prochain rendu, posée par un geste clavier.
-let _localFocusNext = null;
-
-// `ev` : clic sur la pilule. Ouvert au clavier (Entrée ou Espace : `detail`
-// nul), le focus entre dans le panneau, sur le mode choisi ; à la souris, il
-// reste où il était (le champ).
-function toggleComposerLocalMenu(ev) {
-  const menu = $('composer-local-menu');
-  if (!menu) return;
-  if (menu.classList.contains('show')) { closeComposerLocalMenu(); return; }
-  if (typeof isComposerReadonly === 'function' && isComposerReadonly()) return;
-  _wireComposerLocalMenu(menu);
-  _localUnfold = {};
-  renderComposerLocalOptions();
-  placeComposerLocalMenu();
-  menu.classList.add('show');
-  if (ev && ev.detail === 0) {
-    const first = menu.querySelector('.local-mode[tabindex="0"]');
-    if (first) first.focus();
-  }
-  // Plafonds et état git bougent (commit, autre onglet, config du proxy) :
-  // relus à chaque ouverture, le menu se re-rend à l'arrivée.
-  const seen = {};
-  for (const e of localEntriesOnScreen()) {
-    if (seen[e.server]) continue;
-    seen[e.server] = true;
-    const card = (typeof loadMcpServers === 'function' ? loadMcpServers() : []).find(s => s && s.name === e.server);
-    if (card) readLocalStatus(card);
-  }
-}
-
-// Fermeture. Un focus resté dans le panneau (geste clavier) revient à la
-// pilule : un panneau masqué ne peut pas le garder, et une modale ouverte
-// ensuite le rendra là à sa fermeture.
-function closeComposerLocalMenu() {
-  const menu = $('composer-local-menu');
-  if (!menu) return;
-  if (menu.contains(document.activeElement)) {
-    const btn = $('composer-local-btn');
-    if (btn) btn.focus({ preventScroll: true });
-  }
-  menu.classList.remove('show');
-}
-
-// Géométrie : centré sur le cadre du compositeur (plus aligné sur la pilule),
-// dans la fenêtre ; hauteur bornée à l'espace au-dessus de la pilule, le panneau
-// entier défile au-delà. En deux colonnes, celle du mode fixe la hauteur et
-// celle de droite défile (CSS).
-function placeComposerLocalMenu() {
-  const menu = $('composer-local-menu');
-  const anchor = $('composer-local');
-  if (!menu || !anchor || anchor.hidden) return;
-  const wrap = anchor.closest('.input-wrap') || anchor;
-  const a = anchor.getBoundingClientRect();
-  const w = wrap.getBoundingClientRect();
-  menu.style.left = localMenuLeft(w.left, w.width, a.left, menu.offsetWidth, window.innerWidth) + 'px';
-  menu.style.right = 'auto';
-  menu.style.maxHeight = Math.max(160, Math.floor(a.top - 4 - LOCAL_MENU_MARGIN)) + 'px';
-}
-
-if (typeof window !== 'undefined' && window.addEventListener) {
-  window.addEventListener('resize', () => {
-    const menu = $('composer-local-menu');
-    if (menu && menu.classList.contains('show')) placeComposerLocalMenu();
-  });
-}
-
-// Clavier du panneau, posé une fois. Les modes forment un groupe radio (un seul
-// arrêt de tabulation, ↑/↓ entre les modes proposés, Entrée ou Espace choisit) ;
-// tout élément qui porte `_localAct` (réseau, « tout voir », « retirer ») agit
-// sur Entrée ou Espace. Échap ferme et rend le focus à la pilule ; le focus qui
-// sort du panneau (Tab au-delà du dernier, Maj+Tab avant le premier) le ferme.
-// Pas de piège à focus : c'est un menu, pas une modale.
-function _wireComposerLocalMenu(menu) {
-  if (menu.dataset.wired) return;
-  menu.dataset.wired = '1';
-  menu.addEventListener('keydown', ev => {
-    const t = ev.target;
-    if (ev.key === 'Escape') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      closeComposerLocalMenu();
-      return;
-    }
-    if ((ev.key === 'ArrowDown' || ev.key === 'ArrowUp') && t.classList && t.classList.contains('local-mode')) {
-      ev.preventDefault();
-      const rows = [...menu.querySelectorAll('.local-mode:not(.local-locked)')];
-      const i = rows.indexOf(t);
-      if (i < 0 || !rows.length) return;
-      const next = rows[(i + (ev.key === 'ArrowDown' ? 1 : rows.length - 1)) % rows.length];
-      rows.forEach(r => { r.tabIndex = r === next ? 0 : -1; });
-      next.focus();
-      return;
-    }
-    if ((ev.key === 'Enter' || ev.key === ' ') && typeof t._localAct === 'function') {
-      ev.preventDefault();
-      ev.stopPropagation();
-      t._localAct(true);
-    }
-  });
-  menu.addEventListener('focusout', ev => {
-    const to = ev.relatedTarget;
-    // `to` nul : élément retiré par un re-rendu, ou fenêtre quittée.
-    if (to && !menu.contains(to) && menu.classList.contains('show')) menu.classList.remove('show');
-  });
-}
-
-// Action d'un élément du panneau : à la souris sur `mousedown` (le champ garde
-// le focus, comme les autres menus du compositeur), au clavier par
-// `_wireComposerLocalMenu`. `fn(byKey)`.
-function _localPress(el, fn) {
-  el._localAct = fn;
-  el.onmousedown = ev => { ev.preventDefault(); fn(false); };
-}
-
-function _localFocusables(menu) {
-  return [...menu.querySelectorAll('[data-kb]')];
-}
-
-function renderComposerLocalOptions() {
-  const menu = $('composer-local-menu');
-  if (!menu) return;
-  const entries = localEntriesOnScreen();
-  const state = localStateOnScreen();
-  // Focus et défilement survivent au re-rendu : même élément (clé `data-kb`),
-  // sinon celui qui a pris sa place (un accord retiré : le suivant).
-  const active = typeof document !== 'undefined' ? document.activeElement : null;
-  const hadFocus = !!(active && menu.contains(active));
-  const want = _localFocusNext || (hadFocus && active.dataset ? active.dataset.kb : null);
-  const at = hadFocus ? _localFocusables(menu).indexOf(active) : -1;
-  _localFocusNext = null;
-  const oldScroll = menu.querySelector('.local-col-scroll');
-  const scrollRight = oldScroll ? oldScroll.scrollTop : 0;
-  const scrollMenu = menu.scrollTop;
-
-  menu.innerHTML = '';
-  const cols = document.createElement('div');
-  cols.className = 'local-cols';
-  const left = document.createElement('div');
-  left.className = 'local-col';
-  const right = document.createElement('div');
-  right.className = 'local-col local-col-right';
-  const scroll = document.createElement('div');
-  scroll.className = 'local-col-scroll';
-  right.appendChild(scroll);
-  cols.appendChild(left);
-  cols.appendChild(right);
-  menu.appendChild(cols);
-  const sec = (parent, text, count) => {
-    const el = document.createElement('div');
-    el.className = 'local-sec';
-    el.textContent = text;
-    // Total dans le titre dès trois éléments : c'est là qu'une section se plie.
-    if (count >= LOCAL_FOLD_AT) {
-      const n = document.createElement('span');
-      n.className = 'local-count';
-      n.textContent = ' · ' + count;
-      el.appendChild(n);
-    }
-    parent.appendChild(el);
-  };
-  const more = (parent, key, fold, noun, revealKb) => {
-    if (!fold.foldable) return;
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.className = 'local-more';
-    b.dataset.kb = 'more:' + key;
-    b.textContent = localFoldText(fold, noun);
-    // Au clavier, déplier va au premier élément révélé qui prend le focus
-    // (`revealKb`, un « retirer ») ; sinon, et pour replier, le lien garde le
-    // focus.
-    _localPress(b, byKey => {
-      const unfolding = !_localUnfold[key];
-      _localUnfold[key] = unfolding;
-      if (byKey) _localFocusNext = unfolding && revealKb ? revealKb : 'more:' + key;
-      renderComposerLocalOptions();
-    });
-    parent.appendChild(b);
-  };
-
+// Sections `local` du panneau des modes (renderComposerLocalOptions, modes.js),
+// sous celle de la bibliothèque : mode de l'ordinateur à gauche ; réseau en
+// tête de la droite (`top`, fixe), puis commandes, racines et accords
+// (`scroll`). `m` : { menu, left, top, scroll, sec, more, entries, state }.
+function renderLocalMenuSections(m) {
+  const { menu, left, top, scroll, sec, more, entries, state } = m;
   // ── Colonne de gauche : ce qu'on règle ──
-  sec(left, 'Mode de cette conversation');
+  sec(left, 'Fichiers de l’ordinateur');
   const shell = localShellEntries(entries).length > 0;
   const sbOf = localSandboxOf(entries);
   const noSandbox = localSandboxMissing(sbOf) ? sbOf.fallback : null;   // filet, ou null
   const group = document.createElement('div');
   group.className = 'local-modes';
   group.setAttribute('role', 'radiogroup');
-  group.setAttribute('aria-label', 'Mode de cette conversation');
+  group.setAttribute('aria-label', 'Fichiers de l’ordinateur');
   const open = LOCAL_MODES.filter(m => !localModeLock(m.id, entries)).map(m => m.id);
   // Arrêt de tabulation du groupe : le mode choisi, ou le premier proposé.
   const stop = open.indexOf(state.mode) >= 0 ? state.mode : open[0];
@@ -1131,12 +883,13 @@ function renderComposerLocalOptions() {
   }
   left.appendChild(group);
 
+  // ── Colonne de droite : le réseau en tête (colonne de gauche assez haute
+  // avec la bibliothèque au-dessus), puis ce qu'on consulte ou retire ──
   if (shell) {
-    sec(left, 'Accès réseau des commandes');
-    left.appendChild(_localNetRow(state, entries));
+    sec(top, 'Accès réseau des commandes');
+    top.appendChild(_localNetRow(state, entries));
   }
 
-  // ── Colonne de droite : ce qu'on consulte ou retire ──
   const sb = localSandboxOf(entries);
   if (sb) {
     sec(scroll, 'Commandes');
@@ -1227,20 +980,6 @@ function renderComposerLocalOptions() {
   foot.textContent = 'Push et clone : toujours une question, quel que soit le mode.';
   menu.appendChild(foot);
 
-  scroll.scrollTop = scrollRight;
-  menu.scrollTop = scrollMenu;
-  if (want || hadFocus) {
-    const all = _localFocusables(menu);
-    let el = want ? all.find(e => e.dataset.kb === want) : null;
-    if (!el && hadFocus && all.length) el = all[Math.max(0, Math.min(at, all.length - 1))];
-    if (el) {
-      // Un mode focalisé devient l'arrêt de tabulation du groupe.
-      if (el.classList.contains('local-mode')) {
-        menu.querySelectorAll('.local-mode[data-kb]').forEach(r => { r.tabIndex = r === el ? 0 : -1; });
-      }
-      el.focus();
-    }
-  }
 }
 
 // Choix d'un mode dans le menu. « Tout accepter » passe par la modale.

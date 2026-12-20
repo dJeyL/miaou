@@ -206,7 +206,9 @@ const closeMenu = () => page.evaluate(() => document.getElementById('composer-lo
 const menu = () => page.evaluate(() => {
   const m = document.getElementById('composer-local-menu');
   return {
-    modes: [...m.querySelectorAll('.local-mode')].map((r) => ({ id: r.dataset.mode, selected: r.classList.contains('selected'),
+    // `:not(.lib-mode)` : depuis AZ-2, le panneau ouvre sur les modes de la
+    // bibliothèque, mêmes classes et mêmes `data-mode` que ceux de `local`.
+    modes: [...m.querySelectorAll('.local-mode:not(.lib-mode)')].map((r) => ({ id: r.dataset.mode, selected: r.classList.contains('selected'),
       locked: r.classList.contains('local-locked'), text: r.textContent })),
     roots: [...m.querySelectorAll('.local-root')].map((r) => r.textContent),
     grants: [...m.querySelectorAll('.local-grant span')].map((s) => s.textContent),
@@ -215,7 +217,7 @@ const menu = () => page.evaluate(() => {
 });
 // Clic sur une ligne du menu : c'est son propre handler qui est le sujet.
 const pickRow = (id) => page.evaluate((i) => {
-  const r = document.querySelector('#composer-local-menu .local-mode[data-mode="' + i + '"]');
+  const r = document.querySelector('#composer-local-menu .local-mode:not(.lib-mode)[data-mode="' + i + '"]');
   r.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
 }, id);
 const send = async (text, fresh) => {
@@ -423,9 +425,14 @@ console.log('\nG. Sélecteur MCP : `local` décoché');
 await send('bonjour', true);
 await waitIdle();
 await page.evaluate(() => pickComposerMcpKey('p__local'));
-check('pilule masquée quand `local` est décoché', !(await pill()).shown);
+// Depuis AZ-2, la pilule reste sans `local` (icône seule de la bibliothèque,
+// seul accès à son mode) : on attendait `!shown`, on attend la partie `local`
+// retirée (texte vide), puis revenue.
+let pg = await pill();
+check('`local` décoché : pilule réduite à l\'icône de la bibliothèque', pg.shown && pg.text === '', pg);
 await page.evaluate(() => pickComposerMcpKey('p__local'));
-check('pilule de retour quand il est recoché', (await pill()).shown);
+pg = await pill();
+check('partie `local` de retour quand il est recoché', pg.shown && pg.text !== '', pg);
 
 // ════════════════════════════════════════════════════════════════════════════
 console.log('\nH. Bascule de mode en pleine génération');

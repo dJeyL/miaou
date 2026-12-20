@@ -1457,6 +1457,85 @@ describe('runConversation — Stop pendant un tour d\'outils (relecture A6)', fu
   });
 });
 
+describe('runConversation — question à l\'utilisateur dans le tour (AZ-0)', function() {
+  function tc(id, name) {
+    return { id: id, type: 'function', function: { name: name, arguments: '{"question":"Q ?"}' } };
+  }
+  function run(toolCalls, hooks) {
+    var savedStream = streamCompletion, savedCall = callTool;
+    var called = [];
+    var turns = 0;
+    streamCompletion = function() {
+      turns++;
+      if (turns === 1) return Promise.resolve({ content: '', finishReason: 'tool_calls', usage: null, reasoning: '', toolCalls: toolCalls });
+      return Promise.resolve({ content: 'fini', toolCalls: [], finishReason: 'stop', usage: null, reasoning: '' });
+    };
+    callTool = function(name) {
+      called.push(name);
+      if (hooks && hooks.events) hooks.events.push('call:' + name);
+      return Promise.resolve({ content: [{ type: 'text', text: 'ok-' + name }], isError: false,
+        ackFields: name === 'miaou__ask_confirmation' ? { answer: 'yes' } : undefined });
+    };
+    try {
+      var msgs = [{ role: 'user', content: 'go' }];
+      runAsync(runConversation(msgs, hooks || {}));
+      return { msgs: msgs, called: called };
+    } finally {
+      streamCompletion = savedStream; callTool = savedCall;
+    }
+  }
+  function toolMsg(msgs, id) {
+    return msgs.find(function(m) { return m.role === 'tool' && m.tool_call_id === id; });
+  }
+
+  it('vidage précoce, pose, puis enrichissement après l\'attente, dans cet ordre', function() {
+    var events = [];
+    var posed = [];
+    var enriched = [];
+    run([tc('q1', 'miaou__ask_confirmation')], {
+      events: events,
+      onEarlyAcks: function() { events.push('early'); },
+      onQuestionPosed: function(p) { events.push('posed'); posed.push(p); },
+      onEnrichLastAck: function(p) { events.push('enrich'); enriched.push(p); },
+    });
+    expect(events).toEqual(['call:miaou__ask_confirmation', 'early', 'posed', 'enrich']);
+    expect(typeof posed[0].group).toBe('string');
+    expect(typeof posed[0].ts).toBe('number');
+    expect(posed[0].result).toBe(questionPendingResult());
+    expect(posed[0].answer).toBe('reloaded');
+    expect(enriched[0].early).toBe(true);
+    expect(enriched[0].answer).toBe('yes');
+    expect(enriched[0].group).toBe(posed[0].group);
+  });
+  it('même tour : [question, memory__create] — le second ne part pas, il garde un résultat', function() {
+    var r = run([tc('q1', 'miaou__ask_confirmation'), tc('m1', 'miaou__memory__create')]);
+    expect(r.called).toEqual(['miaou__ask_confirmation']);
+    expect(toolMsg(r.msgs, 'm1').content).toBe(TOOL_NOT_RUN_AFTER_QUESTION);
+    expect(unservedToolCallIds(r.msgs).length).toBe(0);
+  });
+  it('même tour : [memory__create, question] — les deux partent', function() {
+    var r = run([tc('m1', 'miaou__memory__create'), tc('q1', 'miaou__ask_confirmation')]);
+    expect(r.called).toEqual(['miaou__memory__create', 'miaou__ask_confirmation']);
+    expect(unservedToolCallIds(r.msgs).length).toBe(0);
+  });
+  it('même tour : deux questions — la seconde ne part pas', function() {
+    var r = run([tc('q1', 'miaou__ask_confirmation'), tc('q2', 'miaou__ask_confirmation')]);
+    expect(r.called).toEqual(['miaou__ask_confirmation']);
+    expect(toolMsg(r.msgs, 'q2').content).toBe(TOOL_NOT_RUN_AFTER_QUESTION);
+    expect(unservedToolCallIds(r.msgs).length).toBe(0);
+  });
+  it('témoin : un outil interne ordinaire n\'est ni vidé en avance ni « posé »', function() {
+    var events = [];
+    run([tc('m1', 'miaou__memory__create')], {
+      events: events,
+      onEarlyAcks: function() { events.push('early'); },
+      onQuestionPosed: function() { events.push('posed'); },
+      onEnrichLastAck: function(p) { events.push('enrich:' + p.early); },
+    });
+    expect(events).toEqual(['call:miaou__memory__create', 'enrich:false']);
+  });
+});
+
 // ── Température refusée par un modèle ───────────────────────────────────────
 var TEMP_REFUSAL = JSON.stringify({ object: 'error', code: 400,
   message: 'temperature is controlled by reasoning_effort for this model; omit it or use 1.0.' });

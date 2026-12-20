@@ -589,13 +589,14 @@ describe('toolDefinitions', function() {
       expect(d.function.parameters.properties.with_contents.type).toBe('boolean');
     });
   });
-  it('expose miaou__create/update/memory__delete et ask_confirmation (nu)', function() {
+  it('expose miaou__create/update/memory__delete et miaou__ask_confirmation', function() {
     var defs = toolDefinitions();
     var names = defs.map(function(d) { return d.function.name; });
     expect(names.indexOf('miaou__memory__create') >= 0).toBeTruthy();
     expect(names.indexOf('miaou__memory__update') >= 0).toBeTruthy();
     expect(names.indexOf('miaou__memory__delete') >= 0).toBeTruthy();
-    expect(names.indexOf('ask_confirmation') >= 0).toBeTruthy();   // hors registre, NON préfixé
+    expect(names.indexOf('miaou__ask_confirmation') >= 0).toBeTruthy();
+    expect(names.indexOf('ask_confirmation') >= 0).toBeFalsy();   // plus de nom nu (AZ-0)
   });
   it('chaque définition est au format OpenAI (type function, parameters)', function() {
     toolDefinitions().forEach(function(d) {
@@ -644,21 +645,125 @@ describe('about — aide utilisateur (lot I)', function() {
   });
 });
 
-describe('ask_confirmation — outil halting', function() {
-  it('est exposé dans toolDefinitions avec un paramètre question requis', function() {
-    var d = toolDefinitions().find(function(d) { return d.function.name === 'ask_confirmation'; });
-    expect(d !== undefined).toBeTruthy();
-    expect(d.function.parameters.properties.question.type).toBe('string');
-    expect(d.function.parameters.required.indexOf('question') >= 0).toBeTruthy();
+describe('ask_confirmation — question posée dans le tour (AZ-0)', function() {
+  function def() {
+    return toolDefinitions().find(function(d) { return d.function.name === 'miaou__ask_confirmation'; });
+  }
+  function withConvs(fn) {
+    localStorage.clear();
+    saveConversation({ id: 'r1', title: 'r', timestamp: 1, messages: [] });
+    saveConversation({ id: 'ag1', title: '', timestamp: 2, messages: [], parentConvId: 'r1' });
+    try { return fn(); } finally {
+      cancelMcpQuestions('r1');
+      _mcpQuestions.delete('r1');
+      localStorage.clear();
+    }
+  }
+
+  it('exposé préfixé, question requise, miaou_intent en tête et requis quand le traçage est actif', function() {
+    var saved = loadSettings().intentTracing;
+    saveSettings(Object.assign({}, loadSettings(), { intentTracing: true }));
+    try {
+      var d = def();
+      expect(d !== undefined).toBeTruthy();
+      expect(d.function.parameters.properties.question.type).toBe('string');
+      expect(Object.keys(d.function.parameters.properties)[0]).toBe('miaou_intent');
+      expect(d.function.parameters.required).toEqual(['question', 'miaou_intent']);
+    } finally {
+      saveSettings(Object.assign({}, loadSettings(), { intentTracing: saved }));
+    }
   });
-  it('toolIsHalting le reconnaît, et pas les outils non-halting ni inconnus', function() {
-    expect(toolIsHalting('ask_confirmation')).toBe(true);
-    expect(toolIsHalting('conv__get')).toBe(false);
-    expect(toolIsHalting('outil_inconnu')).toBe(false);
+  it('absent avec une liste blanche, et jamais délégable à un agent', function() {
+    var names = toolDefinitions(['miaou__js__eval']).map(function(d) { return d.function.name; });
+    expect(names).toEqual(['miaou__js__eval']);
+    expect(agentDelegatableToolNames().indexOf('miaou__ask_confirmation') >= 0).toBe(false);
+    expect(agentDelegatableToolNames().indexOf('miaou__memory__create') >= 0).toBe(true);
   });
-  it('n\'est pas dans le registre MCP TOOLS (callTool renvoie isError: true)', function() {
-    var res = callTool('ask_confirmation', { question: 'test ?' });
-    expect(res.isError).toBe(true);
+  it('la description dit la garantie du même tour (autre outil du même tour non exécuté)', function() {
+    expect(def().function.description).toContain('dans le même tour, n\'est pas exécuté');
+    expect(def().function.description.indexOf('tour suivant') >= 0).toBe(false);
+  });
+  it('toolAsksUser : marqué nu et préfixé ; ni un interne non marqué, ni un distant, ni un inconnu', function() {
+    expect(toolAsksUser('ask_confirmation')).toBe(true);
+    expect(toolAsksUser('miaou__ask_confirmation')).toBe(true);
+    expect(toolAsksUser('miaou__memory__create')).toBe(false);
+    expect(toolAsksUser('local__write')).toBe(false);
+    expect(toolAsksUser('outil_inconnu')).toBe(false);
+  });
+  it('askConfirmationResultText : un texte par issue', function() {
+    expect(askConfirmationResultText('yes')).toBe("L'utilisateur a répondu : oui.");
+    expect(askConfirmationResultText('no')).toBe("L'utilisateur a répondu : non. N'agis pas.");
+    expect(askConfirmationResultText('text', 'plutôt détaillées')).toBe("L'utilisateur n'a répondu ni oui ni non ; sa réponse : « plutôt détaillées »");
+    expect(askConfirmationResultText('stopped')).toBe('Question abandonnée : la génération a été arrêtée avant la réponse.');
+    expect(askConfirmationResultText('reloaded')).toBe('Question restée sans réponse : la page a été rechargée.');
+    expect(questionPendingResult()).toBe(askConfirmationResultText('reloaded'));
+  });
+  it('askConfirmationOutcome : boutons, réponse libre, refus nu, abandon', function() {
+    expect(askConfirmationOutcome({ action: 'accept', content: { decision: 'yes' } })).toBe('yes');
+    expect(askConfirmationOutcome({ action: 'accept', content: { decision: 'no' } })).toBe('no');
+    expect(askConfirmationOutcome({ action: 'accept', content: { text: 'autre' } })).toBe('text');
+    expect(askConfirmationOutcome({ action: 'decline' })).toBe('no');
+    expect(askConfirmationOutcome(null)).toBe('stopped');
+  });
+  it('agent : refus sans question, ack d\'échec seul', function() {
+    withConvs(function() {
+      var sink = createToolSink();
+      var r = callTool('miaou__ask_confirmation', { question: 'Q ?' }, { convId: 'ag1', spaceId: DEFAULT_SPACE_ID, sink: sink });
+      expect(typeof r.then).toBe('undefined');
+      expect(r.content[0].text).toContain('un agent ne peut pas interroger');
+      expect(sink.acks.map(function(a) { return a.kind; })).toEqual(['tool_failed']);
+      expect(mcpQuestionPendingFor('ag1')).toBe(false);
+    });
+  });
+  it('hors conversation : refus sans question', function() {
+    var sink = createToolSink();
+    var r = callTool('miaou__ask_confirmation', { question: 'Q ?' }, { convId: null, spaceId: DEFAULT_SPACE_ID, sink: sink });
+    expect(r.content[0].text).toBe('Question impossible hors conversation.');
+  });
+  it('conversation racine : ack et intent au RETOUR SYNCHRONE, question en file, réponse au modèle', function() {
+    withConvs(function() {
+      var sink = createToolSink();
+      var p = callTool('miaou__ask_confirmation', { question: 'Tu veux que je retienne : « réponses courtes » ?', miaou_intent: 'Confirmer' },
+        { convId: 'r1', spaceId: DEFAULT_SPACE_ID, sink: sink });
+      expect(typeof p.then).toBe('function');
+      // Contrat d'un outil qui attend l'utilisateur : l'ack est dans la file avant toute attente, intent compris.
+      expect(sink.acks.length).toBe(1);
+      expect(sink.acks[0].kind).toBe('user_question');
+      expect(sink.acks[0].question).toBe('Tu veux que je retienne : « réponses courtes » ?');
+      expect(sink.acks[0].intent).toBe('Confirmer');
+      expect(mcpQuestionPendingFor('r1')).toBe(true);
+      var q = _mcpQuestions.get('r1')[0];
+      expect(q.source).toBe('internal');
+      expect(q.asker).toBe('MIAOU');
+      // api.js vide la file pendant l'attente (onEarlyAcks).
+      sink.acks.length = 0;
+      _settleMcpQuestion('r1', q.id, { action: 'accept', content: { decision: 'yes' } });
+      var r = runAsync(p);
+      expect(r.content[0].text).toBe("L'utilisateur a répondu : oui.");
+      expect(r.ackFields.answer).toBe('yes');
+      // Réglé au retour synchrone : rien de parasite poussé à la résolution.
+      expect(sink.acks.length).toBe(0);
+    });
+  });
+  it('réponse libre : citée telle quelle, issue « text »', function() {
+    withConvs(function() {
+      var sink = createToolSink();
+      var p = callTool('miaou__ask_confirmation', { question: 'Q ?' }, { convId: 'r1', spaceId: DEFAULT_SPACE_ID, sink: sink });
+      var q = _mcpQuestions.get('r1')[0];
+      _settleMcpQuestion('r1', q.id, { action: 'accept', content: { text: 'non, plutôt détaillées' } });
+      var r = runAsync(p);
+      expect(r.content[0].text).toBe("L'utilisateur n'a répondu ni oui ni non ; sa réponse : « non, plutôt détaillées »");
+      expect(r.ackFields).toEqual({ answer: 'text', answerText: 'non, plutôt détaillées' });
+    });
+  });
+  it('abandon (Stop) : résultat « abandonnée »', function() {
+    withConvs(function() {
+      var p = callTool('miaou__ask_confirmation', { question: 'Q ?' }, { convId: 'r1', spaceId: DEFAULT_SPACE_ID, sink: createToolSink() });
+      cancelMcpQuestions('r1');
+      var r = runAsync(p);
+      expect(r.content[0].text).toBe('Question abandonnée : la génération a été arrêtée avant la réponse.');
+      expect(r.ackFields.answer).toBe('stopped');
+    });
   });
 });
 
@@ -681,9 +786,10 @@ describe('registre MCP — annotations', function() {
       expect(t.annotations.readOnlyHint).toBe(false);
     });
   });
-  it('ask_confirmation n\'est pas dans TOOLS (pas de readOnlyHint sur le registre)', function() {
+  it('ask_confirmation est dans TOOLS, en lecture (répondre n\'écrit rien)', function() {
     var t = TOOLS.find(function(t) { return t.name === 'ask_confirmation'; });
-    expect(t).toBeFalsy();
+    expect(t.annotations.readOnlyHint).toBe(true);
+    expect(t.annotations.destructiveHint).toBe(false);
   });
 });
 
@@ -969,7 +1075,7 @@ describe('skillDoctrinePrompt (stage 2, conditionnel sur skills autotrigger)', f
     setSkillsCache([{ slug: 'a', autotrigger: true }]);
     expect(skillDoctrinePrompt().length > 0).toBeTruthy();
   });
-  it('jamais de confirmation : ask_confirmation casserait le contenu lu au tour suivant (fork B)', function() {
+  it('jamais de confirmation : lire une skill n\'a pas d\'effet de bord', function() {
     setSkillsCache([{ slug: 'a', autotrigger: true }]);
     var s = skillDoctrinePrompt();
     expect(s.indexOf('sans confirmation préalable') >= 0).toBeTruthy();
@@ -990,11 +1096,11 @@ describe('exposedTools / préfixage miaou__ (V2)', function() {
       expect(t.name.indexOf('miaou__')).toBe(0);
     });
   });
-  it('toolDefinitions expose les noms préfixés + ask_confirmation nu', function() {
+  it('toolDefinitions expose les noms préfixés, ask_confirmation compris', function() {
     var defs = toolDefinitions();
     var names = defs.map(function(d){ return d.function.name; });
     expect(names.indexOf('miaou__memory__create') >= 0).toBeTruthy();
-    expect(names.indexOf('ask_confirmation') >= 0).toBeTruthy();   // hors registre, NON préfixé
+    expect(names.indexOf('miaou__ask_confirmation') >= 0).toBeTruthy();
     expect(names.indexOf('memory__create') < 0).toBeTruthy();        // plus de nom nu exposé
   });
 });
@@ -1447,13 +1553,15 @@ describe('files__list / files__read (lot Cbis) — outils registre', function() 
     }
   });
 
-  it('files__read : fichier inline du Space actif → contenu en clair', function() {
+  it('files__read : fichier inline du Space actif → en-tête puis contenu en clair', function() {
     localStorage.clear();
     var buf = utf8Encode('contenu texte');
     _resourceCache['file_a1'] = libRecord({ class: 'inline', data: buf });
     activeSpaceId = 'sp1';
     try {
-      expect(ct('miaou__files__read', { id: 'file-a1' })).toBe('contenu texte');
+      // En-tête (AZ-g) : handle TEL QUE PASSÉ, nom, taille, lignes, empreinte.
+      expect(ct('miaou__files__read', { id: 'file-a1' })).toBe(
+        'file-a1 · doc.txt · 13 o · 1 ligne · sha256 ' + sha256Hex(new Uint8Array(buf)) + '\n\ncontenu texte');
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
       delete _resourceCache['file_a1'];
@@ -1552,14 +1660,17 @@ describe('files__promote — définition d\'outil et doctrine (lot Cbis, voie B)
   it('FILES_DOCTRINE fait partie de ROOT_SYSTEM_PROMPT (toujours injectée)', function() {
     expect(ROOT_SYSTEM_PROMPT.indexOf('miaou__files__promote') >= 0).toBeTruthy();
   });
-  it('FILES_DOCTRINE renvoie vers la skill système files-promote pour la doctrine complète (ask_confirmation, voie B)', function() {
+  it('FILES_DOCTRINE renvoie vers la skill système files-library et nomme les trois outils', function() {
     expect(FILES_DOCTRINE.indexOf('skills__read') >= 0).toBeTruthy();
-    expect(FILES_DOCTRINE.indexOf('files-promote') >= 0).toBeTruthy();
+    expect(FILES_DOCTRINE.indexOf('files-library') >= 0).toBeTruthy();
+    ['miaou__files__promote', 'miaou__files__edit', 'miaou__files__write'].forEach(function(n) {
+      expect(FILES_DOCTRINE.indexOf(n) >= 0).toBeTruthy();
+    });
   });
-  it('toolIsHalting reste exclusivement câblé sur ask_confirmation (pas de régression voie A)', function() {
-    expect(toolIsHalting('files__promote')).toBe(false);
-    expect(toolIsHalting('miaou__files__promote')).toBe(false);
-    expect(toolIsHalting('ask_confirmation')).toBe(true);
+  it('files__promote n\'est pas marqué asksUser : la question dépend du mode (marque par appel)', function() {
+    expect(toolAsksUser('files__promote')).toBe(false);
+    expect(toolAsksUser('miaou__files__promote')).toBe(false);
+    expect(toolAsksUser('miaou__ask_confirmation')).toBe(true);
   });
 });
 
@@ -1594,9 +1705,9 @@ describe('resource__create — définition d\'outil et doctrine (lot O)', functi
     expect(def.description.indexOf('js__eval') >= 0).toBeTruthy();
     expect(def.description.indexOf('resource__from_result') >= 0).toBeTruthy();
   });
-  it('toolIsHalting reste exclusivement câblé sur ask_confirmation (pas de régression)', function() {
-    expect(toolIsHalting('resource__create')).toBe(false);
-    expect(toolIsHalting('miaou__resource__create')).toBe(false);
+  it('n\'attend pas l\'utilisateur', function() {
+    expect(toolAsksUser('resource__create')).toBe(false);
+    expect(toolAsksUser('miaou__resource__create')).toBe(false);
   });
 });
 
@@ -1679,9 +1790,9 @@ describe('resource__from_result — définition d\'outil (lot O-2)', function() 
     expect(def.description.indexOf('resource__create') >= 0).toBeTruthy();
     expect(def.description.indexOf('call:') >= 0).toBeTruthy();
   });
-  it('n\'est pas halting', function() {
-    expect(toolIsHalting('resource__from_result')).toBe(false);
-    expect(toolIsHalting('miaou__resource__from_result')).toBe(false);
+  it('n\'attend pas l\'utilisateur', function() {
+    expect(toolAsksUser('resource__from_result')).toBe(false);
+    expect(toolAsksUser('miaou__resource__from_result')).toBe(false);
   });
 });
 
@@ -2251,9 +2362,9 @@ describe('resource__append — définition d\'outil et doctrine (lot Y)', functi
     expect(RESOURCE_DOCTRINE.indexOf('Deux outils') >= 0).toBe(false);
     expect(RESOURCE_DOCTRINE.indexOf('Trois outils') >= 0).toBe(true);
   });
-  it('toolIsHalting reste exclusivement câblé sur ask_confirmation', function() {
-    expect(toolIsHalting('resource__append')).toBe(false);
-    expect(toolIsHalting('miaou__resource__append')).toBe(false);
+  it('n\'attend pas l\'utilisateur', function() {
+    expect(toolAsksUser('resource__append')).toBe(false);
+    expect(toolAsksUser('miaou__resource__append')).toBe(false);
   });
 });
 

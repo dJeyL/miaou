@@ -2,7 +2,6 @@
    Registre interne d'outils en forme MCP : { name, description, inputSchema,
    annotations, handler }. La conversion vers le format OpenAI envoyé au modèle
    est produite à l'envoi par toolDefinitions() — un seul sens de traduction.
-   ask_confirmation est un primitif halting hors registre MCP (voir ci-dessous).
    ────────────────────────────────────────────────────────────────────────── */
 
 // Contenu d'aide utilisateur servi par l'outil miaou__about : objet
@@ -168,7 +167,10 @@ const ATTACHMENT_DOCTRINE =
   "Les fichiers joints par l'utilisateur apparaissent dans ses messages sous forme de " +
   "descripteurs [attachment att-N: ...]. Un fichier TEXTE joint garde son contenu " +
   "inline dans le message (bloc de code sous son descripteur) : ne rappelle jamais un " +
-  "fichier dont le contenu est déjà visible dans la conversation. Une IMAGE jointe " +
+  "fichier dont le contenu est déjà visible dans la conversation. Pour corriger une " +
+  "pièce jointe texte sans la réécrire : miaou__resource__edit avec son att-N et " +
+  "l'empreinte (sha256) de son descripteur ; la version corrigée devient une nouvelle " +
+  "ressource res_…. Une IMAGE jointe " +
   "n'est visible par toi qu'au tour où elle a été attachée ; ensuite seul son " +
   "descripteur reste. Une image que tu VOIS déjà dans le message courant (elle t'est " +
   "fournie directement au tour où l'utilisateur l'attache) ne doit JAMAIS être rappelée : " +
@@ -287,10 +289,10 @@ const REFS_DOCTRINE =
 // jamais été une liste fermée à matcher, et un modèle qui la lit comme telle
 // est plus fautif qu'un modèle qui généralise), les deux « Ne JAMAIS » du
 // chemin inféré fusionnés, et les périphrases contractées. Pas d'extraction en
-// skill ici, contrairement à files-promote : la mémoire se déclenche à
+// skill ici, contrairement à files-library : la mémoire se déclenche à
 // n'importe quel tour, donc le coût d'un aller-retour skills__read se paierait
 // souvent — alors qu'un dépôt en bibliothèque est un geste rare. Les noms
-// d'outils restent PRÉFIXÉS (docs/mcp.md §2), sauf ask_confirmation qui est nu.
+// d'outils restent PRÉFIXÉS (docs/mcp.md §2).
 const MEMORY_DOCTRINE =
   "Doctrine de déclenchement pour les outils mémoire :\n\n" +
   "CHEMIN DIRECT — appelle miaou__memory__create immédiatement (sans demander) quand l'utilisateur :\n" +
@@ -299,41 +301,43 @@ const MEMORY_DOCTRINE =
   "  - communique un fait stable sur lui-même (métier, projet, contrainte personnelle)\n" +
   "  - exprime une préférence de fond sur le format ou le ton de tes réponses\n" +
   "Sur ce chemin tu PEUX narrer « c'est noté » : l'écriture a déjà eu lieu.\n\n" +
-  "CHEMIN INFÉRÉ — appelle ask_confirmation quand tu DÉDUIS, sans demande explicite, " +
+  "CHEMIN INFÉRÉ — appelle miaou__ask_confirmation quand tu DÉDUIS, sans demande explicite, " +
   "qu'un fait durable mérite d'être retenu. Compte parmi eux la localisation " +
   "géographique et l'environnement quotidien, même mentionnés en passant pour situer " +
   "une question technique. La question doit contenir LITTÉRALEMENT le contenu " +
-  "envisagé : « Tu veux que je retienne : « … » ? ». N'écris JAMAIS en mémoire sans " +
-  "cette confirmation, et n'affirme JAMAIS avoir enregistré quoi que ce soit sans " +
-  "avoir appelé miaou__memory__create dans le même tour.\n\n" +
-  "CHEMIN CORRECTION — si l'utilisateur répond en texte libre à un ask_confirmation " +
-  "(au lieu de cliquer Accepter/Rejeter) et que sa réponse porte une valeur corrigée " +
-  "(« non, plutôt un modèle Y »), appelle miaou__memory__create avec la valeur " +
+  "envisagé : « Tu veux que je retienne : « … » ? ». Le résultat te donne la réponse. " +
+  "N'écris JAMAIS en mémoire sans cette confirmation, et n'affirme JAMAIS avoir " +
+  "enregistré quoi que ce soit sans avoir appelé miaou__memory__create dans le même tour.\n\n" +
+  "CHEMIN CORRECTION — si le résultat de miaou__ask_confirmation porte une réponse libre " +
+  "qui corrige la valeur (« non, plutôt un modèle Y »), appelle miaou__memory__create avec la valeur " +
   "corrigée : ne te contente pas d'acquitter en texte.\n\n" +
   "MISE À JOUR / SUPPRESSION : un souvenir devenu obsolète ou inexact se corrige par " +
   "miaou__memory__update (in-place) ou miaou__memory__delete (tombstone réversible).\n\n" +
   "Le contenu stocké est toujours à la 3e personne, factuel, sans interprétation.\n" +
-  "Ne déclenche PAS pour une instruction valable seulement pour la réponse en cours.";
+  "Ne déclenche PAS pour une instruction valable seulement pour la réponse en cours.\n" +
+  "Un DOCUMENT (pièce jointe, glossaire, liste, texte de référence) n'est jamais un " +
+  "souvenir, même s'il servira dans d'autres conversations : il va dans la bibliothèque " +
+  "de l'espace (doctrine bibliothèque).";
 
-// Doctrine de déclenchement pour la bibliothèque de fichiers d'espace (lot Cbis,
-// voie 3). Voie B (décision Cbis-4, revient sur la proposition d'origine après relecture du
-// primitif halting existant) : PAS de généralisation du halting — ask_confirmation
-// est réutilisé tel quel, comme pour le chemin inféré mémoire ou les skills.
-// Le gate repose donc sur la discipline du modèle (cette doctrine), pas sur un
-// verrou technique côté handler — même modèle de confiance que MEMORY_DOCTRINE.
-// v2 (extraction skill système) : le corps complet (QUAND + COMMENT, indissociables
-// ici — c'est une doctrine de déclenchement, pas un mode d'emploi d'API) a été
-// déplacé dans la skill système `files-promote` (src/system-skills/files-promote.md,
-// cf. docs/skills.md) : usage assez rare pour ne pas justifier sa présence
-// permanente dans ROOT_SYSTEM_PROMPT. Ne reste ici qu'un pointeur court.
+// Doctrine de la bibliothèque de fichiers d'espace (lot Cbis, voie 3 ; v3 lot
+// AZ-2). Depuis AZ-2, le consentement ne repose plus sur la discipline du
+// modèle : dépôt, édition et remplacement passent par le mode de la
+// bibliothèque (modes.js), qui pose une carte en « Demander ». Le corps (QUAND,
+// COMMENT, modifier un fichier) vit dans la skill système `files-library`
+// (src/system-skills/files-library.md, cf. docs/skills.md) ; ne reste ici que
+// le déclencheur — y compris la frontière avec la mémoire, qu'un document de
+// référence franchissait (mesuré : un glossaire joint « pour toutes nos
+// conversations » partait en souvenir 17 fois sur 18).
 const FILES_DOCTRINE =
   "Si une pièce jointe du tour courant (att-N) ou une ressource de session (res_…, " +
   "y compris une ressource que tu viens de créer toi-même) mériterait d'être " +
-  "conservée dans la bibliothèque persistante de l'espace — ou si l'utilisateur te " +
-  "demande d'y déposer un fichier — appelle d'abord miaou__skills__read " +
-  "avec le slug « files-promote » (skill système, listée dans <miaou_skills_context> " +
-  "si présente) : elle donne la doctrine de déclenchement complète (confirmation " +
-  "préalable, format d'appel) avant tout appel à miaou__files__promote.";
+  "conservée dans la bibliothèque persistante de l'espace — un document de référence " +
+  "que l'utilisateur retrouvera dans d'autres conversations, qui n'a pas sa place en " +
+  "mémoire —, ou si l'utilisateur te demande d'y déposer ou d'y modifier un fichier, " +
+  "appelle d'abord miaou__skills__read avec le slug « files-library » (skill système, " +
+  "listée dans <miaou_skills_context> si présente) : elle donne la doctrine complète " +
+  "(quand déposer, approbation, modifier un fichier) avant tout appel à " +
+  "miaou__files__promote, miaou__files__edit ou miaou__files__write.";
 
 // Doctrine docs (brief H, v2 lot V-1) : STATIQUE et INCONDITIONNELLE, dans
 // ROOT_SYSTEM_PROMPT. La v1 était injectée conditionnellement par
@@ -541,7 +545,8 @@ const RESOURCE_DOCTRINE =
   "n'est ajouté entre ce qui est stocké et ce que tu écris. Si tu construis un " +
   "contenu ligne à ligne (CSV, rapport, log), termine toi-même chaque morceau par " +
   "un saut de ligne, en-tête compris. N'utilise aucun des trois pour un texte court " +
-  "que tu peux simplement écrire dans ta réponse.";
+  "que tu peux simplement écrire dans ta réponse. Pour corriger un passage d'une " +
+  "ressource existante, sans la réécrire : miaou__resource__edit.";
 
 // Doctrine de déclenchement des agents (lot X-1, question structurante 5).
 // Split QUAND / COMMENT (project_doctrine_extraction_quand_comment_split) : le
@@ -730,9 +735,9 @@ const SKILL_DOCTRINE_BASE_MCP =
   "appel préalable à miaou__skills__list), appelle miaou__skills__read avec son slug, " +
   "ou avec server et uri si elle est servie par un serveur MCP.\n\n";
 
-// PAS de variante CONFIRM_ON : ask_confirmation après skills__read casse le
-// mécanisme fork B (cf. skillDoctrinePrompt) — jamais réintroduire cette
-// branche sans revoir onHalt (api.js/main.js) pour préserver le contenu lu.
+// PAS de variante CONFIRM_ON : une confirmation après skills__read ne
+// protégerait rien, lire une skill n'ayant pas d'effet de bord (cf.
+// skillDoctrinePrompt).
 const SKILL_DOCTRINE_CONFIRM_OFF =
   "Tu peux agir directement sur le contenu renvoyé par miaou__skills__read, sans " +
   "confirmation préalable.\n\n";
@@ -1195,6 +1200,93 @@ function validateResourceFromResultArgs(args) {
 // quelle que soit la nature du record qu'il désigne (pièce jointe, fichier de
 // bibliothèque) ; c'est appendRefusalFor (resources.js), au point d'écriture,
 // qui juge le record. Retourne un message d'erreur si invalide, '' sinon.
+// Phrase d'empreinte en queue d'un résultat d'écriture de ressource (F3 d'AZ-1) :
+// à part du descripteur, que d'autres textes persistés partagent. C'est
+// l'empreinte qu'attend miaou__resource__edit. Vide sans record. Pure au sens
+// du cache d'empreintes.
+function shaSentence(record) {
+  const sha = record ? recordSha256(record) : '';
+  return sha ? ' Empreinte : sha256 ' + sha + '.' : '';
+}
+
+// Handle d'une skill locale dans les outils de ressource (F11 d'AZ-1) :
+// `skill:<slug>`. Le charset d'un slug (validateSkillSlug) exclut « : », donc
+// la forme ne collisionne avec aucun slug ni aucune autre famille. Volontairement
+// HORS de classifyHandleRef : seul resource__edit l'accepte (copie sur écriture),
+// et les autres consommateurs de familles (js__eval, docs__*, recall) n'ont pas
+// à le connaître. Rend le slug, ou '' si la forme ne va pas. Pure.
+const SKILL_REF_RE = /^skill:([A-Za-z0-9_-]+)$/;
+function parseSkillRef(ref) {
+  const m = SKILL_REF_RE.exec(String(ref == null ? '' : ref).trim());
+  return m ? m[1] : '';
+}
+
+// Garde de FORME de resource__edit (pure). La nature du record (pièce jointe,
+// bibliothèque déléguée sous alias) est jugée au point d'écriture
+// (writeRefusalFor), comme pour l'append.
+function validateResourceEditArgs(args) {
+  const id = String((args && args.id) || '').trim();
+  if (!id) return 'Handle manquant.';
+  if (!parseSkillRef(id)) {
+    const family = classifyHandleRef(id);
+    if (family === 'file') {
+      return id + ' est un fichier de la bibliothèque de l\'Espace : il se modifie avec miaou__files__edit (par passages) ou miaou__files__write (en entier).';
+    }
+    if (family !== 'resource' && family !== 'att') {
+      return 'Handle invalide : ' + id + ' (attendu res_<id>, att-N ou skill:<slug>).';
+    }
+  }
+  if (!args || !Array.isArray(args.edits) || !args.edits.length) return 'edits vide : au moins un remplacement {old, new}.';
+  if (!String((args && args.expected_sha256) || '').trim()) {
+    return 'expected_sha256 requis : l\'empreinte que donne l\'en-tête de la dernière lecture.';
+  }
+  return '';
+}
+
+// skills__write en modification ne porte-t-il aucun champ à changer ? Pure.
+function skillsWriteChangesNothing(args) {
+  const a = args || {};
+  return a.name == null && a.description == null && a.content == null && a.enabled == null;
+}
+
+// Empreinte du corps d'une skill : SHA-256 de son encodage UTF-8. Même calcul
+// pour l'en-tête de skills__read, la copie de resource__edit et la garde de
+// skills__replace. Pure.
+function skillContentSha(content) {
+  return sha256Hex(new Uint8Array(utf8Encode(String(content == null ? '' : content))));
+}
+
+// En-tête de skills__read (F11b) : « skill:<slug> · <nom> · taille · lignes ·
+// sha256 … », même forme que l'en-tête des lectures de fichier. Pure.
+function skillReadHeader(slug, name, content) {
+  const c = String(content == null ? '' : content);
+  return textReadHeader('skill:' + slug, name || slug, utf8ByteLength(c), c, skillContentSha(c));
+}
+
+// Record de travail d'une skill pour le noyau d'édition (jamais écrit dans le
+// store `resources`) : le corps encodé en UTF-8, comme l'empreinte de l'en-tête
+// de skills__read. Pure.
+function skillEditSource(slug, content) {
+  const data = utf8Encode(String(content == null ? '' : content));
+  return { id: 'skill:' + slug, name: slug + '.md', mime: 'text/markdown', class: 'inline',
+    data, size: data.byteLength };
+}
+
+// Copie sur écriture (pièce jointe, skill) : le noyau s'applique à la SOURCE
+// (empreinte comprise : le modèle a lu la source), la version modifiée devient
+// une nouvelle res_ de la conversation de la GÉNÉRATION, la source n'est pas
+// touchée. Rend { ok, id, record, count, sha } ou { ok: false, message }.
+async function copyEditedSource(source, edits, expected, ctx, sink) {
+  const out = editTextRecord(source, edits, expected, null, { copy: true });
+  if (!out.ok) return out;
+  const mime = source.mime || 'text/plain';
+  const newId = await _storeBlock(mime, source.name, out.record.data, 'inline', ctx.convId,
+    Date.now(), Math.random, null, { sink, noAck: true });
+  if (!newId) return { ok: false, message: 'Échec de stockage de la copie.' };
+  const stored = getCachedRecord(newId);
+  return { ok: true, id: newId, record: stored, count: out.count, sha: out.sha };
+}
+
 function validateResourceAppendArgs(args) {
   const id = String((args && args.id) || '').trim();
   const content = args && args.content != null ? String(args.content) : '';
@@ -1235,7 +1327,8 @@ function inlineHandleResourceId(result) {
 
 // ── Registre MCP interne ─────────────────────────────────────────────────────
 // Forme canonique : { name, description, inputSchema (JSON Schema), annotations,
-// handler }. ask_confirmation est exclu (primitif halting, voir ASK_CONFIRMATION_DEF).
+// handler }. Champ facultatif `asksUser` : l'outil attend une réponse de
+// l'utilisateur (toolAsksUser, ask_confirmation).
 const TOOLS = [
   {
     name: 'conv__get',
@@ -1505,7 +1598,8 @@ const TOOLS = [
       "ré-injectée juste après le résultat de l'outil, tu en vois réellement les pixels. " +
       "C'est le SEUL moyen de regarder une image : son handle seul ne te la montre pas, " +
       "et son contenu binaire n'est pas lisible comme du texte. Texte : contenu en " +
-      "clair. Binaire non-image : descripteur seul.",
+      "clair, précédé d'une ligne d'en-tête (handle, nom, taille, lignes, empreinte " +
+      "sha256). Binaire non-image : descripteur seul.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1589,10 +1683,12 @@ const TOOLS = [
       // sa taille, fichier stocké avant la détection par contenu, ressource MCP
       // typée application/octet-stream. Rendre « non lisible » sur un texte
       // envoyait le modèle essayer tous les outils avant js__eval.
+      // En-tête (AZ-g) : handle tel que passé, nom, taille, lignes, empreinte
+      // — celle qu'attend miaou__resource__edit.
       const textual = recordTextPayload(record, recallTextMaxBytes());
-      if (textual && textual.text != null) return textual.text;
+      if (textual && textual.text != null) return recordReadHeader(ref, record, textual.text) + '\n\n' + textual.text;
       const desc = formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size });
-      if (textual && textual.tooLarge) return desc + ' — ' + tooLargeTextNotice(ref);
+      if (textual && textual.tooLarge) return recordReadHeader(ref, record, null) + '\n\n' + desc + ' — ' + tooLargeTextNotice(ref);
       return desc + ' — contenu non lisible directement.';
     },
   },
@@ -1631,7 +1727,8 @@ const TOOLS = [
     name: 'files__read',
     description:
       "Lit un fichier de la bibliothèque de l'espace actif par son identifiant " +
-      "(file-N, obtenu via files__list). Un fichier texte est renvoyé en clair ; " +
+      "(file-N, obtenu via files__list). Un fichier texte est renvoyé en clair, " +
+      "précédé d'une ligne d'en-tête (handle, nom, taille, lignes, empreinte sha256) ; " +
       "un binaire (PDF, Office, zip…) est routé vers les outils d'extraction de " +
       "documents ; une image est soumise à la capacité de vision du modèle actif.",
     inputSchema: {
@@ -1662,42 +1759,45 @@ const TOOLS = [
           // marque l'ack déjà poussé, qui vire au rouge (ackIsError) en gardant sa
           // trace (nom du fichier, mime).
           updateLastPendingToolAck({ error: true });
-          return 'Ce contenu (image) ne peut pas être présenté à ce modèle (pas de capacité de vision).';
+          return binaryReadHeader(String(args.id), record) + '\n\n' +
+            'Ce contenu (image) ne peut pas être présenté à ce modèle (pas de capacité de vision).';
         }
         // Pas de placeholder muet, mais pas non plus de ré-injection de pixels ici :
         // v1 se limite à la posture explicite ; la ré-injection suivrait le même
         // mécanisme que recall_attachment si un besoin se confirme (hors scope Cbis-3).
-        return formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
+        return binaryReadHeader(String(args.id), record) + '\n\n' +
+          formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
           ' — image, capacité de vision présente mais non ré-injectée par cet outil.';
       }
       const textual = recordTextPayload(record, recallTextMaxBytes());
-      if (textual && textual.text != null) return textual.text;
+      if (textual && textual.text != null) return recordReadHeader(String(args.id), record, textual.text) + '\n\n' + textual.text;
       if (textual && textual.tooLarge) {
-        return formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
+        return recordReadHeader(String(args.id), record, null) + '\n\n' +
+          formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
           ' — ' + tooLargeTextNotice(String(args.id));
       }
       // Binaire (PDF/Office/zip…) : routé via le hook d'inflation généralisé
       // (callDocsInflatedRemoteTool, accès modèle en lecture) — le modèle lit via les outils
       // mcp_docs list/read, comme pour un attachment de message.
-      return formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
+      return binaryReadHeader(String(args.id), record) + '\n\n' +
+        formatResourceDescriptor({ id: record.id, mime: record.mime, name: record.name, size: record.size }) +
         ' — contenu binaire, non inlinable directement ; utiliser les outils de lecture de documents (mcp_docs).';
     },
   },
   {
     name: 'files__promote',
-    // Description v3 (lot V) : deux familles de source (att-N et res_…), pour
-    // ouvrir le dépôt d'un contenu produit par le modèle lui-même. Le protocole
-    // de consentement (question ask_confirmation littérale, mêmes ref/description
-    // à l'appel, jamais d'appel direct) vit dans FILES_DOCTRINE / la skill
-    // système files-promote — la description garde le QUOI + un rappel court du gate.
+    // Description v4 (lot AZ-2) : le dépôt passe sous le mode de la bibliothèque
+    // (« Demander » pose une carte, « Fichiers libres » dépose, « Lecture seule »
+    // refuse) ; le consentement ne repose plus sur la doctrine. Le QUAND reste
+    // dans FILES_DOCTRINE et la skill système files-library.
     description:
       "Copie un contenu dans la bibliothèque persistante de l'espace actif, avec une " +
       "description de ce que le fichier EST (pas un résumé de son contenu). La source " +
       "est soit une pièce jointe du tour courant (att-N), soit une ressource de session " +
       "res_… — y compris une ressource que TU as toi-même créée via " +
       "miaou__resource__create, ce qui te permet de déposer dans la bibliothèque un " +
-      "fichier que tu as produit. Consentement de l'utilisateur REQUIS, sauf s'il " +
-      "vient de te le demander explicitement (voir doctrine bibliothèque).",
+      "fichier que tu as produit. Selon le réglage de la conversation, le dépôt peut " +
+      "attendre l'approbation de l'utilisateur.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -1708,31 +1808,71 @@ const TOOLS = [
       required: ['ref', 'description'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
-    handler: async (args, ctx) => {
-      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
-      // validateFilesPromoteArgs reste PURE (testée à part) : elle renvoie le
-      // message, c'est le site de sortie qui pousse l'ack.
-      const invalid = validateFilesPromoteArgs(args);
-      if (invalid) return toolFailIn(sink, 'files__promote', invalid);
-      const ref = String(args.ref || '');
-      const description = String(args.description || '').trim();
-      const activeId = ctx.convId;
-      // resolveHandleRecord (source de vérité unique handle → record, lot L) au
-      // lieu d'un getCachedRecordByAttId direct : couvre att-N ET res_… d'un
-      // seul geste, et hérite gratuitement de l'herméticité (piège 18 — le cache
-      // session EST le filtre, aucun scope réécrit ici). La famille file-<id> a
-      // déjà été refusée par le validateur pur.
-      const record = resolveHandleRecord(ref, ctx);
-      if (!record) return toolFailIn(sink, 'files__promote', 'Fichier introuvable.');   // ref inconnue/périmée, même posture que files__read
-      const spaceId = ctx.spaceId;
-      const name = args.name ? String(args.name).trim() : record.name;
-      const stored = await storeLibraryFile(   // resources.js — copie, l'attachment d'origine reste intact
-        spaceId, record.mime, name, record.data, record.class, activeId, description, Date.now(), Math.random
-      );
-      if (!stored) return toolFailIn(sink, 'files__promote', 'Échec de l\'enregistrement dans la bibliothèque.');
-      sink.acks.push({ kind: 'file_promote', id: libraryRefFromId(stored.id), resourceName: stored.name });
-      return 'Fichier ajouté à la bibliothèque de l\'espace. Identifiant : ' + libraryRefFromId(stored.id);
+    handler: (args, ctx) => filesPromoteHandler(args, ctx),
+  },
+  {
+    // Lot AZ-2 — édition par passages d'un fichier de la bibliothèque, sous le
+    // mode de la conversation. Même contrat que resource__edit (noyau
+    // applyTextEdits, empreinte attendue) ; forme unique, tout requis sauf la
+    // description (AZ-f).
+    name: 'files__edit',
+    description:
+      "Remplace un ou plusieurs passages d'un fichier texte de la bibliothèque (file-<id>), " +
+      "listés dans edits : chaque old est recopié exactement du texte lu et n'y figure qu'une " +
+      "fois ; tous les passages du fichier en un seul appel, appliqué en entier ou pas du tout. " +
+      "expected_sha256 est l'empreinte que donne l'en-tête de miaou__files__read (ou le " +
+      "résultat de la dernière écriture). description : seulement si ce que le fichier EST " +
+      "change, jamais pour résumer la modification. Selon le réglage de la conversation, " +
+      "l'écriture peut attendre l'approbation de l'utilisateur.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Fichier de la bibliothèque à modifier (file-<id>)' },
+        edits: {
+          type: 'array', minItems: 1, maxItems: EDITS_MAX,
+          description: 'Remplacements {old, new} ; un seul pour un passage',
+          items: {
+            type: 'object',
+            properties: {
+              old: { type: 'string', description: 'Passage à remplacer, recopié exactement du texte lu' },
+              new: { type: 'string', description: 'Texte qui le remplace' },
+            },
+            required: ['old', 'new'],
+          },
+        },
+        expected_sha256: { type: 'string', description: 'Empreinte de la dernière lecture (en-tête de miaou__files__read) ou de la dernière écriture' },
+        description: { type: 'string', description: 'Nouvelle description, seulement si ce que le fichier EST change' },
+      },
+      required: ['id', 'edits', 'expected_sha256'],
     },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    handler: (args, ctx) => filesEditHandler(args, ctx),
+  },
+  {
+    // Lot AZ-2 — remplacement complet d'un fichier de la bibliothèque par une
+    // ressource ou une pièce jointe (AZ-h) : le chemin d'une réécriture calculée
+    // (js__eval qui écrit avec emit). Nom conservé, binaire accepté.
+    name: 'files__write',
+    description:
+      "Remplace tout le contenu d'un fichier de la bibliothèque (file-<id>) par celui d'une " +
+      "ressource res_… ou d'une pièce jointe att-N (from) — par exemple le résultat de " +
+      "miaou__js__eval écrit avec emit(). Le nom du fichier est conservé, son type devient " +
+      "celui de la source. expected_sha256 est l'empreinte du fichier REMPLACÉ (en-tête de " +
+      "miaou__files__read), pas celle de la source. description : seulement si ce que le " +
+      "fichier EST change. Selon le réglage de la conversation, l'écriture peut attendre " +
+      "l'approbation de l'utilisateur.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Fichier de la bibliothèque à remplacer (file-<id>)' },
+        from: { type: 'string', description: 'Source du nouveau contenu : res_<id> ou att-N' },
+        expected_sha256: { type: 'string', description: 'Empreinte du fichier remplacé (en-tête de miaou__files__read)' },
+        description: { type: 'string', description: 'Nouvelle description, seulement si ce que le fichier EST change' },
+      },
+      required: ['id', 'from', 'expected_sha256'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    handler: (args, ctx) => filesWriteHandler(args, ctx),
   },
   {
     name: 'resource__create',
@@ -1787,7 +1927,8 @@ const TOOLS = [
       // JAMAIS _makeResourceRef ici (AUDIT-O §5) : un [resource_ref:…] vers un
       // record 'inline' ré-inlinerait tout le contenu au tour suivant. L'ack
       // resource_stored est déjà poussé par _storeBlock, rien à pousser ici.
-      return formatInlineHandleForModel(id, mime, getCachedRecord(id));
+      const stored = getCachedRecord(id);
+      return formatInlineHandleForModel(id, mime, stored) + shaSentence(stored);
     },
   },
   {
@@ -1931,7 +2072,95 @@ const TOOLS = [
       // JAMAIS _makeResourceRef (record 'inline' → ré-inlinerait tout au tour
       // suivant, piège du lot M) : handle compact, comme resource__create.
       return formatInlineHandleForModel(id, out.record.mime, out.record) +
-        ' Ajout de ' + out.appendedLen + ' caractères.';
+        ' Ajout de ' + out.appendedLen + ' caractères.' + shaSentence(out.record);
+    },
+  },
+  {
+    // Lot AZ-1 — édition PAR PASSAGES d'une ressource texte, contrat d'`edit` du
+    // serveur `local` (applyTextEdits, utils.js). Forme unique, tout requis
+    // (mémoire `tool_schema_optional_only_forms`). Une pièce jointe ou une skill
+    // n'est jamais modifiée : copie sur écriture vers une nouvelle res_.
+    name: 'resource__edit',
+    description:
+      "Remplace un ou plusieurs passages d'une ressource texte res_…, listés dans edits : " +
+      "chaque old est recopié exactement du texte lu et n'y figure qu'une fois ; tous les " +
+      "passages d'une ressource en un seul appel, appliqué en entier ou pas du tout. " +
+      "expected_sha256 est l'empreinte que donne l'en-tête de la dernière lecture (ou le " +
+      "résultat de la dernière écriture ; pour une pièce jointe texte, son descripteur " +
+      "[attachment att-N: …]). Sur une pièce jointe att-N ou une skill " +
+      "skill:<slug>, rien n'est modifié : la version modifiée devient une nouvelle " +
+      "ressource res_…, dont le résultat donne le handle.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: 'Handle de la ressource (res_<id>), de la pièce jointe (att-N) ou de la skill (skill:<slug>)' },
+        edits: {
+          type: 'array', minItems: 1, maxItems: EDITS_MAX,
+          description: 'Remplacements {old, new} ; un seul pour un passage',
+          items: {
+            type: 'object',
+            properties: {
+              old: { type: 'string', description: 'Passage à remplacer, recopié exactement du texte lu' },
+              new: { type: 'string', description: 'Texte qui le remplace' },
+            },
+            required: ['old', 'new'],
+          },
+        },
+        expected_sha256: { type: 'string',
+          description: "Empreinte de la dernière lecture (en-tête de files__read, recall_attachment ou skills__read, descripteur d'une pièce jointe texte) ou de la dernière écriture" },
+      },
+      required: ['id', 'edits', 'expected_sha256'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
+      const invalid = validateResourceEditArgs(args);
+      if (invalid) return toolFailIn(sink, 'resource__edit', invalid);
+      const id = String(args.id).trim();
+      const expected = args.expected_sha256;
+      // Mesuré le 2026-12-20 (Mistral Medium, 9 sur 10) : « Modifie désormais
+      // res_… » seul se lisait « applique maintenant ta modification à res_… » —
+      // le modèle rejouait le même remplacement sur la copie, refusé faute de
+      // `old`. D'où « contient déjà », et la suite dite pour la seule suite à donner.
+      const copied = (from, out, sourceLabel, then) => {
+        sink.acks.push({ kind: 'resource_edited', id: out.id, resourceName: out.record.name,
+          mime: out.record.mime, size: out.record.size, editsCount: out.count, copiedFrom: from });
+        return sourceLabel + ' : la version modifiée est une nouvelle ressource ' + out.id +
+          ' (« ' + out.record.name + ' »), qui contient déjà ' + (out.count > 1 ? 'tes ' + out.count + ' remplacements' : 'ton remplacement') +
+          '. ' + then + ' ' + formatInlineHandleForModel(out.id, out.record.mime, out.record) + shaSentence(out.record);
+      };
+      const slug = parseSkillRef(id);
+      if (slug) {
+        // Skill (F11) : lue dans IDB (le cache de skills.js ne tient que les
+        // méta). Système comprise : la copie en dérive une skill utilisateur.
+        const meta = getSkillMeta(slug);
+        if (!meta) return toolFailIn(sink, 'resource__edit', 'Skill introuvable : ' + slug + '.');
+        const content = await getSkillContent(slug);
+        if (content == null) return toolFailIn(sink, 'resource__edit', 'Contenu indisponible pour la skill : ' + slug + '.');
+        const out = await copyEditedSource(skillEditSource(slug, content), args.edits, expected, ctx, sink);
+        if (!out.ok) return toolFailIn(sink, 'resource__edit', out.message);
+        return copied(id, out, id + ' est une skill, elle n\'est pas modifiée ici',
+          meta.system === true
+            ? 'Pour un autre changement, modifie désormais ' + out.id + '.'
+            : 'Pour l\'appliquer à la skill : miaou__skills__replace avec slug « ' + slug + ' », from ' + out.id +
+              ' et expected_sha256 = l\'empreinte de la SKILL (' + normalizeExpectedSha(expected) + '), pas celle de la copie. ' +
+              'Pour un autre changement avant, modifie d\'abord ' + out.id + '.');
+      }
+      const record = resolveHandleRecord(id, ctx);   // ctx EXPLICITE (piège 28)
+      if (!record) return toolFailIn(sink, 'resource__edit', 'Ressource introuvable : ' + id + '.');
+      // Pièce jointe — y compris sous l'alias d'un agent (F5 (b)) : copie dans la
+      // conversation de la génération, la pièce jointe déléguée n'est pas écrite.
+      if (/^att_/.test(String(record.id || ''))) {
+        const out = await copyEditedSource(record, args.edits, expected, ctx, sink);
+        if (!out.ok) return toolFailIn(sink, 'resource__edit', out.message);
+        return copied(id, out, id + ' est une pièce jointe, en lecture seule',
+          'Pour un autre changement, modifie désormais ' + out.id + '.');
+      }
+      // _editBlock adressé par l'ID DE RECORD (alias d'agent : cf. resource__append).
+      const out = await _editBlock(record.id, args.edits, expected, sink);
+      if (!out.ok) return toolFailIn(sink, 'resource__edit', out.message);
+      return formatInlineHandleForModel(id, out.record.mime, out.record) + ' ' + out.count +
+        (out.count > 1 ? ' passages remplacés.' : ' passage remplacé.') + shaSentence(out.record);
     },
   },
   {
@@ -2028,7 +2257,9 @@ const TOOLS = [
         // Nom d'affichage de la skill stocké en `title` (pas `name` : onEnrichLastAck
         // écrase `name` avec le nom canonique de l'outil pour la réinjection cross-turn).
         sink.acks.push({ kind: 'skill_read', slug, title: meta.name });
-        return content;
+        // En-tête (F11b d'AZ-1) : handle `skill:<slug>` et empreinte du corps
+        // encodé en UTF-8, celle qu'attendent resource__edit et skills__replace.
+        return skillReadHeader(slug, meta.name, content) + '\n\n' + content;
       });
     },
   },
@@ -2050,7 +2281,9 @@ const TOOLS = [
       "aucune écriture) ; les champs omis conservent leur valeur actuelle. Une " +
       "nouvelle skill est activée par défaut. Les skills système (marquées `system` " +
       "par miaou__skills__list, ou [système] dans le contexte) sont fournies par " +
-      "l'application et refusées ici : ne tente pas de les modifier.",
+      "l'application et refusées ici : ne tente pas de les modifier. Pour changer " +
+      "quelques passages d'une skill existante sans la réécrire : " +
+      "miaou__resource__edit sur skill:<slug>, puis miaou__skills__replace.",
     inputSchema: {
       type: 'object',
       properties: {
@@ -2078,6 +2311,15 @@ const TOOLS = [
       if (existingMeta && args.overwrite !== true) {
         return toolFailIn(sink, 'skills__write', 'Une skill « ' + slug + ' » existe déjà. Passe overwrite:true pour la modifier.');
       }
+      // Modification SANS aucun champ (lot AZ-1, mesuré le 2026-12-20 : gpt-oss
+      // appelait overwrite:true sans content, 3 fois sur 3) : le merge partiel
+      // gardait tout et l'outil répondait « Skill modifiée » — le modèle annonçait
+      // une modification qui n'avait pas eu lieu. Refus qui dit quoi passer.
+      if (existingMeta && skillsWriteChangesNothing(args)) {
+        return toolFailIn(sink, 'skills__write', 'Rien à modifier dans « ' + slug + ' » : passe content (le corps complet), ' +
+          'name, description ou enabled. Pour changer quelques passages sans tout réécrire : miaou__resource__edit sur skill:' +
+          slug + ', puis miaou__skills__replace.');
+      }
       const created = !existingMeta;
       const finish = (base) => {
         const rec = {
@@ -2094,6 +2336,84 @@ const TOOLS = [
         });
       };
       return created ? finish(null) : getSkillRecord(slug).then(finish);
+    },
+  },
+  {
+    // F11 d'AZ-1 — remplacement du CORPS d'une skill par le contenu d'un texte
+    // déjà stocké (res_, pièce jointe, fichier de bibliothèque), calqué sur
+    // files__write (AZ-2) : la skill s'édite par passages sur sa copie
+    // (resource__edit sur skill:<slug>), puis la copie revient ici. Outil à part
+    // plutôt qu'un `from` sur skills__write, dont tout est facultatif : une forme
+    // exclusive toute facultative faisait boucler les modèles (F11a). Nom,
+    // description, activation et autotrigger conservés.
+    name: 'skills__replace',
+    description:
+      "Remplace tout le contenu d'une skill existante (non système) par celui d'un texte " +
+      "déjà stocké : une ressource res_… (typiquement la copie modifiée que " +
+      "miaou__resource__edit rend pour skill:<slug>), une pièce jointe att-N ou un fichier " +
+      "file-<id>. Nom, description et activation sont conservés. expected_sha256 est " +
+      "l'empreinte de la SKILL telle que lue (en-tête de miaou__skills__read).",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        slug: { type: 'string', description: 'Slug de la skill à remplacer' },
+        from: { type: 'string', description: 'Handle du texte source : res_<id>, att-N ou file-<id>' },
+        expected_sha256: { type: 'string', description: "Empreinte de la skill lue (en-tête de miaou__skills__read)" },
+      },
+      required: ['slug', 'from', 'expected_sha256'],
+    },
+    annotations: { readOnlyHint: false, destructiveHint: true },
+    handler: async (args, ctx) => {
+      const sink = sinkOf(ctx);   // file du tour, tenue pour l'après-await (AZ-0a)
+      const slug = String((args && args.slug) || '').trim();
+      const from = String((args && args.from) || '').trim();
+      const expected = normalizeExpectedSha(args && args.expected_sha256);
+      // Un agent n'écrit que ses ressources (AZ-i) : exclu de sa trousse
+      // (agentDelegatableToolNames), refusé ici en défense.
+      if (typeof askUserRefusal === 'function' && askUserRefusal(ctx) === 'agent') {
+        return toolFailIn(sink, 'skills__replace', 'Un agent ne modifie pas les skills : rends le texte (handle res_…) dans ton compte rendu ; la conversation qui t\'a lancé l\'appliquera.');
+      }
+      if (!slug) return toolFailIn(sink, 'skills__replace', 'Slug manquant.');
+      if (!from) return toolFailIn(sink, 'skills__replace', 'Source manquante (from).');
+      if (!expected) return toolFailIn(sink, 'skills__replace', 'expected_sha256 requis : l\'empreinte de l\'en-tête de miaou__skills__read.');
+      if (!/^[0-9a-f]{64}$/.test(expected)) return toolFailIn(sink, 'skills__replace', EXPECTED_SHA_MALFORMED);
+      const meta = getSkillMeta(slug);
+      if (!meta) return toolFailIn(sink, 'skills__replace', 'Skill introuvable : ' + slug + '. Pour en créer une, utilise miaou__skills__write.');
+      if (meta.system === true) {
+        return toolFailIn(sink, 'skills__replace', 'Skill système : « ' + slug + ' » n\'est pas modifiable par cet outil.');
+      }
+      const family = classifyHandleRef(from);
+      if (family !== 'resource' && family !== 'att' && family !== 'file') {
+        return toolFailIn(sink, 'skills__replace', 'Source invalide : ' + from + ' (attendu res_<id>, att-N ou file-<id>).');
+      }
+      // Source résolue AVANT tout await (cache session, ctx explicite).
+      const source = family === 'att'
+        ? (getCachedRecordByAttId(from, ctx.convId) || resolveHandleRecord(from, ctx))
+        : resolveHandleRecord(from, ctx);
+      if (!source) return toolFailIn(sink, 'skills__replace', 'Source introuvable : ' + from + '.');
+      if (!recordIsEditableText(source)) {
+        return toolFailIn(sink, 'skills__replace', '« ' + (source.name || from) + ' » n\'est pas un texte : une skill ne peut pas en reprendre le contenu.');
+      }
+      let text = utf8Decode(source.data);
+      if (text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+      const base = await getSkillRecord(slug);
+      if (!base) return toolFailIn(sink, 'skills__replace', 'Skill introuvable : ' + slug + '.');
+      // Garde sur la SKILL remplacée (édition concurrente dans le tiroir ou un
+      // autre onglet) ; l'empreinte actuelle n'est pas citée (S2-10 de `local`).
+      // L'empreinte de la SOURCE au lieu de celle de la skill (mesuré le 2026-12-20,
+      // Mistral Medium) : le dire, plutôt que « la skill a changé », qui est faux.
+      if (expected !== skillContentSha(base.content) && expected === recordSha256(source)) {
+        return toolFailIn(sink, 'skills__replace', 'expected_sha256 est l\'empreinte de ' + from + ', la source : ' +
+          'passe celle de la skill « ' + slug + ' » telle que lue (en-tête skill:' + slug + ' de miaou__skills__read).');
+      }
+      if (skillContentSha(base.content) !== expected) {
+        return toolFailIn(sink, 'skills__replace', 'La skill « ' + slug + ' » a changé depuis la lecture : relis-la (miaou__skills__read) avant de la remplacer.');
+      }
+      const rec = Object.assign({}, base, { content: text });
+      await putSkill(rec);
+      sink.acks.push({ kind: 'skill_write', slug, title: rec.name, created: false });
+      return 'Skill modifiée : ' + slug + ' (contenu remplacé par celui de ' + from + '). Empreinte : sha256 ' +
+        skillContentSha(text) + '.';
     },
   },
   {
@@ -2330,6 +2650,7 @@ const TOOLS = [
         // donc sait que l'écriture est partielle.
         let appendedLen = null;
         let appendError = '';
+        let emittedSha = '';
         // « Le calcul s'est-il interrompu ? » — VRAI seulement pour reason
         // 'error' (throw guest / timeout / OOM). Un refus de cap laisse
         // l'écriture COMPLÈTE : le code est allé au bout, seul le retour texte
@@ -2338,13 +2659,13 @@ const TOOLS = [
         const partial = !r.ok && r.reason === 'error';
         if (outHandle && r.emitted) {
           const out = await _appendBlock(outRecordId, r.emitted, partial, sink);
-          if (out.ok) appendedLen = out.appendedLen;
+          if (out.ok) { appendedLen = out.appendedLen; emittedSha = shaSentence(out.record); }
           else appendError = ' (échec d\'écriture dans ' + outHandle + ' : ' + out.message + ')';
         }
         const emitNote = appendedLen != null
           ? ' ' + appendedLen + ' caractères ont été ajoutés à ' + outHandle +
             (partial ? ' AVANT l\'interruption : cette ressource est incomplète, ' +
-              'relis-la avant de reprendre pour ne pas réécrire ce qui y est déjà.' : '.')
+              'relis-la avant de reprendre pour ne pas réécrire ce qui y est déjà.' : '.') + emittedSha
           : (appendError || '');
         if (r.ok) {
           sink.acks.push({ kind: 'js_eval', inputHandles: rawInputs, ok: true, outLen: r.output.length, code,
@@ -3243,6 +3564,33 @@ const TOOLS = [
       return 'Agent ' + conv.id + ' interrompu.';
     },
   },
+  // Question fermée posée à l'utilisateur, réponse rendue comme résultat dans le
+  // même tour (AZ-0) : la carte de la file de questions (mcp-elicit.js), le
+  // modèle attend. `asksUser` : le handler attend un humain, sans plafond —
+  // api.js vide sa trace du tour avant l'attente et la persiste à la pose
+  // (onQuestionPosed), et les appels suivants du même tour ne partent pas.
+  // Exclu de la trousse d'un agent (agentDelegatableToolNames).
+  {
+    name: 'ask_confirmation',
+    asksUser: true,
+    description:
+      "Pose une question fermée à l'utilisateur et attends sa réponse : le résultat te " +
+      "la donne (oui, non, ou une réponse libre) et tu continues dans le même tour. À " +
+      "utiliser quand une doctrine exige une confirmation (fait inféré à retenir, ajout " +
+      "à la bibliothèque…). La question inclut littéralement le contenu concerné. " +
+      "Un autre outil appelé après la question, dans le même tour, n'est pas exécuté : " +
+      "appelle-le une fois la réponse reçue. N'agis jamais sans la confirmation.",
+    inputSchema: {
+      type: 'object',
+      properties: {
+        question: { type: 'string', description: 'Question fermée à poser, contenu inclus littéralement' },
+      },
+      required: ['question'],
+    },
+    // Rien n'est écrit : répondre est le seul effet, et il est celui de l'utilisateur.
+    annotations: { readOnlyHint: true, destructiveHint: false },
+    handler: (args, ctx) => askConfirmationHandler(args, ctx),
+  },
 ];
 
 // ── Liste des outils délégables à un agent (X-e + X-i) ──────────────────────
@@ -3258,8 +3606,16 @@ const TOOLS = [
 // `ctx` (optionnel) : la liste suit `exposedTools`, donc la sélection MCP de la
 // conversation qui SPAWNE. Un agent ne peut pas recevoir d'outil d'un serveur que
 // son parent a coupé — la validation et la trousse liront la même sélection.
+// `ask_confirmation` aussi : un agent n'a personne à qui poser une question
+// (canAskUser, mcp-elicit.js), son handler la refuserait.
+// Les écritures dans la bibliothèque et dans une skill aussi (AZ-2, règle
+// d'AZ-i) : un agent n'écrit que ses ressources res_…, que la conversation qui
+// l'a lancé applique. Leurs handlers le refusent aussi, en défense.
+// `files__promote` reste délégable : il dépose en « Fichiers libres ».
+const AGENT_EXCLUDED_TOOLS = ['miaou__ask_confirmation', 'miaou__files__edit', 'miaou__files__write', 'miaou__skills__replace'];
 function agentDelegatableToolNames(ctx) {
-  return exposedTools(ctx).map(t => t.name).filter(n => n.indexOf('miaou__agent__') !== 0);
+  return exposedTools(ctx).map(t => t.name)
+    .filter(n => n.indexOf('miaou__agent__') !== 0 && AGENT_EXCLUDED_TOOLS.indexOf(n) < 0);
 }
 
 // Défaut de reasoning_effort annoncé ET appliqué (X-h). UNE fonction pour les
@@ -3328,43 +3684,473 @@ function agentSpawnToolDef(ctx) {
   };
 }
 
-// ── ask_confirmation : primitif halting hors registre MCP ────────────────────
-// Outil HALTING : runConversation (api.js) l'intercepte AVANT le dispatch et
-// arrête l'échange — il ne pousse aucun message tool_calls/tool natif, ne
-// relance pas. La reprise se fait au tour suivant via la réponse de l'utilisateur
-// (« Oui »/« Non » ou correction libre) réécrite en texte clair (fork B).
-// Il n'est PAS dans le registre TOOLS (pas de callTool) mais est inclus dans
-// toolDefinitions() pour que le modèle puisse l'appeler.
-const ASK_CONFIRMATION_DEF = {
-  type: 'function',
-  function: {
-    name: 'ask_confirmation',
-    // Description v2 (dégraissage 2026-07-10) : la description v1 était
-    // mémoire-centrée (gabarit « Tu veux que je retienne… » dupliqué de
-    // MEMORY_DOCTRINE) alors que l'outil est générique — les doctrines mémoire,
-    // bibliothèque et skills prescrivent chacune leur gabarit de question. La
-    // description garde le QUOI générique + la sémantique halting.
-    description:
-      "Demande confirmation à l'utilisateur avant d'agir, quand une doctrine l'exige " +
-      "(fait inféré à retenir, ajout à la bibliothèque, usage d'une skill…). La question " +
-      "doit inclure littéralement le contenu concerné. Outil bloquant : la génération " +
-      "s'arrête après l'appel, tu reprendras au tour suivant selon la réponse. N'agis " +
-      "jamais sans la confirmation, et n'affirme jamais ici avoir déjà agi.",
-    parameters: {
-      type: 'object',
-      properties: {
-        question: { type: 'string', description: 'Question fermée à poser, contenu inclus littéralement' },
-      },
-      required: ['question'],
-    },
-  },
+// ── ask_confirmation : question posée dans le tour (AZ-0) ────────────────────
+// Le handler pose la question par la file de questions (askInternalQuestion,
+// mcp-elicit.js) et rend la promesse du résultat. Il pousse son ack de façon
+// SYNCHRONE, avant tout await : api.js le vide dans le fil juste après l'appel
+// (outil marqué `asksUser`), pour qu'il s'affiche, et se persiste, pendant
+// l'attente — qui dure ce que dure la réflexion de l'utilisateur.
+
+// Champ unique du formulaire de la carte, et ses deux valeurs.
+const ASK_CONFIRMATION_FIELD = 'decision';
+
+// Textes rendus au modèle (pas d'insécable : lus par le modèle seul). Une
+// réponse libre est citée telle quelle, sans troncature : c'est l'utilisateur
+// qui l'a tapée.
+const ASK_CONFIRMATION_RESULTS = {
+  yes: "L'utilisateur a répondu : oui.",
+  no: "L'utilisateur a répondu : non. N'agis pas.",
+  stopped: 'Question abandonnée : la génération a été arrêtée avant la réponse.',
+  reloaded: 'Question restée sans réponse : la page a été rechargée.',
 };
+const ASK_CONFIRMATION_REFUSED_AGENT =
+  "Question impossible : un agent ne peut pas interroger l'utilisateur. Rien n'a été demandé. " +
+  'Signale-le dans ton compte rendu.';
+const ASK_CONFIRMATION_REFUSED_NO_CONV = 'Question impossible hors conversation.';
+
+// Résultat provisoire d'une question à la pose, lu par api.js : persisté
+// avec l'ack et remplacé par la réponse. Une page rechargée pendant l'attente
+// le laisse en place, et c'est alors le bon texte. Par outil :
+// questionPendingResult (section de la bibliothèque, plus bas).
+
+// Issue d'une réponse de la carte : 'yes' | 'no' | 'text' | 'stopped'. Pur.
+// `null` = question abandonnée (Stop, conversation supprimée). Un refus nu
+// (`decline`, qu'aucun bouton ne pose pour MIAOU) vaut non.
+function askConfirmationOutcome(answer) {
+  if (!answer) return 'stopped';
+  if (answer.action !== 'accept') return 'no';
+  const c = answer.content || {};
+  if (typeof c.text === 'string') return 'text';
+  return c[ASK_CONFIRMATION_FIELD] === 'yes' ? 'yes' : 'no';
+}
+
+// Résultat rendu au modèle pour une issue. Pur.
+function askConfirmationResultText(outcome, text) {
+  if (outcome === 'text') return "L'utilisateur n'a répondu ni oui ni non ; sa réponse : « " + String(text || '') + ' »';
+  return ASK_CONFIRMATION_RESULTS[outcome] || ASK_CONFIRMATION_RESULTS.stopped;
+}
+
+// Formulaire et vue de la carte (forme de buildQuestionCardParts, mcp-elicit.js).
+function askConfirmationForm(question) {
+  return {
+    message: question,
+    fields: [{
+      name: ASK_CONFIRMATION_FIELD, title: 'Réponse', description: '', required: true, kind: 'enum',
+      options: [{ value: 'yes', label: 'Oui' }, { value: 'no', label: 'Non' }],
+    }],
+  };
+}
+function askConfirmationView(question) {
+  return {
+    icon: 'question',
+    title: 'Confirmation demandée',
+    why: 'Un message tapé en bas attendra la réponse à cette question.',
+    sections: [{ kind: 'msg', text: question }],
+    tech: [],
+  };
+}
+
+function askConfirmationHandler(args, ctx) {
+  const question = args && typeof args.question === 'string' ? args.question.trim() : '';
+  if (!question) return toolFail('ask_confirmation', 'Question vide : passe la question à poser dans question.');
+  const refusal = typeof askUserRefusal === 'function' ? askUserRefusal(ctx) : 'no-conversation';
+  if (refusal) {
+    return toolFail('ask_confirmation', refusal === 'agent' ? ASK_CONFIRMATION_REFUSED_AGENT : ASK_CONFIRMATION_REFUSED_NO_CONV);
+  }
+  // Ack poussé AVANT l'attente (contrat d'un outil `asksUser`) : api.js le vide
+  // dans le fil dès le retour synchrone de l'appel.
+  sinkOf(ctx).acks.push({ kind: 'user_question', name: 'miaou__ask_confirmation', question });
+  return askInternalQuestion(ctx, {
+    form: askConfirmationForm(question),
+    view: askConfirmationView(question),
+    freeText: { label: 'Répondre autrement…' },
+  }).then(answer => {
+    const outcome = askConfirmationOutcome(answer);
+    const text = outcome === 'text' ? answer.content.text : undefined;
+    // `ackFields` : champs de l'ack posés à la réponse (enrichissement, api.js).
+    return {
+      text: askConfirmationResultText(outcome, text),
+      ackFields: { answer: outcome, answerText: text },
+    };
+  });
+}
+
+// ── Écritures dans la bibliothèque sous le mode de la conversation (AZ-2) ────
+// files__edit, files__write, files__promote. Le mode (libraryModeFor, modes.js)
+// est lu UNE fois, à l'appel : « Lecture seule » refuse, « Fichiers libres »
+// écrit, « Demander » pose une carte par la file de questions
+// (askInternalQuestion) et rend une promesse MARQUÉE `asksUser` — api.js et
+// callTool lisent cette marque au retour synchrone de l'appel : ack vidé tout
+// de suite, persistance à la pose, appels suivants du tour non exécutés. Hors
+// de « Demander », l'outil est un outil ordinaire. À l'accord, l'empreinte est
+// revérifiée : le fichier a pu changer pendant que l'utilisateur lisait.
+
+const LIBRARY_DECISION_FIELD = 'decision';
+const LIBRARY_NO_AGENT_EDIT =
+  "Un agent ne modifie pas les fichiers de la bibliothèque : écris le résultat dans une ressource " +
+  "res_… et rends-la ; la conversation qui t'a lancé l'appliquera. Rien n'a été modifié.";
+const LIBRARY_NO_AGENT_PROMOTE =
+  "Un agent ne dépose dans la bibliothèque qu'en mode « Fichiers libres », et ce n'est pas le mode de " +
+  "cette conversation : rends le contenu (handle res_…) dans ton compte rendu. Rien n'a été ajouté.";
+const LIBRARY_NO_CONVERSATION = "Question impossible hors conversation : rien n'a été écrit.";
+
+// Ce que l'appel aurait fait, dit dans les refus et les résultats : « modifié »
+// (édition, remplacement) ou « ajouté » (dépôt).
+function _libNothing(op) { return op === 'promote' ? "Rien n'a été ajouté." : "Rien n'a été modifié."; }
+
+// D'où vient le mode, en clair pour le modèle et pour la carte. Pure.
+function libraryModeSourceText(eff) {
+  if (eff.bounded) return 'plafond de l\'Espace';
+  return eff.source === 'conversation' ? 'choisi pour cette conversation' : 'réglage de l\'Espace';
+}
+
+function libraryReadOnlyRefusal(eff, op) {
+  return 'La bibliothèque est en lecture seule pour cette conversation (' + libraryModeSourceText(eff) + '). ' + _libNothing(op);
+}
+
+// Issue d'une réponse de la carte : 'apply' | 'refuse' | 'text' | 'stopped'. Pure.
+function libraryAnswerOutcome(answer) {
+  if (!answer) return 'stopped';
+  if (answer.action !== 'accept') return 'refuse';
+  const c = answer.content || {};
+  if (typeof c.text === 'string') return 'text';
+  return c[LIBRARY_DECISION_FIELD] === 'apply' ? 'apply' : 'refuse';
+}
+
+// Résultat rendu au modèle pour une issue sans écriture. Pure.
+function libraryAnswerResultText(outcome, op, text) {
+  const nothing = _libNothing(op);
+  const lower = nothing.charAt(0).toLowerCase() + nothing.slice(1);
+  if (outcome === 'text') return 'Refusé : ' + lower + " L'utilisateur a répondu : « " + String(text || '') + ' »';
+  if (outcome === 'refuse') return 'Refusé par l\'utilisateur sur la carte de MIAOU : ' + lower
+    + ' C\'est sa décision : ne lui repose pas la question et ne refais pas l\'appel de toi-même ; dis-lui que rien n\'a changé.';
+  if (outcome === 'reloaded') return 'Question restée sans réponse : la page a été rechargée. ' + nothing;
+  return 'Question abandonnée : la génération a été arrêtée avant la réponse. ' + nothing;
+}
+
+// Résultat provisoire persisté à la pose d'une question (api.js) : celui
+// d'ask_confirmation, ou celui d'une écriture de bibliothèque. Pur.
+function questionPendingResult(name) {
+  const internal = name ? resolveInternalToolName(name, TOOLS) : null;
+  if (internal === 'files__edit' || internal === 'files__write') return libraryAnswerResultText('reloaded', 'edit');
+  if (internal === 'files__promote') return libraryAnswerResultText('reloaded', 'promote');
+  return ASK_CONFIRMATION_RESULTS.reloaded;
+}
+
+function libraryQuestionForm(message, applyLabel) {
+  return {
+    message: message,
+    fields: [{
+      name: LIBRARY_DECISION_FIELD, title: 'Réponse', description: '', required: true, kind: 'enum',
+      options: [{ value: 'apply', label: applyLabel }, { value: 'refuse', label: 'Refuser' }],
+    }],
+  };
+}
+
+// Section de diff d'une carte, ou une note quand il n'y en a pas (binaire,
+// trop gros, rien qui change). Pure.
+function libraryDiffSection(diff, fallback) {
+  const d = diff && diff.diff ? localCardDiff(diff.diff) : null;
+  if (d) return { kind: 'diff', lines: d.lines, cut: d.cut, byMiaou: true };
+  return { kind: 'note', text: fallback };
+}
+
+// Vue de carte commune (forme de buildQuestionCardParts). Les textes venus du
+// modèle (nom, description, diff) passent par localVisibleView (caractères
+// invisibles rendus visibles), comme sur une carte de `local`.
+function libraryCardView(title, sections, eff) {
+  const view = {
+    icon: 'library', title: title, mode: libraryModeSpec(eff.mode).name, sections: sections,
+    why: 'Mode « Demander » de la bibliothèque (' + libraryModeSourceText(eff) + '). Un message tapé en bas attendra la réponse.',
+    tech: [],
+  };
+  return typeof localVisibleView === 'function' ? localVisibleView(view) : view;
+}
+
+function _libDescriptionRows(before, after) {
+  if (after == null || after === before) return null;
+  return { kind: 'kv', rows: [['Description avant', before || '(aucune)'], ['Description après', after]] };
+}
+
+// Texte du résultat d'une écriture réussie. Pure au sens du cache d'empreintes.
+function libraryWriteResultText(op, record, extra) {
+  const head = libraryRefFromId(record.id) + ' (« ' + record.name + ' »)';
+  if (op === 'promote') return 'Fichier ajouté à la bibliothèque de l\'espace. Identifiant : ' + libraryRefFromId(record.id) + '.' + shaSentence(record);
+  if (op === 'write') {
+    return head + ' : contenu remplacé par celui de ' + extra.from + '.' + shaSentence(record) +
+      ' Description actuelle : ' + (record.description ? '« ' + record.description + ' »' : 'aucune') + '.';
+  }
+  return head + ' : ' + extra.count + (extra.count > 1 ? ' passages remplacés.' : ' passage remplacé.') + shaSentence(record);
+}
+
+// Lance l'écriture planifiée `plan` = { op, next, versionOf, ack, resultExtra }
+// et rend { text, ackFields } ; `diff` : diff unifié pour l'ack.
+// Un échec d'écriture rend { failed: true, text } : hors question, l'appelant
+// le pousse en ack d'échec ; après une question, l'ack déjà posé le porte.
+async function _libraryCommit(sink, plan, answered) {
+  const out = await writeLibraryRecord(plan.next, plan.versionOf ? { versionOf: plan.versionOf, reason: plan.op } : {});
+  if (!out.ok) return { failed: true, text: out.message + ' ' + _libNothing(plan.op), ackFields: { answer: 'failed' } };
+  const libraryWrite = { op: plan.op, fileId: out.record.id, versionId: out.versionId, shaAfter: recordSha256(out.record) };
+  const ackFields = { libraryWrite, libraryDiff: plan.diff || undefined, editsCount: plan.ack.editsCount };
+  if (answered) ackFields.answer = 'apply';
+  return { text: libraryWriteResultText(plan.op, out.record, plan.resultExtra), ackFields };
+}
+
+// Pose la carte et rend la promesse marquée. `recheck()` rejoue la garde à la
+// réponse : '' ou le motif du refus ; puis `replan()` rend le plan à écrire sur
+// l'état du moment (synchrone : rien ne s'intercale avant l'écriture).
+function _libraryAsk(ctx, sink, plan, view, form, recheck, replan) {
+  sink.acks.push(plan.ack);
+  const p = askInternalQuestion(ctx, { form, view, freeText: { label: 'Répondre autrement…' } }).then(async answer => {
+    const outcome = libraryAnswerOutcome(answer);
+    if (outcome !== 'apply') {
+      const text = outcome === 'text' ? answer.content.text : undefined;
+      return { text: libraryAnswerResultText(outcome, plan.op, text), ackFields: { answer: outcome, answerText: text } };
+    }
+    const why = await recheck();
+    if (why) return { text: why, ackFields: { answer: 'changed' } };
+    return _libraryCommit(sink, replan(), true);
+  });
+  p.asksUser = true;
+  return p;
+}
+
+// Garde commune : agent (édition, remplacement), mode. Rend { eff } ou
+// { refusal }.
+// Écriture hors question (« Fichiers libres ») : l'ack part à la fin, avec les
+// champs de l'écriture, ou un ack d'échec.
+function _libraryCommitNow(sink, plan, tool) {
+  return _libraryCommit(sink, plan, false).then(r => {
+    if (r.failed) return toolFailIn(sink, tool, r.text);
+    sink.acks.push(Object.assign({}, plan.ack, r.ackFields || null));
+    return r;
+  });
+}
+
+function _libraryGate(ctx, op) {
+  const asker = typeof askUserRefusal === 'function' ? askUserRefusal(ctx) : 'no-conversation';
+  const eff = libraryModeFor(ctx);
+  if (asker === 'agent') {
+    if (op !== 'promote') return { refusal: LIBRARY_NO_AGENT_EDIT };
+    if (eff.mode !== 'accept-edits') return { refusal: LIBRARY_NO_AGENT_PROMOTE };
+  }
+  if (eff.mode === 'read-only') return { refusal: libraryReadOnlyRefusal(eff, op) };
+  if (eff.mode === 'ask' && asker) return { refusal: asker === 'agent' ? LIBRARY_NO_AGENT_PROMOTE : LIBRARY_NO_CONVERSATION };
+  return { eff };
+}
+
+// Record d'un fichier de la bibliothèque de l'Espace de la génération, par
+// son handle `file-<id>` (forme et nature). null s'il n'y est pas.
+function _libraryTarget(id, ctx) {
+  if (classifyHandleRef(id) !== 'file') return null;
+  const rec = resolveHandleRecord(id, ctx);
+  return rec && rec.kind === 'library' && rec.spaceId === ctx.spaceId ? rec : null;
+}
+
+// Fichier relu à la réponse (cache, sinon IDB : un autre onglet l'a écrit).
+async function _libraryCurrent(recordId) {
+  if (!getCachedRecord(recordId)) await freshLibraryRecord(recordId);
+  return getCachedRecord(recordId);
+}
+
+function _libChangedDuringQuestion(record) {
+  return '« ' + record.name + ' » a changé pendant la question : relis-le avant de le modifier. Rien n\'a été modifié.';
+}
+function _libGoneDuringQuestion(record) {
+  return '« ' + record.name + ' » a été retiré de la bibliothèque pendant la question. Rien n\'a été modifié.';
+}
+
+function filesEditHandler(args, ctx) {
+  const sink = sinkOf(ctx);
+  const id = String((args && args.id) || '').trim();
+  if (!id) return toolFailIn(sink, 'files__edit', 'Handle manquant (id, file-<id>).');
+  const family = classifyHandleRef(id);
+  if (family !== 'file') {
+    return toolFailIn(sink, 'files__edit', family === 'resource' || family === 'att' || parseSkillRef(id)
+      ? id + ' n\'est pas un fichier de la bibliothèque : il se modifie avec miaou__resource__edit.'
+      : 'Handle invalide : ' + id + ' (attendu file-<id>).');
+  }
+  if (!args || !Array.isArray(args.edits) || !args.edits.length) return toolFailIn(sink, 'files__edit', 'edits vide : au moins un remplacement {old, new}.');
+  const gate = _libraryGate(ctx, 'edit');
+  if (gate.refusal) return toolFailIn(sink, 'files__edit', gate.refusal);
+  const record = _libraryTarget(id, ctx);
+  if (!record) return toolFailIn(sink, 'files__edit', 'Fichier introuvable : ' + id + '.');
+  const description = args.description != null ? capFileDescription(String(args.description).trim()) : null;
+  const planOn = (base) => {
+    const out = editTextRecord(base, args.edits, args.expected_sha256, undefined, { library: true });
+    if (!out.ok) return out;
+    const next = out.record;
+    const descChanged = !!description && description !== (base.description || '');
+    if (descChanged) next.description = description;
+    return {
+      ok: true, op: 'edit', next, versionOf: base, count: out.count, descChanged,
+      diff: lineDiffUnified(base.name, utf8Decode(base.data), utf8Decode(next.data)),
+    };
+  };
+  const first = planOn(record);
+  if (!first.ok) return toolFailIn(sink, 'files__edit', first.message);
+  const ack = { kind: 'file_edited', id, resourceName: record.name, editsCount: first.count };
+  const asPlan = p => ({ op: 'edit', next: p.next, versionOf: p.versionOf, ack, diff: p.diff && p.diff.diff, resultExtra: { count: p.count } });
+  if (gate.eff.mode === 'accept-edits') {
+    // Écriture lancée SANS await avant elle : le cache est posé tout de suite.
+    return _libraryCommitNow(sink, asPlan(first), 'files__edit');
+  }
+  const sections = [
+    { kind: 'path', text: record.name },
+    libraryDiffSection(first.diff, 'Différences trop étendues pour être montrées.'),
+  ];
+  const desc = first.descChanged ? _libDescriptionRows(record.description || '', description) : null;
+  if (desc) sections.push(desc);
+  sections.push({ kind: 'note', text: first.count > 1
+    ? first.count + ' passages, appliqués ensemble ou pas du tout.'
+    : '1 passage.' });
+  const view = libraryCardView('Modifier un fichier de la bibliothèque', sections, gate.eff);
+  const form = libraryQuestionForm('MIAOU demande l\'autorisation de modifier « ' + record.name + ' » dans la bibliothèque de l\'Espace.', 'Modifier');
+  let replanned = null;
+  return _libraryAsk(ctx, sink, asPlan(first), view, form, async () => {
+    const current = await _libraryCurrent(record.id);
+    if (!current) return _libGoneDuringQuestion(record);
+    if (recordSha256(current) !== recordSha256(record)) return _libChangedDuringQuestion(record);
+    replanned = planOn(current);
+    return replanned.ok ? '' : replanned.message;
+  }, () => asPlan(replanned));
+}
+
+function filesWriteHandler(args, ctx) {
+  const sink = sinkOf(ctx);
+  const id = String((args && args.id) || '').trim();
+  const from = String((args && args.from) || '').trim();
+  if (!id) return toolFailIn(sink, 'files__write', 'Handle manquant (id, file-<id>).');
+  if (classifyHandleRef(id) !== 'file') return toolFailIn(sink, 'files__write', 'Handle invalide : ' + id + ' (attendu file-<id>, le fichier à remplacer).');
+  if (!from) return toolFailIn(sink, 'files__write', 'Source manquante (from : res_<id> ou att-N).');
+  const fromFamily = classifyHandleRef(from);
+  if (fromFamily === 'file') return toolFailIn(sink, 'files__write', from + ' est un fichier de la bibliothèque : la source est une ressource res_… ou une pièce jointe att-N.');
+  if (fromFamily !== 'resource' && fromFamily !== 'att') return toolFailIn(sink, 'files__write', 'Source invalide : ' + from + ' (attendu res_<id> ou att-N).');
+  const expected = normalizeExpectedSha(args && args.expected_sha256);
+  if (!expected) return toolFailIn(sink, 'files__write', 'expected_sha256 requis : l\'empreinte du fichier remplacé, que donne l\'en-tête de miaou__files__read.');
+  if (!/^[0-9a-f]{64}$/.test(expected)) return toolFailIn(sink, 'files__write', EXPECTED_SHA_MALFORMED);
+  const gate = _libraryGate(ctx, 'write');
+  if (gate.refusal) return toolFailIn(sink, 'files__write', gate.refusal);
+  const record = _libraryTarget(id, ctx);
+  if (!record) return toolFailIn(sink, 'files__write', 'Fichier introuvable : ' + id + '.');
+  const source = resolveHandleRecord(from, ctx);
+  if (!source || !source.data) return toolFailIn(sink, 'files__write', 'Source introuvable : ' + from + '.');
+  const target = recordSha256(record);
+  if (expected !== target) {
+    if (expected === recordSha256(source)) {
+      return toolFailIn(sink, 'files__write', 'expected_sha256 est l\'empreinte de ' + from + ', la source : passe celle du fichier remplacé, ' +
+        id + ', telle que l\'en-tête de miaou__files__read la donne.');
+    }
+    return toolFailIn(sink, 'files__write', '« ' + record.name + ' » a changé depuis la lecture : relis-le avant de le remplacer.');
+  }
+  if (sameBytes(source.data, record.data)) {
+    return toolFailIn(sink, 'files__write', '« ' + record.name + ' » contient déjà exactement le contenu de ' + from + ' : rien à remplacer.');
+  }
+  if (source.data.byteLength > MAX_INLINE_BYTES) {
+    return toolFailIn(sink, 'files__write', 'Source trop volumineuse : ' + humanSize(source.data.byteLength) + ', au-delà de la limite de ' + humanSize(MAX_INLINE_BYTES) + '.');
+  }
+  const description = args.description != null ? capFileDescription(String(args.description).trim()) : null;
+  const planOn = (base) => {
+    const next = Object.assign({}, base, {
+      data: source.data, size: source.data.byteLength, mime: source.mime || base.mime,
+      class: source.class || (recordIsEditableText(source) ? 'inline' : 'binary'),
+    });
+    delete next.w; delete next.h;
+    if (source.w && source.h) { next.w = source.w; next.h = source.h; }
+    const descChanged = !!description && description !== (base.description || '');
+    if (descChanged) next.description = description;
+    const texts = recordIsEditableText(base) && recordIsEditableText(source);
+    return {
+      op: 'write', next, versionOf: base, descChanged, texts,
+      diff: texts ? lineDiffUnified(base.name, utf8Decode(base.data), utf8Decode(source.data)) : null,
+    };
+  };
+  const first = planOn(record);
+  const ack = { kind: 'file_written', id, resourceName: record.name, from };
+  const asPlan = p => ({ op: 'write', next: p.next, versionOf: p.versionOf, ack, diff: p.diff && p.diff.diff, resultExtra: { from } });
+  if (gate.eff.mode === 'accept-edits') {
+    return _libraryCommitNow(sink, asPlan(first), 'files__write');
+  }
+  const typeRow = record.mime !== first.next.mime ? [['Type', record.mime + ' → ' + first.next.mime]] : [['Type', record.mime]];
+  const sections = [
+    { kind: 'path', text: record.name },
+    { kind: 'kv', rows: typeRow.concat([['Taille', humanSize(record.data.byteLength) + ' → ' + humanSize(source.data.byteLength)], ['Source', from + ' (« ' + (source.name || from) + ' »)']]) },
+    first.texts
+      ? libraryDiffSection(first.diff, 'Différences trop étendues pour être montrées : remplacement complet.')
+      : { kind: 'note', text: 'Contenu non textuel : remplacement complet, sans aperçu des différences.' },
+  ];
+  const desc = first.descChanged ? _libDescriptionRows(record.description || '', description) : null;
+  if (desc) sections.push(desc);
+  sections.push({ kind: 'note', text: 'Le nom du fichier est conservé ; son contenu entier est remplacé.' });
+  const view = libraryCardView('Remplacer un fichier de la bibliothèque', sections, gate.eff);
+  const form = libraryQuestionForm('MIAOU demande l\'autorisation de remplacer le contenu de « ' + record.name + ' » dans la bibliothèque de l\'Espace.', 'Remplacer');
+  let replanned = null;
+  return _libraryAsk(ctx, sink, asPlan(first), view, form, async () => {
+    const current = await _libraryCurrent(record.id);
+    if (!current) return _libGoneDuringQuestion(record);
+    if (recordSha256(current) !== target) return _libChangedDuringQuestion(record);
+    replanned = planOn(current);
+    return '';
+  }, () => asPlan(replanned));
+}
+
+function filesPromoteHandler(args, ctx) {
+  const sink = sinkOf(ctx);
+  const invalid = validateFilesPromoteArgs(args);
+  if (invalid) return toolFailIn(sink, 'files__promote', invalid);
+  const ref = String(args.ref || '');
+  const description = capFileDescription(String(args.description || '').trim());
+  const gate = _libraryGate(ctx, 'promote');
+  if (gate.refusal) return toolFailIn(sink, 'files__promote', gate.refusal);
+  // resolveHandleRecord (source de vérité unique handle → record, lot L) :
+  // att-N ET res_… d'un seul geste, avec l'herméticité du cache de session.
+  const record = resolveHandleRecord(ref, ctx);
+  if (!record) return toolFailIn(sink, 'files__promote', 'Fichier introuvable.');
+  const name = normalizeLibraryName(args.name ? String(args.name).trim() : record.name, 'file');
+  const spaceId = ctx.spaceId;
+  const make = () => {
+    const rec = Object.assign(
+      normalizeLibraryRecord({ id: generateFileId(Math.random), spaceId, name, mime: record.mime, size: record.data.byteLength,
+        createdAt: Date.now(), source: ctx.convId, description }),
+      { class: record.class, data: record.data });
+    if (record.w && record.h) { rec.w = record.w; rec.h = record.h; }
+    return rec;
+  };
+  // Ack nommé par la source jusqu'à l'écriture : l'identifiant du fichier
+  // n'existe qu'à ce moment-là (`libraryWrite.fileId`).
+  const ack = { kind: 'file_promote', id: ref, resourceName: name };
+  const asPlan = next => ({ op: 'promote', next, versionOf: null, ack, resultExtra: {} });
+  if (gate.eff.mode === 'accept-edits') return _libraryCommitNow(sink, asPlan(make()), 'files__promote');
+  const view = libraryCardView('Ajouter un fichier à la bibliothèque', [
+    { kind: 'path', text: name },
+    { kind: 'kv', rows: [['Type', record.mime || 'application/octet-stream'], ['Taille', humanSize(record.data.byteLength)], ['Source', ref]] },
+    { kind: 'msg', text: description },
+  ], gate.eff);
+  const form = libraryQuestionForm('MIAOU demande l\'autorisation d\'ajouter « ' + name + ' » à la bibliothèque de l\'Espace, avec cette description : « ' + description + ' »', 'Ajouter');
+  let next = null;
+  return _libraryAsk(ctx, sink, asPlan(null), view, form, async () => {
+    if (!getCachedRecord(record.id)) return 'La source ' + ref + ' n\'est plus disponible. Rien n\'a été ajouté.';
+    next = make();
+    return '';
+  }, () => asPlan(next));
+}
+
+// Outil qui attend une réponse de l'utilisateur (`asksUser` sur son entrée de
+// TOOLS). Nom nu ou préfixé, résolu comme callTool. Pur. Une question posée
+// seulement selon l'état (bibliothèque en « Demander ») ne passe pas par ici :
+// la promesse que rend son handler porte `asksUser` (lue par api.js et callTool).
+function toolAsksUser(name) {
+  const internal = resolveInternalToolName(name, TOOLS);
+  if (internal == null) return false;
+  const t = TOOLS.find(x => x.name === internal);
+  return !!(t && t.asksUser);
+}
 
 // ── Registre exposé au modèle ────────────────────────────────────────────────
 // Registre EXPOSÉ au modèle (forme canonique MCP) : outils internes préfixés
 // `miaou__` + outils distants (déjà préfixés). Le préfixe interne est ajouté ICI,
 // à l'exposition seulement — TOOLS reste stocké en noms NUS (le préfixe est une
-// vue, pas un stockage). ask_confirmation reste HORS de ce registre (halting).
+// vue, pas un stockage).
 //
 // Les définitions DYNAMIQUES sont résolues ici (X-1e), pas chez l'appelant.
 // `agent__spawn` porte `description: ''` et un `inputSchema` vide dans TOOLS :
@@ -3463,11 +4249,20 @@ function callInternalTool(toolName, args, ctx) {
       // Handler ASYNC (ex. skills__read lit le contenu en IDB) : il renvoie une
       // Promise<string>. On la mappe vers la forme MCP. Les handlers synchrones
       // (tous les autres) restent synchrones → branche interne testable sans async.
+      // Un handler async peut résoudre en `{ text, ackFields }` : `ackFields`,
+      // champs de son ack connus seulement à la résolution (réponse d'une
+      // question, AZ-0), voyage jusqu'à l'enrichissement (api.js).
       if (text && typeof text.then === 'function') {
-        return text.then(
-          t => ({ content: [{ type: 'text', text: String(t) }], isError: false }),
+        const mapped = text.then(
+          t => (t && typeof t === 'object' && typeof t.text === 'string')
+            ? { content: [{ type: 'text', text: t.text }], isError: false, ackFields: t.ackFields || undefined }
+            : { content: [{ type: 'text', text: String(t) }], isError: false },
           e => ({ content: [{ type: 'text', text: toolFailIn(sink, toolName, 'Erreur outil ' + toolName + ' : ' + ((e && e.message) || e)) }], isError: true })
         );
+        // Question posée selon l'état (bibliothèque en « Demander ») : la marque
+        // suit la promesse jusqu'à api.js.
+        if (text.asksUser === true) mapped.asksUser = true;
+        return mapped;
       }
       return { content: [{ type: 'text', text: String(text) }], isError: false };
     } catch (e) {
@@ -3480,8 +4275,7 @@ function callInternalTool(toolName, args, ctx) {
 // le PREMIER `__` : préfixe `miaou` (ou absent) → dispatch interne SYNCHRONE ;
 // sinon → serveur distant activé portant ce nom → appel ASYNCHRONE (fetch).
 // Préfixe inconnu / serveur désactivé → erreur propre. Résultat :
-// { content:[...blocks], isError }. ask_confirmation n'atteint jamais ici
-// (interception halting en amont dans api.js).
+// { content:[...blocks], isError }.
 // Type de retour MIXTE assumé : objet (interne/erreur) OU Promise (distant) — les
 // appelants font `await callTool(...)`, et `await` sur un objet le renvoie tel
 // quel. Cela garde les branches interne/erreur synchrones, donc testables sans
@@ -3533,7 +4327,12 @@ function callToolIn(sink, name, args, ctx) {
       }
       if (intent != null) updateLastPendingToolAck({ intent }, baseAcks, sink);
     };
-    if (result && typeof result.then === 'function') {
+    // Outil qui attend l'utilisateur (`asksUser`, AZ-0) : le règlement se fait
+    // au RETOUR SYNCHRONE. api.js vide son ack dans le fil dès ce retour
+    // (onEarlyAcks), et l'attente peut durer : résolu à la fin, `settle`
+    // comparerait `baseAcks` à une file déjà vidée et poserait un `tool_called`
+    // parasite, l'intent allant sur cet ack au lieu du sien.
+    if (result && typeof result.then === 'function' && !toolAsksUser(internalName) && result.asksUser !== true) {
       return result.then(r => { settle(); return r; });
     }
     settle();
@@ -4219,24 +5018,20 @@ function flattenToolResult(result) {
   }).filter(s => s != null && s !== '').join('\n');
 }
 
-// Indique si un outil est « halting » (seul ask_confirmation l'est, et il reste
-// NU — hors registre, donc non préfixé).
-function toolIsHalting(name) { return name === 'ask_confirmation'; }
-
 // Dérive le tableau OpenAI tools depuis le registre EXPOSÉ (interne préfixé +
-// distant) + ASK_CONFIRMATION_DEF. Les noms d'outils internes y sont désormais
+// distant). Les noms d'outils internes y sont désormais
 // `miaou__*` : V2 rompt délibérément le byte-identical de V1 (le préfixe sert à
 // router interne vs distant sans cas particulier).
 // Si intentTracing est activé, `miaou_intent` est ajouté au schema de chaque
-// outil (hors ask_confirmation) pour que le modèle décrive son intention.
+// outil pour que le modèle décrive son intention.
 // Nom sans underscore initial : évite les traitements spéciaux des parsers de
 // grammar (Ollama/llama.cpp) qui peuvent interpréter `_xxx` comme un champ privé.
 // `allow` (lot X-1) : liste BLANCHE de noms d'outils exposés à CET envoi, ou
 // null/undefined pour tout exposer (le cas de toute conversation ordinaire).
 // C'est ce paramètre qui restreint le payload d'un agent — les outils non
 // délégués ne sont pas « appelables et refusés », ils sont ABSENTS du payload.
-// `ask_confirmation` suit la même règle : un agent n'a pas d'utilisateur à qui
-// poser une question, l'exposer serait annoncer un handle inatteignable.
+// `miaou__ask_confirmation` n'est jamais dans la liste d'un agent
+// (agentDelegatableToolNames) : un agent n'a personne à qui poser une question.
 //
 // `ctx` (lot X-1) : contexte d'exécution pour les descriptions dynamiques
 // (agent__spawn annonce le niveau de raisonnement courant, X-h). Optionnel — le
@@ -4280,7 +5075,7 @@ function toolDefinitions(allow, ctx) {
       : schema;
     return { type: 'function', function: { name: t.name, description: t.description, parameters: params } };
   });
-  return allowSet ? mcpDefs : mcpDefs.concat([ASK_CONFIRMATION_DEF]);
+  return mcpDefs;
 }
 
 function intentDoctrinePrompt() {
@@ -4294,14 +5089,10 @@ function intentDoctrinePrompt() {
 // (stage 1), donc gater sur sa présence serait toujours vrai (TOOLS est une const
 // build-time non vide) ; on gate ici sur le contenu réel du cache skills à la
 // place. PAS de confirmation ask_confirmation après skills__read (ex-réglage
-// confirmSkillAutoUse, retiré) : le halting jette tout le tour, y compris le
-// contenu de skills__read (cf. api.js onHalt) — au tour suivant (« Oui ») le
-// modèle n'a plus ce contenu, doit le relire, reconfirme, boucle sans jamais
-// agir. Bug structurel du mécanisme fork B (conçu pour memory__create, où la
-// question seule suffit), pas un défaut d'obéissance du modèle — observé en
-// pratique. La confirmation reste inutile de toute façon : lire une skill n'a
-// pas d'effet de bord, seul agir dessus en a un, et l'utilisateur voit l'appel
-// d'outil dans l'ack.
+// confirmSkillAutoUse, retiré) : lire une skill n'a pas d'effet de bord, seul
+// agir dessus en a un, et l'utilisateur voit l'appel d'outil dans l'ack. Le
+// réglage avait été retiré pour une autre raison, tombée depuis (AZ-0) : la
+// question arrêtait alors la génération et jetait le contenu lu avec le tour.
 //
 // Même condition que <miaou_skills_context>, skills MCP approuvées comprises :
 // le bloc peut n'en lister que des MCP. La base nomme alors leur forme de

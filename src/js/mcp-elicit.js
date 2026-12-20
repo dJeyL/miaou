@@ -64,12 +64,23 @@ const MCP_APPROVAL_LABELS = {
 // Sans conversation (appel hors génération), pas de fil où poser la question :
 // rien n'est déclaré non plus.
 function mcpToolCallCapabilities(ctx) {
-  const convId = mcpQuestionConvId(ctx);
-  if (convId == null) return {};
-  const conv = convId && typeof loadConversation === 'function' ? loadConversation(convId) : null;
-  if (conv && typeof isAgentConversation === 'function' && isAgentConversation(conv)) return {};
+  if (!canAskUser(ctx)) return {};
   return JSON.parse(JSON.stringify(MCP_ELICITATION_CAPABILITIES));
 }
+
+// « Peut-on poser une question à quelqu'un ? » — source unique, lue par les
+// capacités d'un appel MCP et par les outils internes qui questionnent (AZ-0).
+// Rend null, ou le motif du refus : 'no-conversation' (appel hors génération,
+// pas de fil où poser la carte), 'agent' (personne ne regarde son fil, une
+// question y attendrait sans fin). Pur, à la lecture de la conversation près.
+function askUserRefusal(ctx) {
+  const convId = mcpQuestionConvId(ctx);
+  if (convId == null) return 'no-conversation';
+  const conv = convId && typeof loadConversation === 'function' ? loadConversation(convId) : null;
+  if (conv && typeof isAgentConversation === 'function' && isAgentConversation(conv)) return 'agent';
+  return null;
+}
+function canAskUser(ctx) { return askUserRefusal(ctx) === null; }
 
 function mcpQuestionConvId(ctx) {
   if (typeof toolCtx === 'function') return toolCtx(ctx).convId;
@@ -340,6 +351,25 @@ function askMcpQuestion(convId, spec) {
   });
 }
 
+// Question posée par un outil INTERNE de MIAOU (AZ-0), dans la même file que
+// celles des serveurs : même carte au bas du fil, même toast, même pastille,
+// même abandon (Stop, conversation supprimée). `spec` : { form, view,
+// freeText? } — `form` déjà normalisé (un choix énuméré requis), `view` la vue
+// de la carte (forme de buildQuestionCardParts), `freeText` { label } pour
+// offrir une réponse libre. Rend la promesse d'une réponse en forme
+// d'ElicitResult (`{ action: 'accept', content: { text } }` pour la réponse
+// libre), ou null si la question est abandonnée.
+function askInternalQuestion(ctx, spec) {
+  const s = spec || {};
+  return askMcpQuestion(mcpQuestionConvId(ctx), {
+    source: 'internal', asker: 'MIAOU', serverName: '', toolName: '',
+    form: s.form, view: s.view, freeText: s.freeText || null,
+    // Brouillon de la réponse libre : sur l'entrée de la file, pas dans le DOM —
+    // la carte est repeinte à chaque retour sur la conversation.
+    draft: { text: '', open: false },
+  });
+}
+
 function _settleMcpQuestion(convId, id, answer) {
   const list = _mcpQuestions.get(convId);
   if (!list) return;
@@ -428,14 +458,17 @@ function buildMcpQuestionCard(convId, q) {
 
   const choice = elicitationChoiceField(q.form);
   const opts = choice ? choice.options.filter(opt => mcpChoiceSupported(q, opt.value)) : null;
-  // Carte riche d'un serveur `local` (mcp-local-card.js) : elle remplace le
-  // message, qui n'en est que le texte de repli.
-  const view = q.card && choice && typeof localQuestionView === 'function'
-    ? localQuestionView(q.card, q.convMode, opts.map(o => o.value)) : null;
+  const internal = q.source === 'internal';
+  // Vue de la carte : fournie par l'appelant (outil interne de MIAOU, AZ-0), ou
+  // carte riche d'un serveur `local` (mcp-local-card.js), qui remplace le
+  // message, dont elle n'est que le texte de repli. Sans vue, la carte
+  // générique d'un serveur MCP.
+  const view = q.view || (q.card && choice && typeof localQuestionView === 'function'
+    ? localQuestionView(q.card, q.convMode, opts.map(o => o.value)) : null);
   let parts = null;
   if (view) {
-    card.classList.add('local-question');
-    parts = buildLocalCardParts(q, view);
+    card.classList.add(internal ? 'internal-question' : 'local-question');
+    parts = buildQuestionCardParts(q, view);
     card.appendChild(parts.head);
   } else {
     const head = document.createElement('div');
@@ -495,7 +528,9 @@ function buildMcpQuestionCard(convId, q) {
       });
       actions.appendChild(b);
     });
-    if (!opts.some(opt => opt.value === 'refuse')) actions.appendChild(_mcpDeclineBtn(settle));
+    // « Refuser » ajouté à une question de serveur qui n'en offre pas ; une
+    // question de MIAOU a déjà son « Non ».
+    if (!internal && !opts.some(opt => opt.value === 'refuse')) actions.appendChild(_mcpDeclineBtn(settle));
     if (view && view.why) {
       const why = document.createElement('span');
       why.className = 'mcp-q-why';
@@ -526,7 +561,204 @@ function buildMcpQuestionCard(convId, q) {
   }
   card.appendChild(err);
   card.appendChild(actions);
+  if (choice && q.freeText) card.appendChild(buildQuestionFreeText(q, settle, err));
   return wrap;
+}
+
+// Réponse libre d'une question de MIAOU (AZ-0) : un lien déplie un champ
+// et « Envoyer ». Entrée envoie, Maj+Entrée va à la ligne, un champ vide ne
+// part pas. Le brouillon (texte, pli ouvert) vit sur l'entrée de la file
+// (`q.draft`) : la carte est repeinte au retour sur la conversation, et le DOM
+// seul le perdrait.
+function buildQuestionFreeText(q, settle, err) {
+  const draft = q.draft || (q.draft = { text: '', open: false });
+  const box = document.createElement('div');
+  box.className = 'mcp-q-free';
+  const toggle = document.createElement('button');
+  toggle.type = 'button';
+  toggle.className = 'mcp-q-free-toggle';
+  toggle.textContent = (q.freeText && q.freeText.label) || 'Répondre autrement…';
+  const fold = document.createElement('div');
+  fold.className = 'mcp-q-free-fold';
+  const inner = document.createElement('div');
+  inner.className = 'mcp-q-free-inner';
+  const ta = document.createElement('textarea');
+  ta.className = 'mcp-q-free-input';
+  ta.rows = 2;
+  ta.value = draft.text;
+  ta.placeholder = 'Réponse libre — Entrée envoie, Maj+Entrée va à la ligne';
+  ta.setAttribute('aria-label', 'Réponse libre');
+  const send = document.createElement('button');
+  send.type = 'button';
+  send.className = 'mb-btn primary';
+  send.textContent = 'Envoyer';
+  const submit = () => {
+    const text = ta.value.trim();
+    if (!text) { err.textContent = 'Réponse vide\u00a0: rien n’est envoyé.'; err.hidden = false; ta.focus(); return; }
+    settle({ action: 'accept', content: { text: text } });
+  };
+  send.addEventListener('click', submit);
+  ta.addEventListener('input', () => { draft.text = ta.value; if (!err.hidden) err.hidden = true; });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); submit(); }
+  });
+  inner.appendChild(ta);
+  inner.appendChild(send);
+  fold.appendChild(inner);
+  const setOpen = (open, focus) => {
+    draft.open = open;
+    box.classList.toggle('open', open);
+    toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    fold.inert = !open;
+    if (open && focus) ta.focus({ preventScroll: true });
+  };
+  toggle.addEventListener('click', () => setOpen(!draft.open, true));
+  setOpen(draft.open, false);
+  box.appendChild(toggle);
+  box.appendChild(fold);
+  return box;
+}
+
+// Icône de l'en-tête d'une carte à vue, par nom. Celles de `local` vivent dans
+// mcp-local.js et mcp-local-card.js : lues à l'appel, pas au chargement.
+function questionCardIcon(name) {
+  if (name === 'question') return ICON_QUESTION;
+  if (name === 'folder') return LOCAL_FOLDER_ICON;
+  if (name === 'library') return LIBRARY_ICON;
+  if (name === 'terminal') return LOCAL_TERMINAL_ICON;
+  return LOCAL_BRANCH_ICON;
+}
+
+function _qcEl(tag, cls, text) {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text != null) el.textContent = text;
+  return el;
+}
+
+function _qcCodes(parent, codes) {
+  codes.forEach((s, i) => {
+    if (i) parent.appendChild(document.createTextNode(', '));
+    parent.appendChild(_qcEl('code', null, s));
+  });
+}
+
+// En-tête et corps d'une carte à vue : questions de MIAOU (AZ-0) et carte
+// riche d'un serveur `local` (vue de localQuestionView, mcp-local-card.js).
+// Les boutons restent à buildMcpQuestionCard. Les sections de `local` gardent
+// leurs helpers là-bas (buildLocalDiffEl, localTechHint), résolus à l'appel.
+function buildQuestionCardParts(q, view) {
+  const head = _qcEl('div', 'mcp-q-head');
+  const icon = _qcEl('span', 'mcp-q-icon');
+  icon.innerHTML = questionCardIcon(view.icon);   // SVG statique author-controlled
+  head.appendChild(icon);
+  head.appendChild(_qcEl('span', 'mcp-q-title', view.title));
+  const chip = _qcEl('span', 'mcp-q-chip', q.asker + (view.mode ? ' · mode ' : ''));
+  if (view.mode) chip.appendChild(_qcEl('b', null, view.mode));
+  head.appendChild(chip);
+
+  const body = document.createDocumentFragment();
+  for (const s of view.sections) {
+    if (s.kind === 'path') body.appendChild(_qcEl('div', 'lq-path', s.text));
+    else if (s.kind === 'kv') {
+      if (!s.rows.length) continue;
+      const dl = _qcEl('dl', 'lq-kv');
+      for (const r of s.rows) {
+        dl.appendChild(_qcEl('dt', null, r[0]));
+        const dd = _qcEl('dd');
+        dd.appendChild(_qcEl('code', null, r[1]));
+        dl.appendChild(dd);
+      }
+      body.appendChild(dl);
+    } else if (s.kind === 'diff') body.appendChild(buildLocalDiffEl(s));
+    else if (s.kind === 'msg') body.appendChild(_qcEl('pre', 'lq-msg', s.text));
+    else if (s.kind === 'files') {
+      const ul = _qcEl('ul', 'lq-files');
+      for (const f of s.items) {
+        const li = _qcEl('li');
+        const st = f.status.trim().charAt(0);
+        li.appendChild(_qcEl('span', 'st' + (st ? ' st-' + st : ''), st || '·'));
+        li.appendChild(document.createTextNode(f.path));
+        ul.appendChild(li);
+      }
+      body.appendChild(ul);
+    } else if (s.kind === 'commits') {
+      const ul = _qcEl('ul', 'lq-commits');
+      for (const c of s.items) {
+        const li = _qcEl('li');
+        li.appendChild(_qcEl('code', null, c.sha));
+        li.appendChild(document.createTextNode(c.subject));
+        ul.appendChild(li);
+      }
+      body.appendChild(ul);
+      if (s.truncated) body.appendChild(_qcEl('div', 'lq-note', '… et d’autres encore : 40 commits montrés au plus.'));
+    } else if (s.kind === 'warn') {
+      const w = _qcEl('div', 'lq-warn');
+      w.appendChild(_qcEl('b', null, s.lead));
+      if (s.codes.length) { w.appendChild(document.createTextNode(' ')); _qcCodes(w, s.codes); }
+      if (s.text) {
+        if (s.codes.length) w.appendChild(document.createElement('br'));
+        else w.appendChild(document.createTextNode(' '));
+        w.appendChild(document.createTextNode(s.text));
+      }
+      body.appendChild(w);
+    } else if (s.kind === 'note') body.appendChild(_qcEl('div', 'lq-note', s.text));
+    else if (s.kind === 'unboxed') {
+      const box = _qcEl('div', 'lq-hints lq-amber lq-unboxed');
+      const ul = _qcEl('ul');
+      ul.appendChild(_qcEl('li', null, s.text));
+      box.appendChild(ul);
+      body.appendChild(box);
+    } else if (s.kind === 'cmd') body.appendChild(_qcEl('pre', 'lq-msg lq-cmd', s.text));   // commande du modèle
+    else if (s.kind === 'facts') {
+      const dl = _qcEl('dl', 'lq-kv');
+      for (const r of s.rows) {
+        dl.appendChild(_qcEl('dt', null, r.key));
+        const dd = _qcEl('dd');
+        for (const part of r.parts) {
+          dd.appendChild(_qcEl(part.cls === 'code' ? 'code' : 'span', part.cls === 'net' ? 'lq-net-on' : null, part.text));
+        }
+        dl.appendChild(dd);
+      }
+      body.appendChild(dl);
+    } else if (s.kind === 'hints') {
+      const box = _qcEl('div', 'lq-hints');
+      box.appendChild(_qcEl('span', 'lq-hints-title', 'À savoir (indicatif, ne décide rien)'));
+      const ul = _qcEl('ul');
+      for (const h of s.items) ul.appendChild(_qcEl('li', null, h));   // texte du serveur
+      box.appendChild(ul);
+      body.appendChild(box);
+    } else if (s.kind === 'scope') {
+      const box = _qcEl('div', 'lq-scope' + (s.repos.length ? '' : ' lq-scope-none'));
+      if (s.repos.length) {
+        box.appendChild(document.createTextNode('Défaire possible ensuite : ' + (s.repos.length > 1 ? 'dépôts ' : 'dépôt ')));
+        _qcCodes(box, s.repos);
+        box.appendChild(document.createTextNode(' seulement ; ailleurs, rien de récupérable.'));
+      } else {
+        box.textContent = 'Défaire impossible : le dossier n’est dans aucun dépôt git.';
+      }
+      body.appendChild(box);
+    }
+  }
+  if (view.tech.length) {
+    const det = _qcEl('details', 'lq-tech');
+    const sum = _qcEl('summary', null, 'Détail technique (' + localTechHint(view.tech) + ')');
+    const chev = _qcEl('span', 'mcp-chevron');
+    chev.innerHTML = ICON_CHEVRON_DOWN;   // SVG statique author-controlled
+    sum.appendChild(chev);
+    det.appendChild(sum);
+    det.addEventListener('toggle', () => chev.classList.toggle('open', det.open));
+    const dl = _qcEl('dl', 'lq-kv');
+    for (const r of view.tech) {
+      dl.appendChild(_qcEl('dt', null, r[0]));
+      const dd = _qcEl('dd');
+      dd.appendChild(_qcEl('code', null, r[1]));
+      dl.appendChild(dd);
+    }
+    det.appendChild(dl);
+    body.appendChild(det);
+  }
+  return { head: head, body: body };
 }
 
 function _mcpDeclineBtn(settle) {

@@ -283,7 +283,7 @@ API sans toucher les call-sites.
   remettent `_lastContextManifest` à `null` et font retomber sur la simulation
   — recalculée, elle, sur le thread complet). Fix : `recomputeLastContextManifest(matches)`
   (main.js) rejoue le calcul sur `currentThread` (désormais complet) et
-  réaffecte `_lastContextManifest` ; appelée dans `onFinal`/`onHalt` (y compris
+  réaffecte `_lastContextManifest` ; appelée dans `onFinal` (y compris
   le chemin `isContinuation`) juste avant `syncContextCounter()`.
   Deuxième bug payé, symétrique : `_lastContextManifest` est aussi (re)posé en
   DÉBUT de tour, dans `dispatchSend`, juste avant l'appel réseau (le nouveau
@@ -312,7 +312,7 @@ volatile `_lastContextManifest`, pas la présence réelle de messages.
 ### Recalcul mi-échange (boucle d'outils)
 
 Bug payé, distinct du précédent : même avec la recapture en fin de tour
-(`onFinal`/`onHalt`), un échange qui enchaîne PLUSIEURS tours d'outils
+(`onFinal`), un échange qui enchaîne PLUSIEURS tours d'outils
 (`runConversation`, api.js, boucle tant que `finish_reason === 'tool_calls'`,
 jusqu'à `MAX_TURNS`) ne recalculait jamais le manifeste entre deux tours. Si un
 outil renvoyait beaucoup de volume (ex. lecture de fichier volumineuse),
@@ -327,7 +327,7 @@ avant que la boucle ne relance un nouvel appel réseau. `expandThread` tolère u
 thread se terminant par un groupe de tool-acks sans réponse assistant qui le
 clôt (pas de lookahead exigeant une suite) : le recalcul est sûr même en plein
 milieu d'une boucle. Second paramètre `midTurn` (`true` depuis `onToolAcks`,
-`false`/absent depuis `onFinal`/`onHalt`) posé sur le nouveau global
+`false`/absent depuis `onFinal`) posé sur le nouveau global
 `_lastContextManifestMidTurn`, distinct de `_lastContextManifest` — permet à
 l'UI de savoir si le total affiché est encore provisoire (le tour suivant
 peut le faire évoluer) ou définitif (échange terminé).
@@ -401,7 +401,7 @@ nommé quand c'est lui qui décide.
   `effectiveContextManifest()` (= `_lastContextManifest` sinon simulation).
   Câblé à `openConversation`, `resetToEmpty` (donc `newConversation`,
   `pickSpace`), `onSaveSettings`, à CHAQUE tour d'outils (`onToolAcks` dans
-  `dispatchSend`, midTurn=true) et en fin de tour (`onFinal`/`onHalt` dans
+  `dispatchSend`, midTurn=true) et en fin de tour (`onFinal` dans
   `dispatchSend`, midTurn=false), et à chaque changement de l'outillage MCP
   (`syncContextAfterMcpChange`, appelée en sortie de `connectMcpServer` et par
   `disconnectMcpServer` — point d'écriture unique de `_remoteTools`, pas chez
@@ -483,8 +483,7 @@ beaucoup de configs Ollama) — tolérance totale, même posture que
 `streamCompletion` renvoie désormais `{ ..., usage }`. `runConversation`
 (api.js) le repasse aux hooks terminaux en **4e argument optionnel objet**
 (non cassant pour les call-sites existants) : `onFinal(content, reasoning,
-finishReason, { usage })`, `onToolAcks({ usage })`, `onHalt(leadIn, question,
-{ usage })`. Chaque tour de la boucle produit son propre `result.usage` —
+finishReason, { usage })`, `onToolAcks({ usage })`. Chaque tour de la boucle produit son propre `result.usage` —
 **dernier tour reçu**, jamais sommé (cohérent avec
 `recomputeLastContextManifest(matches, midTurn)`, déjà en place pour
 l'estimé).
@@ -543,7 +542,7 @@ même valeur sans recalcul.
   `_lastContextManifest` via `scaleManifestToUsage`, appelée APRÈS
   `recomputeLastContextManifest(matches[, midTurn])` dans les trois hooks de
   `runConversation` (`onToolAcks`, `onFinal` — les deux branches continuation
-  et normale —, `onHalt`). Séparation volontaire : `recomputeLastContextManifest`
+  et normale). Séparation volontaire : `recomputeLastContextManifest`
   reste toujours l'estimé pur (rejoue le thread), le scaling est une passe
   optionnelle appliquée après, jamais fusionnée dedans (elle est aussi appelée
   sans usage disponible). `computeContextManifestNow()` (simulation à froid)

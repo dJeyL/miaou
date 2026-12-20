@@ -346,20 +346,29 @@ function _lrLines(list) {
 }
 
 // Lignes gardées telles quelles, doublons compris : chacune est un geste.
+// Gestes sur la bibliothèque (`{ library: true, text }`) dans leur propre liste.
 function localRestoreNotesBlock(notes) {
-  const lines = _lrLines(notes);
-  return lines.length ? 'Fichiers locaux :\n' + lines.map(l => '- ' + l).join('\n') : '';
+  const all = Array.isArray(notes) ? notes : [];
+  const lines = _lrLines(all);
+  const lib = _lrLines(all.filter(n => n && typeof n === 'object' && n.library).map(n => n.text));
+  const parts = [];
+  if (lines.length) parts.push('Fichiers locaux :\n' + lines.map(l => '- ' + l).join('\n'));
+  if (lib.length) parts.push('Bibliothèque de l’Espace :\n' + lib.map(l => '- ' + l).join('\n'));
+  return parts.join('\n\n');
 }
 
 // ── Lignes au modèle (conversation) ───────────────────────────────────────────
 
 // Lignes en attente d'une conversation, retirées de son record : elles partent
 // avec la génération qui les prend (gen.localNotes), pour tout son tour.
+// Celles de la bibliothèque (library.js, `libraryRestoreNotes`) partent par le
+// même canal, marquées `{ library: true, text }`.
 function takeLocalRestoreNotes(convId) {
   const conv = convId && typeof loadConversation === 'function' ? loadConversation(convId) : null;
   const notes = conv ? _lrLines(conv.localRestoreNotes) : [];
-  if (notes.length) persistConversationField(convId, { localRestoreNotes: undefined });
-  return notes;
+  const lib = conv ? _lrLines(conv.libraryRestoreNotes).map(text => ({ library: true, text: text })) : [];
+  if (notes.length || lib.length) persistConversationField(convId, { localRestoreNotes: undefined, libraryRestoreNotes: undefined });
+  return notes.concat(lib);
 }
 
 function _addLocalRestoreNote(convId, text) {
@@ -669,4 +678,6 @@ function syncLocalRestoreUI() {
     const node = ackNodeOf.get(m);
     if (node) appendLocalRestoreAffordance(node, m);
   }
+  // Mêmes moments pour le « défaire » de la bibliothèque (library.js).
+  if (typeof syncLibraryRestoreUI === 'function') syncLibraryRestoreUI();
 }

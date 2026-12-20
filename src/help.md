@@ -263,6 +263,13 @@ trace de l'outil le dit — elle apparaît en rouge et porte la mention
 « interrompu », pour que tu ne prennes pas un fichier arrêté au milieu pour un
 fichier fini.
 
+Le modèle peut aussi **corriger un passage** d'une ressource sans la réécrire :
+il désigne le texte à remplacer, tel qu'il l'a lu, et ce qui le remplace. Si la
+ressource a changé depuis qu'il l'a lue, la correction est refusée et il doit la
+relire. Une pièce jointe, elle, n'est jamais modifiée : la version corrigée
+devient une nouvelle ressource, à côté de l'original. Il en va de même pour une
+skill, dont la copie corrigée remplace ensuite le contenu.
+
 ## espaces — Espaces
 
 Les **Espaces** sont des espaces de travail étanches les uns aux autres. Chacun
@@ -300,14 +307,40 @@ dans un tel Espace.
 Chaque Espace dispose aussi d'une **bibliothèque de fichiers** (onglet
 « Fichiers » de la barre latérale) : des fichiers persistants que le modèle peut
 consulter à la demande, étanches comme le reste de l'Espace. Tu l'alimentes de
-quatre façons : envoi direct — au bouton « Ajouter un fichier » ou en glissant
+trois façons : envoi direct — au bouton « Ajouter un fichier » ou en glissant
 des fichiers sur le panneau —, promotion en un clic d'une pièce jointe déjà envoyée,
-proposition du modèle lui-même, ou dépôt par le modèle d'un fichier qu'il vient
-de produire — demande-lui d'enregistrer dans la bibliothèque un CSV, un script
-ou un document qu'il a généré, et il le fera sans que tu aies à le récupérer
-puis le rejoindre à la main. Quand c'est lui qui en prend l'initiative, il te
-demande confirmation avant d'écrire ; quand c'est toi qui le demandes, il
-s'exécute directement. Chaque carte annonce le type du fichier, sa taille et sa
+dépôt par le modèle d'une pièce jointe ou d'un fichier qu'il vient de produire
+— demande-lui d'enregistrer dans la bibliothèque un CSV, un script ou un
+document qu'il a généré, et il le fera sans que tu aies à le récupérer puis le
+rejoindre à la main. Le modèle peut aussi **modifier** un fichier de la
+bibliothèque : en corriger quelques passages, ou le remplacer entièrement par un
+contenu qu'il a calculé (un tableau trié, un texte reformaté). Le nom du fichier
+reste le même.
+
+Ce que le modèle a le droit d'y écrire dépend du **mode de la bibliothèque**,
+le même vocabulaire que pour les fichiers de l'ordinateur (sujet `mcp`) :
+**Lecture seule** (il lit, n'écrit rien), **Demander** (chaque dépôt ou
+modification passe par une carte au bas du fil, qui montre le fichier, les
+différences ligne à ligne ou ce qui sera déposé ; tu choisis « Modifier »,
+« Remplacer » ou « Ajouter », « Refuser », ou tu réponds autrement en disant
+ce qu'il faut changer), **Fichiers libres** (il écrit sans demander). Chaque
+Espace a son mode par défaut et un **plafond**, réglés dans l'écran de l'Espace
+(par défaut : Demander, plafond Fichiers libres). Une conversation peut choisir
+un autre mode, sous le plafond, dans le menu de la pilule de mode du
+compositeur. Cette pilule est toujours là : réduite à une icône tant que le mode
+est « Demander », elle affiche sinon le nom du mode ; quand un serveur `local`
+est actif, elle donne aussi le mode des fichiers de l'ordinateur, et la partie
+bibliothèque n'y figure que hors de « Demander » (le menu garde les deux).
+« Revenir au réglage de l'Espace » annule ce choix.
+Toute écriture du modèle laisse une trace dans le fil avec **défaire** :
+le fichier revient à son état d'avant (un dépôt est retiré), et **refaire** le
+remet. Si le fichier a changé depuis, MIAOU le dit avant de défaire quand même.
+Le modèle est prévenu au tour suivant de ce que tu as défait. Les versions
+remplacées sont gardées trente jours au plus (vingt par fichier), hors des
+exports. Le modèle ne supprime jamais un fichier de la bibliothèque, et un agent
+n'y modifie rien (il n'y dépose qu'en Fichiers libres).
+
+Dans le panneau, chaque carte de fichier annonce son type, sa taille et sa
 date de dépôt (la date complète apparaît en survolant), et porte une **icône de
 téléchargement** en haut à droite, pour le récupérer sur ta machine.
 Tu peux aussi **renommer** un fichier : clique sur son nom dans la carte et
@@ -351,6 +384,17 @@ Le modèle peut garder des **souvenirs** durables : des faits sur toi ou sur ton
 travail qu'il réutilise d'une conversation à l'autre. Il les écrit sur ton
 instruction explicite (« retiens que… »), ou te demande confirmation quand il
 infère quelque chose de lui-même — rien n'est enregistré en douce.
+
+**Répondre à une question du modèle.** La question s'affiche en carte au bas
+de la conversation, avec « Oui » et « Non ». « Répondre autrement… » ouvre un
+champ pour répondre en toutes lettres, par exemple pour corriger le fait
+proposé ; ce que tu y as tapé reste là si tu changes de conversation avant
+d'envoyer. Le modèle reçoit ta réponse et continue dans la foulée, sans
+nouveau message de ta part. Un message tapé en bas pendant ce temps part après
+ta réponse. Le bouton d'arrêt abandonne la question. Si la conversation n'est
+pas affichée, une notification et une pastille sur la conversation te le
+signalent. La trace de l'outil garde la question et ta réponse. Un agent ne
+pose jamais de question.
 
 Tu gardes la main : un panneau dédié te laisse consulter, modifier ou supprimer
 tes souvenirs directement. Les souvenirs actifs sont réinjectés dans le contexte
@@ -715,7 +759,9 @@ programme de la machine qui n'a pas cette clef ne peut pas s'en servir à ta
 place (une commande lancée par le modèle, notamment) ; la clef est gardée en
 clair dans les données de ce navigateur, comme tes clefs d'API. Quand il est actif, une pilule à glyphe de dossier apparaît
 dans la rangée du composer : elle règle ce que le modèle peut écrire sans te
-demander, pour cette conversation seulement.
+demander, pour cette conversation seulement. C'est la même pilule que celle du
+mode de la bibliothèque de l'Espace (sujet `espaces`) : son menu a une section
+pour chacun.
 - **Lecture seule** : il lit, n'écrit rien.
 - **Demander** (le défaut de toute nouvelle conversation) : chaque écriture,
   fichier ou git, passe par une question.

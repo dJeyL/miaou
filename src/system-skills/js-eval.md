@@ -155,7 +155,9 @@ Le résultat renvoyé est plafonné, donc il ne sert pas à PRODUIRE un gros con
 1. Crée d'abord la ressource de destination avec miaou__resource__create (un
    contenu initial minimal suffit — un en-tête de CSV, par exemple). Termine ce
    contenu initial par un saut de ligne : le premier emit() se collera sinon
-   directement à sa fin, sur la même ligne.
+   directement à sa fin, sur la même ligne. Ce contenu initial fait déjà partie
+   du résultat : ce que tu y as mis (l'en-tête, par exemple), ton code ne doit
+   pas l'émettre une seconde fois.
 2. Rappelle miaou__js__eval en passant son handle res_… en `output_handle`.
 3. Dans ton code, appelle emit(…) au fil du calcul, autant de fois que tu veux.
    Chaque appel ajoute à la fin de la ressource, sans séparateur ; rien ne

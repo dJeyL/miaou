@@ -90,7 +90,7 @@ const roundTrip = await page.evaluate(() => {
   });
   currentThread.push({ role: 'assistant', content: 'Réponse de synthèse après outil.', model: 'test-model', ts: Date.now() });
 
-  // Étape 3 : recapture de fin de tour (le fix onFinal/onHalt).
+  // Étape 3 : recapture de fin de tour (le fix onFinal).
   recomputeLastContextManifest([]);
   syncContextCounter();
   results.pillAfterFinal = document.getElementById('ctx-counter-label').textContent;

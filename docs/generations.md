@@ -127,9 +127,11 @@ vise — le thread vide et la base vue vide se seraient dit d'accord. Écrite ai
 au premier jet, elle a été attrapée par le test de régression, pas par la
 relecture.
 
-La **doctrine d'écriture unique par échange est inchangée** : `onFinal`/`onHalt`
-restent les seuls points d'écriture (plus `onToolTour`). T-1 change seulement *où*
-ils écrivent.
+La **doctrine d'écriture unique par échange est inchangée** : `onFinal` reste le
+point d'écriture de l'échange (plus `onToolTour`, et `onQuestionPosed` quand un
+outil pose une question à l'utilisateur, lot AZ : rechargée pendant l'attente,
+la conversation garde un groupe rejouable). T-1 change seulement *où* ils
+écrivent.
 
 ## Rebranchement des données (`openConversation`)
 
@@ -703,12 +705,6 @@ le thread a lieu toujours — c'est la scission habituelle.
   renvoyée par un MCP). Ils sont éphémères par conception — jamais poussés
   dans le thread ni persistés — donc ni reconstructibles ni rendus au reload.
   Cohérent avec leur nature ; ce n'est pas une régression de T-1b.
-- La **carte de confirmation** d'un outil halting (`showConfirmation`). C'est un
-  overlay **modal**, et sa réponse part sur la conversation **affichée** :
-  l'ouvrir depuis une génération détachée demanderait de répondre pour une
-  conversation qu'on ne regarde pas, et enverrait la réponse ailleurs. La
-  question, elle, **reste dans le fil** (message assistant persisté) : revenir
-  sur la conversation la montre, et y répondre reprend le fil.
 
 ## Générations qui DÉMARRENT sans écran : agents et réveil de parent (lot X-1)
 
@@ -794,6 +790,20 @@ dans `docs/agents.md`.
 Un troisième hook rejoint `onInterjections` à la frontière de tour :
 `onAgentResults`, sans garde `genOwnsScreen` — un résultat d'agent appartient à
 la conversation, pas à l'écran.
+
+### Deux boucles d'outils sur le même record (AZ-1)
+
+Les appels d'un même lot s'exécutent l'un après l'autre (`await toolPromise`
+dans la boucle d'api.js), mais deux boucles peuvent écrire le même record : un
+agent et son parent sur une `res_` déléguée, deux générations d'une même
+conversation. Un écrivain qui lit le cache session, attend `putResource`, puis
+met le cache à jour laisse la seconde boucle lire la version d'avant et écraser
+la première, sans erreur — reproduit le 2026-12-20 sur `_appendBlock`. Les deux
+écrivains de contenu (`_editBlock`, `_appendBlock`) posent donc le cache AVANT
+l'await, sans await entre la lecture et la mise à jour, et le remettent si
+l'écriture échoue : l'append suivant prolonge la version déjà prolongée,
+l'édition suivante se fait refuser sur une empreinte périmée. Détail :
+`docs/tools.md`, « Édition par passages et empreintes ».
 
 ## Contexte d'exécution des outils (T-1c)
 
@@ -979,3 +989,11 @@ Vérification : `.claude/skills/run-miaou/verify-tool-sink-cross-gen.mjs` (acks,
 MCP, injection d'image, deux générations dont l'une attend un outil async ;
 `--bare` pour les noms d'outils nus). Contre la file globale : 8 FAIL, témoin vert.
 C'est ce script qu'il faut étendre si un nouveau canal de tour apparaît.
+
+Un outil qui attend l'utilisateur (`asksUser`, `ask_confirmation`, lot AZ) vide
+quand même son ack de SA file dès le retour synchrone de l'appel (`onEarlyAcks`),
+comme un MCP. Ce n'est plus pour l'isoler d'une autre génération, la file y
+suffit : c'est pour que l'ack soit dans `gen.thread`, peint et persisté
+(`onQuestionPosed`), pendant une attente sans plafond. Corollaire dans `callTool` :
+son règlement (ack neutre, intent) se fait au retour synchrone, sinon il
+comparerait sa borne à une file que ce vidage a déjà remise à zéro.

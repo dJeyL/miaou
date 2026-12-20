@@ -70,6 +70,10 @@ const ICON_INSPECT = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none
 // d'autorisation n'est pas une panne, c'est une étape prévue du parcours.
 const ICON_KEY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="4.5"/><path d="M10.8 12.2 21 2"/><path d="m17 6 3 3"/><path d="m14 9 3 3"/></svg>';
 
+// Question posée à l'utilisateur dans le tour (ask_confirmation, AZ-0) : ack
+// `user_question` et en-tête de sa carte (questionCardIcon, mcp-elicit.js).
+const ICON_QUESTION = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.2a2.6 2.6 0 0 1 5 .9c0 1.7-2.5 2.3-2.5 3.9"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>';
+
 // Séparateur › coloré (teinte accent) partagé par tous les acks à deux segments
 // (breadcrumb MCP, détail replié, ou simple label "Action › cible") — générique,
 // pas réservé aux outils MCP — classe CSS générique `.ack-sep`.
@@ -130,6 +134,51 @@ function docsPackAckTail(m) {
   const n = m.count === 1 ? '1 membre' : (m.count != null ? m.count : '?') + ' membres';
   return ' — ' + n + (m.zipEdit ? ' (' + formatZipEditTally(m.zipEdit) + ')' : '') +
     (m.size != null ? ', ' + humanSize(m.size) : '');
+}
+
+// Libellé de l'ack resource_edited (AZ-1), en deux morceaux autour du séparateur.
+// Pure.
+function resourceEditedAckParts(m) {
+  const n = m.editsCount;
+  const count = n != null ? ' (' + n + (n > 1 ? ' passages)' : ' passage)') : '';
+  const name = m.resourceName || m.id || '?';
+  if (m.copiedFrom) {
+    const what = /^skill:/.test(String(m.copiedFrom)) ? 'Skill copiée et modifiée' : 'Pièce jointe copiée et modifiée';
+    return { verb: what, rest: name + count + ' → ' + (m.id || '?') };
+  }
+  return { verb: 'Ressource modifiée', rest: name + count };
+}
+function resourceEditedAckText(m) {
+  const t = resourceEditedAckParts(m);
+  return t.verb + ' : ' + t.rest;
+}
+
+// Entrée d'ACK_KINDS d'une écriture dans la bibliothèque (lot AZ-2).
+function libraryWriteAckKind(icon) {
+  return {
+    destination: 'user',
+    undo: null,
+    icon: icon,
+    relabelOnSettle: true,
+    label: m => libraryWriteAckText(m),
+    renderLabel: (m, el) => {
+      const build = target => {
+        const t = libraryWriteAckParts(m);
+        target.appendChild(document.createTextNode(t.verb + ' '));
+        appendAckSep(target);
+        target.appendChild(document.createTextNode(' ' + t.rest));
+      };
+      if (m.intent) renderIntentTwoLevel(el, m.intent, null, build);
+      else build(el);
+      // Réponse libre à la carte, citée sous le libellé.
+      if (!m.pending && m.answer === 'text' && m.answerText) {
+        const a = document.createElement('span');
+        a.className = 'ack-question-answer';
+        a.textContent = '«\u00a0' + m.answerText + '\u00a0»';
+        el.appendChild(a);
+      }
+    },
+  };
 }
 
 const ACK_KINDS = {
@@ -267,6 +316,26 @@ const ACK_KINDS = {
         target.appendChild(document.createTextNode('Ressource complétée '));
         appendAckSep(target);
         target.appendChild(document.createTextNode(' ' + (m.resourceName || m.id || '?') + tail));
+      };
+      if (m.intent) renderIntentTwoLevel(el, m.intent, null, build);
+      else build(el);
+    },
+  },
+  // Lot AZ-1 — resource__edit. Deux formes : édition sur place (« Ressource
+  // modifiée › nom (N passages) »), ou copie sur écriture d'une pièce jointe ou
+  // d'une skill (« … copiée et modifiée › nom → res_… »). Pas de diff (F6 :
+  // comme l'édition de `local`), pas de défaire (F9 : versions en AZ-2).
+  resource_edited: {
+    destination: 'user',
+    undo: null,
+    icon: ICON_PACKAGE,
+    label: m => resourceEditedAckText(m),
+    renderLabel: (m, el) => {
+      const build = target => {
+        const t = resourceEditedAckParts(m);
+        target.appendChild(document.createTextNode(t.verb + ' '));
+        appendAckSep(target);
+        target.appendChild(document.createTextNode(' ' + t.rest));
       };
       if (m.intent) renderIntentTwoLevel(el, m.intent, null, build);
       else build(el);
@@ -508,25 +577,13 @@ const ACK_KINDS = {
       }
     },
   },
-  // Promotion d'une pièce jointe vers la bibliothèque (miaou__files__promote) :
-  // informatif seulement, PAS d'undo — la promotion est déjà consent-gated en
-  // amont (ask_confirmation, voie B), un undo ici confondrait consentement et
-  // réversibilité (« undo n'est pas consentement »).
-  file_promote: {
-    destination: 'user',
-    undo: null,
-    icon: ICON_PACKAGE,
-    label: m => 'Fichier ajouté à la bibliothèque : ' + (m.resourceName || m.id || '?'),
-    renderLabel: (m, el) => {
-      const build = target => {
-        target.appendChild(document.createTextNode('Fichier ajouté à la bibliothèque '));
-        appendAckSep(target);
-        target.appendChild(document.createTextNode(' ' + (m.resourceName || m.id || '?')));
-      };
-      if (m.intent) renderIntentTwoLevel(el, m.intent, null, build);
-      else build(el);
-    },
-  },
+  // Écritures du modèle dans la bibliothèque (lot AZ-2) : dépôt, édition,
+  // remplacement. Le libellé suit la réponse à la carte quand le mode
+  // « Demander » en a posé une (libraryWriteAckParts, library.js) ; le
+  // « défaire » vit sur l'ack (appendLibraryRestoreAffordance), pas dans `undo`.
+  file_promote: libraryWriteAckKind(ICON_PACKAGE),
+  file_edited: libraryWriteAckKind(ICON_EDIT),
+  file_written: libraryWriteAckKind(ICON_PACKAGE),
   // Compute sandboxé sur un blob client (miaou__js__eval, lot L) : informatif,
   // pas d'undo (pur compute, aucune écriture d'état). Le code exécuté N'est PAS
   // rendu dans le thread (brief §3 : la doctrine no-silent-action vise les
@@ -721,6 +778,35 @@ const ACK_KINDS = {
         el.appendChild(document.createTextNode('Appel '));
         appendAckSep(el);
         el.appendChild(document.createTextNode(' ' + detailText));
+      }
+    },
+  },
+  // Question fermée posée à l'utilisateur dans le tour (ask_confirmation,
+  // AZ-0) : « Question · réponse : oui » (userQuestionAckLabel, utils.js,
+  // partagé avec l'export), la question en entier dessous, puis la réponse
+  // libre citée. Peint AVANT la réponse (onEarlyAcks), d'où `relabelOnSettle` :
+  // le libellé est refait quand elle arrive (settleEarlyAckPending). Pas
+  // d'undo : répondre n'écrit rien.
+  user_question: {
+    destination: 'user',
+    undo: null,
+    icon: ICON_QUESTION,
+    relabelOnSettle: true,
+    label: m => userQuestionAckLabel(m),
+    renderLabel: (m, el) => {
+      el.appendChild(document.createTextNode(userQuestionAckLabel(m)));
+      // textContent : la question vient du modèle, la réponse de l'utilisateur.
+      if (m.question) {
+        const q = document.createElement('span');
+        q.className = 'ack-question';
+        q.textContent = m.question;
+        el.appendChild(q);
+      }
+      if (!m.pending && m.answer === 'text' && m.answerText) {
+        const a = document.createElement('span');
+        a.className = 'ack-question-answer';
+        a.textContent = '«\u00a0' + m.answerText + '\u00a0»';
+        el.appendChild(a);
       }
     },
   },
@@ -1190,6 +1276,23 @@ function collapseCompactionSummary(body, content) {
 // `isSafeIconSrc` à l'affichage, comme pour les pastilles ; absente, aucune icône — pas de globe générique, le domaine suffit à
 // dire où mène le lien. Nouvel onglet sans `opener` ni référent. Comme `.ack-dl`,
 // ABSENT des exports (piège 21) : `_formatToolCallHtml` ne passe pas par ici.
+// Libellé refait sur un ack DÉJÀ peint, pour un kind qui le demande
+// (`relabelOnSettle`) : son libellé dépend de la réponse, arrivée après le
+// premier rendu (user_question). Appelée au retrait du drapeau d'attente
+// (settleEarlyAckPending, main.js). Le nœud peut être null (génération
+// détachée) : le rendu à l'attache lira l'entrée à jour.
+function refreshAckLabel(node, entry) {
+  if (!node || !entry) return;
+  const spec = ACK_KINDS[ackKindOf(entry)];
+  if (!spec || !spec.relabelOnSettle) return;
+  const label = node.querySelector('.ack-label');
+  if (!label) return;
+  label.textContent = '';
+  if (spec.renderLabel) spec.renderLabel(entry, label);
+  else label.textContent = spec.label(entry);
+  refreshAckTail(label, entry);
+}
+
 function refreshAckTail(node, entry) {
   if (!node || !entry) return;
   const label = node.classList && node.classList.contains('ack-label') ? node : node.querySelector('.ack-label');
@@ -1410,6 +1513,8 @@ function buildToolAck(m) {
   // Comme `.ack-dl`, ABSENT des exports : `_formatToolCallHtml` ne passe pas
   // par ici (il ne dit que le bilan « défait »).
   if (m.localWrite && typeof appendLocalRestoreAffordance === 'function') appendLocalRestoreAffordance(wrap, m);
+  // Même affordance pour une écriture du modèle dans la bibliothèque (library.js).
+  if (m.libraryWrite && typeof appendLibraryRestoreAffordance === 'function') appendLibraryRestoreAffordance(wrap, m);
   // expand : bouton toggle « voir/masquer » pour les ressources stockées. Le
   // contenu est rendu une seule fois (lazy) dans un conteneur inline.
   // ⚠️ DORMANT / NON BRANCHÉ (audit F, 2026-07-10) : aucune entrée d'ACK_KINDS ne
@@ -2456,6 +2561,21 @@ function renderToolInspector(m) {
         const n = document.createElement('p');
         n.className = 'inspect-note';
         n.textContent = 'Diff coupé à ' + d.cut.toLocaleString('fr-FR') + ' caractères par le serveur : le reste n’est pas montré.';
+        sec.appendChild(n);
+      }
+    }
+  }
+  // ── Diff d'une écriture dans la bibliothèque (lot AZ-2) ──────────────────
+  // Calculé par MIAOU (lineDiffUnified) et persisté sur l'ack, même rendu.
+  if (m.libraryDiff) {
+    const d = localCardDiff(m.libraryDiff);
+    if (d) {
+      const sec = _inspectSection(body, 'Diff');
+      _inspectCodeBlock(sec, d.lines.join('\n'), 'diff', _inspectBlockName(m, 'diff'));
+      if (d.cut) {
+        const n = document.createElement('p');
+        n.className = 'inspect-note';
+        n.textContent = 'Diff coupé à ' + d.cut.toLocaleString('fr-FR') + ' caractères : le reste n’est pas montré.';
         sec.appendChild(n);
       }
     }

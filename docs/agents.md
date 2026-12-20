@@ -213,8 +213,11 @@ handle atteignable est un mensonge au modèle.
 
 La restriction opère sur le **payload** : `toolDefinitions(allow, ctx)` filtre, et
 les outils non délégués sont **absents** de `body.tools` — pas « appelables et
-refusés ». `ask_confirmation` suit la même règle : un agent n'a pas
-d'utilisateur à qui poser une question.
+refusés ». `miaou__ask_confirmation` est exclu de la liste délégable
+(`agentDelegatableToolNames`) : un agent n'a personne à qui poser une
+question. Son handler refuse aussi par `canAskUser` (mcp-elicit.js), défense en
+profondeur ; un parent réveillé, conversation racine, peut en poser une
+(carte, ou toast et pastille `asking` s'il n'est pas affiché).
 
 ### `attachments` : la délégation de fichiers (X-1b)
 

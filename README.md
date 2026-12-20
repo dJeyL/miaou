@@ -196,11 +196,13 @@ Figtree/Fira Code).
 - Chaque Space inclut par défaut le prompt système utilisateur des réglages, et
   peut s'en passer (sauf « Général »).
 - Suppression d'un Space : cascade explicite à double confirmation.
-- **Bibliothèque de fichiers par Space** : fichiers persistants et hermétiques,
-  accessibles au modèle en lecture seule. On l'alimente par upload direct,
-  promotion d'une pièce jointe déjà envoyée, promotion proposée par le modèle
-  (toujours soumise à confirmation), ou dépôt par le modèle d'un fichier qu'il
-  vient de produire.
+- **Bibliothèque de fichiers par Space** : fichiers persistants et hermétiques.
+  On l'alimente par upload direct, promotion d'une pièce jointe déjà envoyée, ou
+  dépôt par le modèle (pièce jointe ou fichier qu'il vient de produire).
+- Le modèle peut aussi **modifier** un fichier de la bibliothèque, par passages ou
+  en entier, sous un **mode** (lecture seule, demander, fichiers libres) réglé par
+  Space et par conversation ; chaque écriture se défait depuis le fil (cf.
+  `docs/spaces.md`).
 - Un fichier de bibliothèque se **renomme en place**, au clic sur son nom — même
   geste que le titre d'une conversation.
 - La liste se **trie** par nom, date ou taille, dans les deux sens, et passe en

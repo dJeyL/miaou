@@ -23,7 +23,7 @@ except ImportError:
 ROOT = Path(__file__).parent
 SRC_JS = ROOT.parent / 'src' / 'js'
 
-JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'usage-stats.js', 'agents.js', 'resources.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
+JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'modes.js', 'usage-stats.js', 'agents.js', 'resources.js', 'library.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
 
 # ── Stubs navigateur ──────────────────────────────────────────────────────────
 # On simule juste ce qu'il faut pour que le code source charge sans exploser.
@@ -57,6 +57,10 @@ var document = {
 function _fakeEl() {
   return {
     value: '', textContent: '', innerHTML: '', style: {}, className: '',
+    // Ajouté au lot AZ-2 : la pilule des modes est toujours rendue (axe de la
+    // bibliothèque en icône au défaut), et syncLocalModeUI compare son
+    // `dataset.html` ; les chemins d'agent__spawn l'atteignent.
+    dataset: {},
     classList: { add: function(){}, remove: function(){}, toggle: function(){}, contains: function(){ return false; } },
     appendChild: function() {},
     // Ajouté au lot X-1 : deleteConv (cascade d'agents) atteint renderConvList
@@ -260,6 +264,13 @@ def run_file(test_path: Path) -> tuple[int, int]:
 
     # 2. Sources (tout le code applicatif)
     source_errors = load_sources(ctx)
+
+    # 2 bis. Table de vecteurs de l'édition par passages (F8 d'AZ-1), exposée
+    # en TEXTE brut : le test en vérifie l'empreinte contre une constante avant
+    # de la parser (copie partagée avec miaou-mcp-servers).
+    vectors = ROOT / 'vectors' / 'edit-vectors.json'
+    if vectors.exists():
+        ctx.eval('var EDIT_VECTORS_JSON = ' + json.dumps(vectors.read_text(encoding='utf-8')) + ';')
 
     # 3. Fichier de test
     test_code = test_path.read_text(encoding='utf-8')
@@ -836,8 +847,8 @@ def run_build_unit_tests() -> tuple[int, int]:
           and set(real_skills['mermaid'].keys()) == {'name', 'description', 'content', 'userInvocable'})
     check('system-skills : seule « mermaid » est proposée à l\'autocomplétion',
           {k for k, v in real_skills.items() if v['userInvocable']} == {'mermaid'})
-    check('system-skills : trouve aussi « files-promote » et « js-eval » (doctrines extraites de ROOT_SYSTEM_PROMPT)',
-          'files-promote' in real_skills and 'js-eval' in real_skills)
+    check('system-skills : trouve aussi « files-library » et « js-eval » (doctrines extraites de ROOT_SYSTEM_PROMPT)',
+          'files-library' in real_skills and 'js-eval' in real_skills)
 
     with tempfile.TemporaryDirectory() as tmp:
         empty_src = Path(tmp) / 'src'

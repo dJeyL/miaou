@@ -483,9 +483,15 @@ function formatAttachmentDescriptor(att) {
 // et collapseAttachedMessageContent ne le régénère pas) : les anciens gardent
 // l'ancienne forme, écart permanent assumé — il ne porte aucun fait, seulement
 // une redite.
-function formatTextAttachmentBlock(att, text) {
+//
+// `sha` (lot AZ-1) : empreinte des octets stockés, celle qu'attend
+// miaou__resource__edit pour copier et modifier la pièce jointe — sans elle le
+// modèle devrait rappeler un texte qu'il a déjà sous les yeux. Posée sur les
+// blocs NOUVEAUX seulement (même posture que ci-dessus : l'historique n'est pas
+// réécrit) ; absente, le bloc garde sa forme d'avant, à l'octet près.
+function formatTextAttachmentBlock(att, text, sha) {
   return '[attachment ' + att.attId + ': file "' + (att.name || '') +
-    '" — full content inlined below]\n' +
+    '" — full content inlined below' + (sha ? ', sha256 ' + sha : '') + ']\n' +
     '```\n' + String(text || '') + '\n```';
 }
 
@@ -524,7 +530,7 @@ function formatBinaryAttachmentDescriptor(att) {
 function buildAttachedMessageContent(literalText, textAttachments, imageAttachments, binaryAttachments) {
   const blocks = [String(literalText || '')];
   for (const ta of (textAttachments || [])) {
-    blocks.push(formatTextAttachmentBlock(ta.att, ta.text));
+    blocks.push(formatTextAttachmentBlock(ta.att, ta.text, ta.sha));
   }
   for (const att of (binaryAttachments || [])) {
     blocks.push(formatBinaryAttachmentDescriptor(att));
@@ -835,6 +841,110 @@ function getCachedRecord(id) { return _resourceCache[id] || null; }
 function _cacheRecord(rec) { _resourceCache[rec.id] = rec; }
 function _uncacheRecord(id) { delete _resourceCache[id]; }
 
+// ── Empreinte d'un record (lot AZ-1, AZ-g et F1/F2) ──────────────────────────
+//
+// `record.sha256` : 64 hex minuscules, empreinte de `record.data` tel que stocké
+// (BOM compris, fins de ligne telles quelles). C'est une SORTIE de putResource,
+// jamais une entrée : un écrivain qui recopie un record par Object.assign avec
+// de nouveaux octets y laisse l'ancienne empreinte, et putResource ne la croit
+// pas. Deux sources, dans l'ordre :
+//   1. `_shaByData`, empreinte déjà calculée pour CE tampon (WeakMap, clé =
+//      l'objet `data` lui-même) — posée par bytesSha256, donc par l'édition et
+//      l'append, qui la calculent pour la rendre au modèle ;
+//   2. F1 (c') : le record en cache sous le même id porte des octets ÉGAUX
+//      (même tampon, ou tampon neuf aux mêmes octets : renommage et description
+//      relisent le record dans IDB, dont le clone a un tampon neuf) → son
+//      empreinte est reprise, sans recalcul ;
+//   sinon calcul (≈ 0,6 s à 64 Mo).
+// Angle mort assumé : un écrivain qui MUTERAIT `data` sur place (même tampon,
+// octets changés) garderait l'empreinte de la WeakMap. Aucun ne le fait : append
+// et édition rendent un tampon neuf.
+const _shaByData = new WeakMap();
+
+function _bytesView(data) {
+  if (data instanceof Uint8Array) return data;
+  if (data instanceof ArrayBuffer) return new Uint8Array(data);
+  if (data && data.buffer instanceof ArrayBuffer) return new Uint8Array(data.buffer, data.byteOffset || 0, data.byteLength);
+  return new Uint8Array(0);
+}
+
+// Empreinte d'un tampon, mémorisée sur l'objet tampon.
+function bytesSha256(data) {
+  if (data && typeof data === 'object') {
+    const known = _shaByData.get(data);
+    if (known) return known;
+  }
+  const sha = sha256Hex(_bytesView(data));
+  if (data && typeof data === 'object') _shaByData.set(data, sha);
+  return sha;
+}
+
+// Deux tampons portent-ils les mêmes octets ? Mot de 32 bits quand les deux vues
+// sont alignées, octet par octet sur le reste. Pure.
+function sameBytes(a, b) {
+  const x = _bytesView(a), y = _bytesView(b);
+  if (x.length !== y.length) return false;
+  if (x === y) return true;
+  let i = 0;
+  if (x.byteOffset % 4 === 0 && y.byteOffset % 4 === 0) {
+    const words = x.length >> 2;
+    const xw = new Uint32Array(x.buffer, x.byteOffset, words);
+    const yw = new Uint32Array(y.buffer, y.byteOffset, words);
+    for (let k = 0; k < words; k++) if (xw[k] !== yw[k]) return false;
+    i = words << 2;
+  }
+  for (; i < x.length; i++) if (x[i] !== y[i]) return false;
+  return true;
+}
+
+// Empreinte à poser sur `record` à l'écriture (putResource). `cached` : le record
+// en cache sous le même id, ou null. Pure au sens de ses entrées (la WeakMap est
+// un cache de calcul, pas un état observable).
+function resolveRecordSha256(record, cached) {
+  const data = record && record.data;
+  if (data && typeof data === 'object') {
+    const known = _shaByData.get(data);
+    if (known) return known;
+  }
+  if (cached && cached !== record && typeof cached.sha256 === 'string' && cached.sha256 &&
+      cached.data && (cached.data === data || sameBytes(cached.data, data))) {
+    if (data && typeof data === 'object') _shaByData.set(data, cached.sha256);
+    return cached.sha256;
+  }
+  return bytesSha256(data);
+}
+
+// Empreinte d'un record à la LECTURE (en-tête, garde d'édition). Un record écrit
+// avant AZ-1 n'en porte pas : elle est calculée et posée sur l'objet du cache,
+// SANS écriture IDB (F2 : pas d'écriture silencieuse pendant une lecture ; le
+// calcul est refait au plus une fois par session et par record).
+function recordSha256(record) {
+  if (!record || !record.data) return '';
+  const known = _shaByData.get(record.data);
+  if (known) return known;
+  // Pas de mémo pour ce tampon : le champ n'est PAS cru (une copie d'écrivain
+  // peut le porter périmé) ; les records lus dans IDB ont leur mémo posé par
+  // _cacheStoredRecord, donc on n'arrive ici que pour un record écrit avant
+  // AZ-1 ou un tampon jamais haché.
+  const sha = bytesSha256(record.data);
+  record.sha256 = sha;
+  return sha;
+}
+
+// Met en cache un record LU dans IDB, et mémorise son empreinte persistée pour
+// son tampon : putResource l'a calculée sur ces octets, et un renommage ou un
+// rappel qui réécrit ce même objet n'a pas à la refaire. Réservé aux records
+// qui sortent du store : un record recopié par un écrivain (Object.assign à
+// octets neufs) porterait une empreinte périmée, que ceci rendrait croyable.
+function _cacheStoredRecord(rec) {
+  if (!rec) return;
+  if (rec.data && typeof rec.data === 'object' && typeof rec.sha256 === 'string' &&
+      /^[0-9a-f]{64}$/.test(rec.sha256) && !_shaByData.has(rec.data)) {
+    _shaByData.set(rec.data, rec.sha256);
+  }
+  _cacheRecord(rec);
+}
+
 // Invalidation du cache session pour un lot d'ids (synchro multi-onglets, lot J,
 // réception de `resources-updated`). Un autre onglet a écrit/supprimé ces
 // records en IDB : évincer les copies RAM périmées ici, pour que le prochain
@@ -878,7 +988,7 @@ function getCachedLibraryEntriesBySpace(spaceId) {
 async function loadSpaceLibrary(spaceId) {
   try {
     const records = await getResourcesBySpace(spaceId);
-    for (const rec of records) _cacheRecord(rec);
+    for (const rec of records) _cacheStoredRecord(rec);
   } catch (e) {
     if (typeof console !== 'undefined') console.warn('[miaou] loadSpaceLibrary:', e && e.message);
   }
@@ -960,7 +1070,8 @@ function openResourceDB() {
     // l'index `by_space` sur `resources` existant, pour les fichiers de
     // bibliothèque d'espace (`spaceId` sur le record, `kind:'library'`).
     // v4 (lot U-1) : stores `conversations` et `summaries`. v5 : store
-    // `usage_stats` (statistiques de consommation, usage-stats.js).
+    // `usage_stats` (statistiques de consommation, usage-stats.js). v6 : store
+    // `versions` (états remplacés des fichiers de bibliothèque, library.js).
     // onupgradeneeded est idempotent (contains-check par store/index) → chaque
     // palier ne touche que ce qui manque.
     //
@@ -997,6 +1108,11 @@ function openResourceDB() {
       if (!db.objectStoreNames.contains('usage_stats')) {
         db.createObjectStore('usage_stats', { keyPath: ['day', 'serverId', 'model', 'purpose'] });
       }
+      if (!db.objectStoreNames.contains('versions')) {
+        const store = db.createObjectStore('versions', { keyPath: 'id' });
+        store.createIndex('by_target', 'targetId', { unique: false });
+        store.createIndex('by_space', 'spaceId', { unique: false });
+      }
     };
     // Montée de version par un autre onglet : cf. releaseSupersededDb
     // (storage.js). Cette connexion est distincte de celle d'openConvDB et
@@ -1021,6 +1137,9 @@ function openResourceDB() {
 function putResource(record) {
   return openResourceDB().then(function(db) {
     return new Promise(function(resolve, reject) {
+      // Empreinte posée ICI, point d'écriture unique du store (F1 d'AZ-1) :
+      // aucun créateur ni écrivain n'a à y penser.
+      if (record && record.data) record.sha256 = resolveRecordSha256(record, _resourceCache[record.id] || null);
       const tx = db.transaction('resources', 'readwrite');
       const req = tx.objectStore('resources').put(record);
       req.onsuccess = function() { resolve(record.id); };
@@ -1225,23 +1344,12 @@ async function storeLibraryFile(spaceId, mime, name, data, cls, source, descript
     normalizeLibraryRecord({ id, spaceId, name, mime, size: data.byteLength, createdAt: now, source, description }),
     { class: cls, data });
   if (dims && dims.w && dims.h) { record.w = dims.w; record.h = dims.h; }
-  try {
-    await putResource(record);
-    _cacheRecord(record);
-    requestPersistence();
-    // Point d'écriture UNIQUE des trois voies d'ajout (upload direct, promotion
-    // utilisateur d'une pièce jointe, promotion modèle `files__promote`) : le
-    // rafraîchissement du panneau vit ICI, pas chez les appelants — sinon la
-    // quatrième voie qui arrivera l'oubliera, en silence. Le helper est
-    // lui-même gardé (Space actif + onglet visible), donc l'appel est
-    // inconditionnel. `typeof` : le runner QuickJS charge resources.js sans
-    // ui.js, et cette fonction n'y est de toute façon pas atteignable (IDB).
-    if (typeof refreshVisibleSpaceLibrary === 'function') refreshVisibleSpaceLibrary(spaceId);
-    return record;
-  } catch (e) {
-    if (typeof console !== 'undefined') console.warn('[miaou] storeLibraryFile:', e && e.message);
-    return null;
-  }
+  // Écrivain unique de la bibliothèque (writeLibraryRecord, library.js) : cache,
+  // persistance demandée et rafraîchissement du panneau y vivent, pour les
+  // trois voies d'ajout (upload direct, promotion utilisateur, `files__promote`)
+  // comme pour les écritures du modèle.
+  const out = await writeLibraryRecord(record);
+  return out.ok ? out.record : null;
 }
 
 // Renommage d'un fichier de bibliothèque (geste utilisateur, une carte à la
@@ -1249,32 +1357,24 @@ async function storeLibraryFile(spaceId, mime, name, data, cls, source, descript
 // le CONTENU, qui n'a pas changé (décision Julien 2026-09-20 — le bouton
 // « Régénérer la description » reste la voie explicite pour la refaire).
 //
-// Relit le record depuis IDB plutôt que d'écrire un record reconstruit depuis
-// la liste affichée : `getResourcesBySpace` rend bien le record complet, mais
-// une description peut avoir abouti entre le rendu de la carte et la validation
-// du nom (le calcul est asynchrone et re-render la ligne, pas l'objet capturé
-// par le handler). Écrire l'instantané écraserait cette description — même
-// discipline que la relecture post-await du piège 24.
+// Relit le record le plus frais de l'onglet (freshLibraryRecord : le cache, que
+// toute écriture de l'onglet pose avant d'attendre, sinon IDB) plutôt que
+// d'écrire un record reconstruit depuis la liste affichée : une description ou
+// une édition du modèle peut avoir abouti entre le rendu de la carte et la
+// validation du nom. Écrire l'instantané l'écraserait — même discipline que la
+// relecture post-await du piège 24.
 //
 // `putResource` porte déjà le cache session ET le broadcast post-commit avec
 // `spaceId` : les autres onglets qui regardent la même bibliothèque se
 // rafraîchissent par ce chemin, sans type de message supplémentaire.
 // Rend le nom effectivement écrit (normalisé), ou null si rien n'a été fait.
 async function renameLibraryFile(id, rawName) {
-  let record;
-  try { record = await getResource(id); } catch (e) { record = null; }
-  if (!record || record.kind !== 'library') return null;
-  const name = normalizeLibraryName(rawName, record.name);
-  if (name === record.name) return name;   // no-op : pas d'écriture, pas de broadcast
-  record.name = name;
-  try {
-    await putResource(record);
-    _cacheRecord(record);
-    return name;
-  } catch (e) {
-    if (typeof console !== 'undefined') console.warn('[miaou] renameLibraryFile:', e && e.message);
-    return null;
-  }
+  let name = null;
+  const out = await updateLibraryRecordFields(id, base => {
+    name = normalizeLibraryName(rawName, base.name);
+    return name === base.name ? null : { name };   // no-op : pas d'écriture, pas de broadcast
+  });
+  return out ? name : null;
 }
 
 // Stocke un bloc individuel dans IDB + session cache ; pousse l'ack resource_stored.
@@ -1408,22 +1508,25 @@ function evacuatedResourceName(ack) {
 // bibliothèque délégués. Le message nomme le fichier : l'agent n'en voit que
 // l'alias, et le nom est ce qu'il sait relier à ce qu'on lui a confié.
 // Rend '' si appendable, sinon le motif du refus. Pur.
-function appendRefusalFor(record) {
+// `verb` : 'append' (textes du lot Y, inchangés octet pour octet) ou 'edit'.
+function writeRefusalFor(record, verb) {
   if (!record) return 'Ressource introuvable.';
+  const edit = verb === 'edit';
   const name = '« ' + String(record.name || 'fichier') + ' »';
-  const fix = ' Pour écrire un résultat, crée une ressource avec miaou__resource__create et écris-y.';
+  const fix = edit ? '' : ' Pour écrire un résultat, crée une ressource avec miaou__resource__create et écris-y.';
   const id = String(record.id || '');
   if (/^att_/.test(id)) {
-    return name + ' est une pièce jointe : elle est en lecture seule et ne peut pas être prolongée.' + fix;
+    return name + ' est une pièce jointe : elle est en lecture seule et ne peut pas être ' + (edit ? 'modifiée.' : 'prolongée.') + fix;
   }
   if (record.kind === 'library') {
-    return name + ' est un fichier de la bibliothèque de l\'Espace : il est en lecture seule et ne peut pas être prolongé.' + fix;
+    return name + ' est un fichier de la bibliothèque de l\'Espace : il est en lecture seule et ne peut pas être ' + (edit ? 'modifié.' : 'prolongé.') + fix;
   }
   if (!/^res_/.test(id)) {
-    return name + ' n\'est pas une ressource de session : il ne peut pas être prolongé.' + fix;
+    return name + ' n\'est pas une ressource de session : il ne peut pas être ' + (edit ? 'modifié.' : 'prolongé.') + fix;
   }
   return '';
 }
+function appendRefusalFor(record) { return writeRefusalFor(record, 'append'); }
 
 // NOYAU PUR de l'append (lot Y), extrait exprès du wrapper IDB pour rester
 // testable en QuickJS (mémoire project_extract_pure_helper_over_idb_stub) :
@@ -1468,7 +1571,9 @@ function appendTextToRecord(record, extraText, cap) {
   }
   const merged = utf8Decode(record.data) + extra;
   const data = utf8Encode(merged);
-  const next = Object.assign({}, record, { data, size: data.byteLength });
+  // Empreinte calculée ici (et mémorisée sur le tampon) : le résultat la rend au
+  // modèle (F3 d'AZ-1), et _appendBlock met le cache à jour AVANT l'écriture.
+  const next = Object.assign({}, record, { data, size: data.byteLength, sha256: bytesSha256(data) });
   return { ok: true, record: next, appendedLen: extra.length };
 }
 
@@ -1492,9 +1597,13 @@ async function _appendBlock(id, extraText, partial, sink) {
   if (!current) return { ok: false, message: 'Ressource introuvable : ' + id + '.' };
   const out = appendTextToRecord(current, extraText);
   if (!out.ok) return out;
+  // Cache mis à jour AVANT l'await (F7 d'AZ-1, défaut reproduit le 2026-12-20) :
+  // un second append du même onglet arrivé pendant l'écriture IDB lisait la même
+  // version et écrasait le premier, sans erreur. Il lit désormais la version déjà
+  // prolongée. Un échec d'écriture remet le cache à l'état d'avant.
+  _cacheRecord(out.record);
   try {
     await putResource(out.record);
-    _cacheRecord(out.record);
     requestPersistence();
     // `sink` : la file du tour, tenue par l'appelant (après un await, AZ-0a).
     const ack = { kind: 'resource_appended', id, resourceName: out.record.name,
@@ -1506,9 +1615,141 @@ async function _appendBlock(id, extraText, partial, sink) {
     (sink || toolSink()).acks.push(ack);
     return { ok: true, record: out.record, appendedLen: out.appendedLen };
   } catch (e) {
+    if (getCachedRecord(id) === out.record) _cacheRecord(current);
     if (typeof console !== 'undefined') console.warn('[miaou] _appendBlock:', e && e.message);
     return { ok: false, message: 'Échec d\'écriture de la ressource.' };
   }
+}
+
+// ── Édition par passages d'une ressource (lot AZ-1) ──────────────────────────
+
+// Le record est-il un texte qu'on édite ? Même critère que la lecture
+// (recordTextPayload), sans son plafond : `recallTextMaxBytes` borne ce qui est
+// RENDU au modèle, pas ce qu'on peut éditer (un gros texte s'édite après
+// lecture par js__eval). Pure.
+function recordIsEditableText(record) {
+  if (!record || !record.data) return false;
+  if (record.class === 'inline') return true;
+  if (record.mime && String(record.mime).toLowerCase().indexOf('image/') === 0) return false;
+  return bytesLookLikeText(record.data);
+}
+
+// Empreinte attendue telle que le modèle la passe : préfixe `sha256:` et casse
+// tolérés, espaces autour retirés. Pure.
+const EXPECTED_SHA_MALFORMED = 'expected_sha256 incomplet ou mal formé : 64 caractères hexadécimaux attendus. ' +
+  'Recopie l\'empreinte entière, telle que l\'en-tête de la lecture la donne.';
+function normalizeExpectedSha(value) {
+  let v = String(value == null ? '' : value).trim().toLowerCase();
+  if (v.indexOf('sha256:') === 0) v = v.slice(7).trim();
+  return v;
+}
+
+// NOYAU de l'édition d'un record (pur au sens du cache d'empreintes). Rend
+// { ok: true, record: next, count, sha, spans } ou { ok: false, message } ; ne
+// mute pas `record`. `opts.copy` : l'appelant copie le record (pièce jointe,
+// skill) au lieu de l'écrire, la garde de nature ne s'applique pas. `cap`
+// injectable comme pour l'append (aucun appelant de production ne le passe).
+function editTextRecord(record, edits, expectedSha, cap, opts) {
+  if (!record || !record.data) return { ok: false, message: 'Ressource introuvable.' };
+  // `opts.library` : files__edit (AZ-2), qui juge le mode avant ; seule la
+  // nature « fichier de bibliothèque » est alors levée.
+  if (!(opts && opts.copy) && !(opts && opts.library && record.kind === 'library')) {
+    const refusal = writeRefusalFor(record, 'edit');
+    if (refusal) return { ok: false, message: refusal };
+  }
+  const name = '« ' + String(record.name || 'fichier') + ' »';
+  const expected = normalizeExpectedSha(expectedSha);
+  if (!expected) {
+    return { ok: false, message: 'expected_sha256 requis : l\'empreinte que donne l\'en-tête de la lecture de ' + name + '.' };
+  }
+  // Forme fausse (mesuré le 2026-12-20 : glm en recopiait 29 caractères sur 64) :
+  // la dire, plutôt que « a changé depuis la lecture », qui est faux et renvoie
+  // relire un texte qui n'a pas bougé.
+  if (!/^[0-9a-f]{64}$/.test(expected)) return { ok: false, message: EXPECTED_SHA_MALFORMED };
+  // Mismatch : l'empreinte actuelle n'est PAS citée (relecture S2-10 de `local` :
+  // le modèle la recopiait sans relire).
+  if (expected !== recordSha256(record)) {
+    return { ok: false, message: name + ' a changé depuis la lecture : relis-le avant de le modifier.' };
+  }
+  if (!recordIsEditableText(record)) {
+    return { ok: false, message: name + ' n\'est pas un fichier texte : il ne se modifie pas par passages.' };
+  }
+  let text = utf8Decode(record.data);
+  // BOM : utf8Decode le garde en tête du texte ; un `old` qui vise le début du
+  // fichier ne le contient pas. Retiré pour l'édition, remis après.
+  const bom = text.charCodeAt(0) === 0xFEFF;
+  if (bom) text = text.slice(1);
+  const applied = applyTextEdits(text, edits, record.name);
+  if (!applied.ok) return applied;
+  const data = utf8Encode((bom ? '\uFEFF' : '') + applied.text);
+  const limit = cap != null ? cap : MAX_INLINE_BYTES;
+  if (data.byteLength > limit) {
+    return { ok: false, message: 'Ressource trop volumineuse après modification : ' + humanSize(data.byteLength) +
+      ', au-delà de la limite de ' + humanSize(limit) + '.' };
+  }
+  const sha = bytesSha256(data);
+  const next = Object.assign({}, record, { data, size: data.byteLength, sha256: sha });
+  return { ok: true, record: next, count: applied.count, sha, spans: applied.spans };
+}
+
+// Wrapper IMPUR : lit le cache session, applique le noyau SANS await entre la
+// lecture et la mise à jour du cache, puis écrit (F7 d'AZ-1). Une seconde
+// édition du même onglet qui arrive pendant l'écriture IDB lit déjà la nouvelle
+// empreinte et se fait refuser au lieu d'écraser. Un échec d'écriture remet le
+// cache. L'ack `resource_edited` part dans `sink` (file du tour, AZ-0a).
+// Adressé par l'id de RECORD, comme _appendBlock. Rend le résultat du noyau.
+async function _editBlock(id, edits, expectedSha, sink) {
+  const current = getCachedRecord(id);
+  if (!current) return { ok: false, message: 'Ressource introuvable : ' + id + '.' };
+  const out = editTextRecord(current, edits, expectedSha);
+  if (!out.ok) return out;
+  _cacheRecord(out.record);
+  try {
+    await putResource(out.record);
+    requestPersistence();
+  } catch (e) {
+    if (getCachedRecord(id) === out.record) _cacheRecord(current);
+    if (typeof console !== 'undefined') console.warn('[miaou] _editBlock:', e && e.message);
+    return { ok: false, message: 'Échec d\'écriture de la ressource.' };
+  }
+  (sink || toolSink()).acks.push({ kind: 'resource_edited', id, resourceName: out.record.name,
+    mime: out.record.mime, size: out.record.size, editsCount: out.count });
+  return out;
+}
+
+// Nombre de lignes d'un texte, pour situer (en-tête des lectures) : nombre de
+// `\n`, plus un si le texte ne finit pas par `\n` et n'est pas vide. Pure.
+function textLineCount(text) {
+  const t = String(text == null ? '' : text);
+  if (!t) return 0;
+  const n = (t.match(/\n/g) || []).length;
+  return t[t.length - 1] === '\n' ? n : n + 1;
+}
+
+// En-tête d'une lecture texte (AZ-g) :
+//   file-1a2b · notes.md · 2.4 Ko · 57 lignes · sha256 <64 hex>
+// `ref` est le handle TEL QUE PASSÉ par le modèle (alias d'agent compris) : c'est
+// celui qu'il repassera à l'outil d'édition. `size` : octets stockés. Pure.
+function textReadHeader(ref, name, size, text, sha) {
+  const lines = textLineCount(text);
+  return String(ref) + ' · ' + String(name || 'fichier') + ' · ' + humanSize(size) + ' · ' +
+    lines + (lines > 1 ? ' lignes' : ' ligne') + ' · sha256 ' + sha;
+}
+
+// En-tête d'une lecture d'image ou de binaire (lot AZ-2) : handle, nom, taille,
+// empreinte — sans compte de lignes. Sans lui, miaou__files__write ne pouvait
+// pas remplacer un binaire : son empreinte attendue n'était donnée nulle part.
+function binaryReadHeader(ref, record) {
+  const size = record.data && record.data.byteLength != null ? record.data.byteLength : (record.size || 0);
+  return String(ref) + ' · ' + String(record.name || 'fichier') + ' · ' + humanSize(size) + ' · sha256 ' + recordSha256(record);
+}
+
+// En-tête d'un record lu (texte décodé déjà en main, ou null pour un texte trop
+// volumineux : on décode quand même pour compter, le coût est celui du hash).
+function recordReadHeader(ref, record, text) {
+  const t = text != null ? text : utf8Decode(record.data);
+  const size = record.data && record.data.byteLength != null ? record.data.byteLength : (record.size || 0);
+  return textReadHeader(ref, record.name, size, t, recordSha256(record));
 }
 
 // PRESENTED_NOTE / NOT_PRESENTED_NOTE vivent dans utils.js (premier fichier du
@@ -1611,7 +1852,7 @@ async function internResourcesFromResult(result, conversationId, now, rand, sink
 async function loadConversationResources(convId) {
   try {
     const records = await getResourcesByConversation(convId);
-    for (const rec of records) _cacheRecord(rec);
+    for (const rec of records) _cacheStoredRecord(rec);
   } catch (e) {
     if (typeof console !== 'undefined') console.warn('[miaou] loadConversationResources:', e && e.message);
   }

@@ -954,6 +954,24 @@ if (window.requestAnimationFrame) {
           </label>
         </div>
       </div>
+      <div class="cfg-field">
+        <label>Bibliothèque : mode par défaut</label>
+        <div class="seg-group" id="space-lib-mode">
+          <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('mode', 'read-only')">Lecture seule</button>
+          <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('mode', 'ask')">Demander</button>
+          <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('mode', 'accept-edits')">Fichiers libres</button>
+        </div>
+        <span class="hint" id="space-lib-mode-hint"></span>
+      </div>
+      <div class="cfg-field">
+        <label>Bibliothèque : plafond</label>
+        <div class="seg-group" id="space-lib-max">
+          <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('max', 'read-only')">Lecture seule</button>
+          <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('max', 'ask')">Demander</button>
+          <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('max', 'accept-edits')">Fichiers libres</button>
+        </div>
+        <span class="hint">Aucune conversation de cet espace ne va au-delà, même si elle le choisit.</span>
+      </div>
       <button class="drawer-btn primary" id="space-save-btn" onclick="onSaveSpaceScreen()" disabled>Enregistrer</button>
       <div class="cfg-err" id="space-err" hidden></div>
 
@@ -1014,7 +1032,7 @@ if (window.requestAnimationFrame) {
     </div>
   </div>
 
-  <!-- backdrop confirmation inline (overlay pendant une demande ask_confirmation) -->
+  <!-- voile des questions : carte au bas du fil (serveur MCP ou outil de MIAOU), cf. syncConfirmOverlay -->
   <div class="backdrop" id="confirm-backdrop"></div>
 
   <!-- ═══ Summary / Memories drawer (combiné, avec onglets) ═══ -->

@@ -58,7 +58,8 @@
   dès que des outils sont présents.
 > **Lot U-1 — les conversations et les résumés ne sont PLUS dans localStorage.**
 > Ils vivent dans les stores IndexedDB `conversations` et `summaries` (base
-> `miaou`, v4 à leur arrivée, **v5** depuis le store `usage_stats`), décrits
+> `miaou`, v4 à leur arrivée, v5 depuis le store `usage_stats`, **v6** depuis le
+> store `versions`), décrits
 > plus bas. Le quota localStorage (~5-10 Mo) était
 > atteint en usage réel, avec perte silencieuse (un `setItem` qui jette laisse
 > la conversation courante non persistée). Les clés `miaou-conversations` et
@@ -784,6 +785,15 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   `onupgradeneeded`, puisque l'un ou l'autre peut être le premier à ouvrir la
   base. Ne jamais faire diverger les deux déclarations.
   - store `skills` (keyPath `slug`, géré par `skills.js`) : voir `docs/skills.md`.
+  - store `versions` (v6, lot AZ-2, géré par `library.js`) : états remplacés des
+    fichiers de bibliothèque, pour « défaire » une écriture du modèle. Entrée :
+    `{ id: 'ver_…', targetId: 'file_…', spaceId, createdAt, reason, name, mime,
+    class, description, size, sha256, data }`, index `by_target` et `by_space`.
+    Hors du store `resources` exprès : ni chargé avec la bibliothèque, ni
+    exporté (`exportAllData` ne lit que `resources`). Purgé avec son fichier
+    (`purgeLibraryVersionsOf`) ou son Espace (`purgeLibraryVersionsOfSpace`),
+    vidé par l'import (`clearIdbStore('versions')` dans `applyImportedData`),
+    élagué à l'écriture (`pruneVersions`).
   - store `resources`, index `by_conversation` **et** `by_space` (v3, lot Cbis —
     scoping des fichiers de bibliothèque d'espace, cf. ci-dessous). Chaque entrée :
   `{ id, conversationId, class, mime, name, size, data (ArrayBuffer), createdAt, originUrl? }`.

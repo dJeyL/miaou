@@ -109,6 +109,13 @@
 .mcp-chevron svg { transition: transform 0.2s; }
 .mcp-chevron.open svg { transform: rotate(180deg); }
 .mcp-breadcrumb-detail { display: block; margin-top: 2px; color: var(--text-3); }
+/* Ack d'une question à l'utilisateur (AZ-0) : la question en entier sous le
+   libellé, en citation, puis la réponse libre. */
+.tool-ack .ack-question {
+  display: block; margin-top: 3px; padding-left: 8px; border-left: 2px solid var(--border);
+  color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere;
+}
+.tool-ack .ack-question-answer { display: block; margin-top: 3px; color: var(--text); overflow-wrap: anywhere; white-space: pre-wrap; }
 .mcp-breadcrumb-detail[hidden] { display: none; }
 
 /* ── Groupe d'acks (ticker, brief N) : repli à deux étages ──────────────────── */
@@ -380,6 +387,29 @@
 .mcp-question .mcp-q-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .mcp-question .mcp-q-why { font-size: 11px; color: var(--text-3); flex-basis: 100%; line-height: 1.45; }
 .mcp-question .mcp-q-fallback { font-size: 11px; color: var(--text-3); }
+
+/* Question de MIAOU (ask_confirmation, AZ-0) : réponse libre derrière un lien,
+   pli animé par la hauteur de grille (0fr → 1fr). Fermé, le pli est `inert`. */
+.mcp-question .mcp-q-free { display: flex; flex-direction: column; gap: 6px; }
+.mcp-question .mcp-q-free-toggle {
+  align-self: flex-start; background: none; border: 0; padding: 0; cursor: pointer;
+  font: inherit; font-size: 12px; color: var(--text-2);
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-underline-offset: 2px;
+}
+.mcp-question .mcp-q-free-toggle:hover { color: var(--text); }
+.mcp-question .mcp-q-free-fold {
+  display: grid; grid-template-rows: 0fr; opacity: 0;
+  transition: grid-template-rows 180ms cubic-bezier(.4, 0, .2, 1), opacity 180ms ease;
+}
+.mcp-question .mcp-q-free.open .mcp-q-free-fold { grid-template-rows: 1fr; opacity: 1; }
+.mcp-question .mcp-q-free-inner { min-height: 0; overflow: hidden; display: flex; align-items: flex-end; gap: 8px; }
+.mcp-question .mcp-q-free-input {
+  flex: 1; min-width: 0; resize: vertical; box-sizing: border-box;
+  background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
+  padding: 5px 8px; color: var(--text); font: inherit; font-size: 12.5px; line-height: 1.45;
+}
+.mcp-question .mcp-q-free-input:focus { outline: none; border-color: var(--accent-bd); }
 
 /* Carte riche d'un serveur `local` (mcp-local-card.js, lot AY-2c) : forme
    figée par la maquette d'AY-2 (R8). Texte de fichier en monospace sans

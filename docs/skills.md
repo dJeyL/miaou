@@ -203,6 +203,16 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
    l'enregistrement existant). Ack `skill_write` informatif, sans undo — même
    posture que la suppression (hard delete, pas de tombstone : action
    explicite).
+   **Édition par passages (lot AZ-1)** : `skills__read` fait précéder le corps
+   d'un en-tête `skill:<slug> · <nom> · taille · lignes · sha256 <hex>`
+   (empreinte du corps encodé en UTF-8, `skillContentSha`). Le modèle édite la
+   COPIE : `resource__edit` sur `skill:<slug>` crée une `res_` modifiée, la skill
+   restant intacte, puis `skills__replace(slug, from, expected_sha256)` en
+   remplace le corps (nom, description, activation, autotrigger conservés ;
+   skill système refusée ; empreinte de la skill jugée, l'actuelle jamais citée).
+   Le même outil reprend le texte d'une pièce jointe ou d'un fichier de
+   bibliothèque. Ack `skill_write` (`created: false`). Détail : `docs/tools.md`,
+   « Édition par passages et empreintes ».
 
 6. **Drawer `#skills-drawer`** (`.drawer-wide`, plus large pour éditer le corps) :
    cartes vue/édition en `createElement`/`textContent` (jamais `innerHTML` pour les
@@ -312,16 +322,13 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
      Contenu : le listing est informatif (pas une obligation d'usage) ; pour
      utiliser une skill listée, appeler `miaou__skills__read(slug)`, puis agir
      directement sur le résultat — **jamais** de `ask_confirmation` après
-     `skills__read` (ex-réglage `confirmSkillAutoUse`, retiré). Le halting
-     `ask_confirmation` jette tout le tour courant, y compris le résultat de
-     `skills__read` (cf. `onHalt`, api.js/main.js — mécanisme fork B conçu pour
-     `memory__create`, où la question seule suffit au tour suivant). Pour une
-     skill, le corps lu peut faire plusieurs paragraphes : au tour suivant
-     (« Oui »), le modèle ne l'a plus, doit le relire, reconfirme → boucle sans
-     jamais agir (observé en pratique). Retiré, pas contourné : lire une skill
-     n'a pas d'effet de bord, agir dessus n'en a pas non plus par nature (ce
-     sont des instructions, pas une action irréversible), et l'utilisateur voit
-     l'appel `skills__read` dans l'ack. Garde anti-narration (`_TAIL`) : ne pas
+     `skills__read` (ex-réglage `confirmSkillAutoUse`, retiré). Le motif de
+     l'époque est tombé au lot AZ : la question arrêtait alors la génération et
+     jetait le contenu lu avec le tour, d'où une boucle relire/reconfirmer
+     observée en pratique. Celui qui reste suffit : lire une skill n'a pas
+     d'effet de bord, agir dessus n'en a pas non plus par nature (ce sont des
+     instructions, pas une action irréversible), et l'utilisateur voit l'appel
+     `skills__read` dans l'ack. Garde anti-narration (`_TAIL`) : ne pas
      prétendre avoir appliqué une skill sans avoir appelé `skills__read` dans
      le même tour.
 
@@ -437,18 +444,22 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
      modèle sa disponibilité sans avoir à durcir un slug en dur dans une
      doctrine statique.
 
-9. **Skills système extraites de `ROOT_SYSTEM_PROMPT` (`files-promote`,
+9. **Skills système extraites de `ROOT_SYSTEM_PROMPT` (`files-library`,
    `js-eval`, `docs`)** — même mécanisme que `mermaid`, appliqué à trois des
    sept doctrines statiques de `tools.js` (cf. `docs/tools.md` pour la composition
    complète de `ROOT_SYSTEM_PROMPT`), avec un traitement différent selon la
    fréquence d'usage attendue :
-   - **`files-promote`** (`src/system-skills/files-promote.md`) : doctrine de
-     déclenchement **entière** déplacée (gate `ask_confirmation`, format exact
-     de l'appel `miaou__files__promote`). Usage assez rare (promotion d'une
-     pièce jointe en bibliothèque d'espace persistante) pour que le QUAND et le
-     COMMENT soient indissociables — il n'y a pas de réflexe fréquent à
-     préserver dans le prompt racine. `FILES_DOCTRINE` (`tools.js`) ne garde
-     qu'un pointeur court vers `miaou__skills__read('files-promote')`.
+   - **`files-library`** (`src/system-skills/files-library.md`, ex-`files-promote`
+     jusqu'au lot AZ-2) : doctrine **entière** de la bibliothèque — quand
+     déposer, approbation (portée par le mode de la bibliothèque depuis AZ-2,
+     plus par un gate `ask_confirmation`), format de l'appel
+     `miaou__files__promote`, modification par `miaou__files__edit` et
+     `miaou__files__write`. Usage assez rare pour que le QUAND et le COMMENT
+     soient indissociables — il n'y a pas de réflexe fréquent à préserver dans
+     le prompt racine. `FILES_DOCTRINE` (`tools.js`) ne garde qu'un pointeur
+     court vers `miaou__skills__read('files-library')`. Le renommage du slug
+     retire l'ancienne de la base (`orphanSystemSkillSlugs`) ; un réglage
+     d'activation posé sur l'ancienne ne passe pas à la nouvelle.
    - **`js-eval`** (`src/system-skills/js-eval.md`) : seul le **COMMENT** est
      déplacé (signature d'appel exacte, primitives fermées `text`/`lines`/
      `jsonLines`/`parse`, méthode par petits appels successifs). Le **QUAND**
@@ -495,7 +506,7 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
      sont plus seulement demandées par leur doctrine. Leurs outils portent
      `requiresSkill` et refusent tant que la skill n'a pas été lue — cf.
      `docs/tools.md`, « Lecture de skill imposée avant un outil ».
-     `files-promote` ne l'est pas, `mermaid` ne peut pas l'être (aucun outil).
+     `files-library` ne l'est pas, `mermaid` ne peut pas l'être (aucun outil).
 
 10. **Skills servies par un serveur MCP (extension `io.modelcontextprotocol/skills`).**
     Une skill MCP n'est jamais stockée par MIAOU : elle est lue à la demande chez

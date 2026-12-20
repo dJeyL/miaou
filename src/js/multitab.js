@@ -254,6 +254,10 @@ function applySyncDecision(d) {
       // null et ne repeint donc rien ici, limite assumée (l'onglet qui supprime
       // re-rend le sien).
       if (d.spaceId != null) refreshVisibleSpaceLibrary(d.spaceId);
+      // Le record évincé est relu (library.js) : sans cela, les outils de
+      // bibliothèque de cet onglet le disaient « introuvable » jusqu'au
+      // prochain chargement de la bibliothèque.
+      if (d.spaceId != null && typeof reloadLibraryRecords === 'function') reloadLibraryRecords(d.ids);
       return;
 
     case 'reload-skills':

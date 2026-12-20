@@ -459,13 +459,6 @@ function _lcEl(tag, cls, text) {
   return el;
 }
 
-function _lcCodes(parent, codes) {
-  codes.forEach((s, i) => {
-    if (i) parent.appendChild(document.createTextNode(', '));
-    parent.appendChild(_lcEl('code', null, s));
-  });
-}
-
 // Lignes rendues par buildDiffRowEls (ui.js), le rendu des blocs ```diff du
 // fil : numéros, signes, en-têtes fondus ; la ligne du fichier est omise quand
 // il est seul, son chemin étant déjà en tête de carte.
@@ -489,122 +482,7 @@ function buildLocalDiffEl(d) {
     more.addEventListener('click', () => { for (const n of hidden) n.hidden = false; more.remove(); });
     box.appendChild(more);
   }
-  if (d.cut) box.appendChild(_lcEl('div', 'lq-diff-cut', 'Diff coupé à ' + d.cut.toLocaleString('fr-FR') + ' caractères par le serveur : le reste n’est pas montré.'));
+  if (d.cut) box.appendChild(_lcEl('div', 'lq-diff-cut', 'Diff coupé à ' + d.cut.toLocaleString('fr-FR') + ' caractères' + (d.byMiaou ? '' : ' par le serveur') + ' : le reste n’est pas montré.'));
   return box;
 }
 
-// En-tête et corps de la carte (les boutons restent à mcp-elicit.js).
-function buildLocalCardParts(q, view) {
-  const head = _lcEl('div', 'mcp-q-head');
-  const icon = _lcEl('span', 'mcp-q-icon');
-  icon.innerHTML = view.icon === 'folder' ? LOCAL_FOLDER_ICON
-    : view.icon === 'terminal' ? LOCAL_TERMINAL_ICON : LOCAL_BRANCH_ICON;   // SVG statique author-controlled
-  head.appendChild(icon);
-  head.appendChild(_lcEl('span', 'mcp-q-title', view.title));
-  const chip = _lcEl('span', 'mcp-q-chip', q.asker + (view.mode ? ' · mode ' : ''));
-  if (view.mode) chip.appendChild(_lcEl('b', null, view.mode));
-  head.appendChild(chip);
-
-  const body = document.createDocumentFragment();
-  for (const s of view.sections) {
-    if (s.kind === 'path') body.appendChild(_lcEl('div', 'lq-path', s.text));
-    else if (s.kind === 'kv') {
-      if (!s.rows.length) continue;
-      const dl = _lcEl('dl', 'lq-kv');
-      for (const r of s.rows) {
-        dl.appendChild(_lcEl('dt', null, r[0]));
-        const dd = _lcEl('dd');
-        dd.appendChild(_lcEl('code', null, r[1]));
-        dl.appendChild(dd);
-      }
-      body.appendChild(dl);
-    } else if (s.kind === 'diff') body.appendChild(buildLocalDiffEl(s));
-    else if (s.kind === 'msg') body.appendChild(_lcEl('pre', 'lq-msg', s.text));
-    else if (s.kind === 'files') {
-      const ul = _lcEl('ul', 'lq-files');
-      for (const f of s.items) {
-        const li = _lcEl('li');
-        const st = f.status.trim().charAt(0);
-        li.appendChild(_lcEl('span', 'st' + (st ? ' st-' + st : ''), st || '·'));
-        li.appendChild(document.createTextNode(f.path));
-        ul.appendChild(li);
-      }
-      body.appendChild(ul);
-    } else if (s.kind === 'commits') {
-      const ul = _lcEl('ul', 'lq-commits');
-      for (const c of s.items) {
-        const li = _lcEl('li');
-        li.appendChild(_lcEl('code', null, c.sha));
-        li.appendChild(document.createTextNode(c.subject));
-        ul.appendChild(li);
-      }
-      body.appendChild(ul);
-      if (s.truncated) body.appendChild(_lcEl('div', 'lq-note', '… et d’autres encore : 40 commits montrés au plus.'));
-    } else if (s.kind === 'warn') {
-      const w = _lcEl('div', 'lq-warn');
-      w.appendChild(_lcEl('b', null, s.lead));
-      if (s.codes.length) { w.appendChild(document.createTextNode(' ')); _lcCodes(w, s.codes); }
-      if (s.text) {
-        if (s.codes.length) w.appendChild(document.createElement('br'));
-        else w.appendChild(document.createTextNode(' '));
-        w.appendChild(document.createTextNode(s.text));
-      }
-      body.appendChild(w);
-    } else if (s.kind === 'note') body.appendChild(_lcEl('div', 'lq-note', s.text));
-    else if (s.kind === 'unboxed') {
-      const box = _lcEl('div', 'lq-hints lq-amber lq-unboxed');
-      const ul = _lcEl('ul');
-      ul.appendChild(_lcEl('li', null, s.text));
-      box.appendChild(ul);
-      body.appendChild(box);
-    } else if (s.kind === 'cmd') body.appendChild(_lcEl('pre', 'lq-msg lq-cmd', s.text));   // commande du modèle
-    else if (s.kind === 'facts') {
-      const dl = _lcEl('dl', 'lq-kv');
-      for (const r of s.rows) {
-        dl.appendChild(_lcEl('dt', null, r.key));
-        const dd = _lcEl('dd');
-        for (const part of r.parts) {
-          dd.appendChild(_lcEl(part.cls === 'code' ? 'code' : 'span', part.cls === 'net' ? 'lq-net-on' : null, part.text));
-        }
-        dl.appendChild(dd);
-      }
-      body.appendChild(dl);
-    } else if (s.kind === 'hints') {
-      const box = _lcEl('div', 'lq-hints');
-      box.appendChild(_lcEl('span', 'lq-hints-title', 'À savoir (indicatif, ne décide rien)'));
-      const ul = _lcEl('ul');
-      for (const h of s.items) ul.appendChild(_lcEl('li', null, h));   // texte du serveur
-      box.appendChild(ul);
-      body.appendChild(box);
-    } else if (s.kind === 'scope') {
-      const box = _lcEl('div', 'lq-scope' + (s.repos.length ? '' : ' lq-scope-none'));
-      if (s.repos.length) {
-        box.appendChild(document.createTextNode('Défaire possible ensuite : ' + (s.repos.length > 1 ? 'dépôts ' : 'dépôt ')));
-        _lcCodes(box, s.repos);
-        box.appendChild(document.createTextNode(' seulement ; ailleurs, rien de récupérable.'));
-      } else {
-        box.textContent = 'Défaire impossible : le dossier n’est dans aucun dépôt git.';
-      }
-      body.appendChild(box);
-    }
-  }
-  if (view.tech.length) {
-    const det = _lcEl('details', 'lq-tech');
-    const sum = _lcEl('summary', null, 'Détail technique (' + localTechHint(view.tech) + ')');
-    const chev = _lcEl('span', 'mcp-chevron');
-    chev.innerHTML = ICON_CHEVRON_DOWN;   // SVG statique author-controlled
-    sum.appendChild(chev);
-    det.appendChild(sum);
-    det.addEventListener('toggle', () => chev.classList.toggle('open', det.open));
-    const dl = _lcEl('dl', 'lq-kv');
-    for (const r of view.tech) {
-      dl.appendChild(_lcEl('dt', null, r[0]));
-      const dd = _lcEl('dd');
-      dd.appendChild(_lcEl('code', null, r[1]));
-      dl.appendChild(dd);
-    }
-    det.appendChild(dl);
-    body.appendChild(det);
-  }
-  return { head: head, body: body };
-}

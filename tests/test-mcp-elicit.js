@@ -290,6 +290,49 @@ describe('mcpToolCallCapabilities : élicitation déclarée pour une conversatio
   });
 });
 
+describe('canAskUser / askUserRefusal : source unique de « peut-on poser une question » (AZ-0)', function() {
+  it('racine : oui ; agent : non ; hors conversation : non — et les capacités suivent', function() {
+    localStorage.clear();
+    saveConversation({ id: 'r1', title: 'r', timestamp: 1, messages: [] });
+    saveConversation({ id: 'ag1', title: '', timestamp: 2, messages: [], parentConvId: 'r1' });
+    try {
+      expect(canAskUser({ convId: 'r1' })).toBe(true);
+      expect(askUserRefusal({ convId: 'ag1' })).toBe('agent');
+      expect(askUserRefusal({ convId: null })).toBe('no-conversation');
+      expect(canAskUser({ convId: 'ag1' })).toBe(false);
+      expect(mcpToolCallCapabilities({ convId: 'ag1' })).toEqual({});
+    } finally { localStorage.clear(); }
+  });
+});
+
+describe('askInternalQuestion : une question de MIAOU dans la file commune (AZ-0)', function() {
+  it('entre dans la file de la conversation, marquée interne, avec son brouillon', function() {
+    var got;
+    var p = askInternalQuestion({ convId: 'ci' }, { form: { message: 'Q ?', fields: [] }, view: { icon: 'question', title: 'T', sections: [], tech: [] }, freeText: { label: 'L' } });
+    p.then(function(v) { got = v; });
+    try {
+      var q = _mcpQuestions.get('ci')[0];
+      expect(q.source).toBe('internal');
+      expect(q.asker).toBe('MIAOU');
+      expect(q.serverName).toBe('');
+      expect(q.freeText.label).toBe('L');
+      expect(q.draft).toEqual({ text: '', open: false });
+      expect(mcpQuestionPendingFor('ci')).toBe(true);
+      _settleMcpQuestion('ci', q.id, { action: 'accept', content: { text: 'autre' } });
+      runAsync(Promise.resolve());
+      expect(got).toEqual({ action: 'accept', content: { text: 'autre' } });
+    } finally { _mcpQuestions.delete('ci'); }
+  });
+  it('Stop déjà demandé : null, rien en file', function() {
+    var saved = isStopRequested;
+    isStopRequested = function(convId) { return convId === 'ci-stop'; };
+    try {
+      expect(runAsync(askInternalQuestion({ convId: 'ci-stop' }, { form: { message: '', fields: [] } }))).toBe(null);
+      expect(_mcpQuestions.has('ci-stop')).toBe(false);
+    } finally { isStopRequested = saved; _mcpQuestions.delete('ci-stop'); }
+  });
+});
+
 describe('file des questions : ordre, réponse, abandon', function() {
   it('deux questions en file ; la réponse va à la bonne ; l\'abandon rend null au reste', function() {
     var got = {};

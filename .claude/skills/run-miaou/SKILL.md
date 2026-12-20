@@ -361,6 +361,19 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   observing; likewise wait for the node to leave before reading a log that
   should end on its removal. Paid the same day (`verify-volatile-secrets.mjs`,
   phases E and J): two reds, then a third, on correct code, two extra runs.
+- **A `page.reload()` right after a stubbed turn cancels that turn's IndexedDB
+  writes.** A stub-driven generation ends in a few milliseconds, and the writes
+  it queued (the conversation record, a field cleared at the start of the turn)
+  may not have committed when `waitGenDone` resolves. Reloading at once aborts
+  them, and the page comes back on the state from BEFORE the turn. Paid on
+  2026-12-20 (`verify-library-edit.mjs`, scenario 3): about one run in six, a
+  "the user undid…" line already delivered to the model was delivered again,
+  which read as a persistence bug in the app. Two probes went green because a
+  read placed before the reload is itself the cure: an IndexedDB read queues
+  behind the pending writes. Before reloading after a turn, read the record
+  you depend on from IndexedDB (`openConvDB()` + `get`), and assert its state
+  as a premise. A human does not reload within milliseconds of a turn, so this
+  is a property of the rig, not a defect to fix in the app.
 - **A `page.reload()` wipes every patch the script made with `page.evaluate`.**
   Overrides such as `window.mcpRemoteSkillGateRefusal = () => null` (neutralising
   the skill gate) live in the page's globals; after a reload the app's own
@@ -787,6 +800,13 @@ before touching the app:
   conversation each**, not one reused across blocks. This is a limit of the
   montage, not of the app: MIAOU chains tool calls fine. Say so in a comment,
   or a later reader will "fix" the app for it.
+  **The converse trap: judging "tool turn served" only AFTER the last user
+  message.** An interjection typed while a tool waits (lot Q) is drained at the
+  turn boundary as a user message placed after the tool result, so a guard on
+  `messages.slice(lastUser + 1)` sees no `tool` and fires the tool call again —
+  in `verify-ask-confirmation.mjs` the question was asked a second time and the
+  run timed out with no red check (2026-12-20). Test for a `tool` message
+  anywhere in the payload, with one fresh conversation per scenario.
 - **The tag regex is `[A-Z0-9]+` — lowercase is silently truncated.** A tag
   `P10a` matches as `P10`, so the gate keys on the wrong scenario and never
   opens. Keep every tag uppercase (`P10A`, `A10A`). The failure mode is a

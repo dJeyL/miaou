@@ -502,8 +502,9 @@
   100% { box-shadow: 0 0 0 0 transparent; }
 }
 /* Panneau : ouvert au-dessus de la pilule comme le menu des MCP, mais en deux
-   colonnes de 340 px (à gauche ce qu'on règle : mode, réseau ; à droite ce
-   qu'on consulte ou retire : commandes, racines, accords), centré sur le cadre
+   colonnes de 340 px (à gauche les modes : bibliothèque, ordinateur ; à
+   droite le réseau en tête, fixe, puis ce qu'on consulte ou retire :
+   commandes, racines, accords), centré sur le cadre
    du compositeur. `left` et `max-height` sont posés par
    placeComposerLocalMenu (mcp-local.js) : centrage et espace au-dessus de la
    pilule ne se disent pas en CSS depuis l'ancre de la pilule. */
@@ -518,10 +519,18 @@
   transform: translateY(4px);
 }
 #composer-local-menu.show { transform: none; }
+/* Bibliothèque seule (aucun serveur `local` actif) : une colonne. */
+#composer-local-menu.lib-only { width: 340px; }
+#composer-local-menu.lib-only .local-cols { display: block; }
+#composer-local-menu .lib-source { padding-top: 2px; }
+#composer-local-menu .lib-source .local-more { display: inline; margin: 0; padding: 0; }
 #composer-local-menu .local-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
-/* La colonne de droite ne pousse pas la hauteur : celle du mode la fixe, la
-   droite défile (seulement quand on déplie, avec les sections pliées). */
-#composer-local-menu .local-col-right { position: relative; border-left: 1px solid var(--border-2); }
+/* La partie consultée de la droite ne pousse pas la hauteur : celle des modes
+   la fixe (avec le réseau en tête, s'il est plus haut), le reste défile
+   (seulement quand on déplie, avec les sections pliées). */
+#composer-local-menu .local-col-right { display: flex; flex-direction: column; border-left: 1px solid var(--border-2); }
+#composer-local-menu .local-col-fill { position: relative; flex: 1; min-height: 0; }
+#composer-local-menu .local-col-top:not(:empty) + .local-col-fill { border-top: 1px solid var(--border-2); }
 #composer-local-menu .local-col-scroll { position: absolute; inset: 0; overflow-y: auto; }
 /* Fenêtre étroite : une colonne, le panneau entier défile (max-height). */
 @media (max-width: 760px) {
@@ -529,7 +538,9 @@
   #composer-local-menu .local-cols { display: block; }
   #composer-local-menu .local-col-right { border-left: 0; }
   #composer-local-menu .local-col-scroll { position: static; }
-  #composer-local-menu .local-col-right .local-sec:first-child { border-top: 1px solid var(--border-2); }
+  #composer-local-menu .local-col-fill { position: static; }
+  #composer-local-menu .local-col-right .local-col-top .local-sec:first-child,
+  #composer-local-menu .local-col-top:empty + .local-col-fill .local-sec:first-child { border-top: 1px solid var(--border-2); }
 }
 #composer-local-menu .local-count { text-transform: none; letter-spacing: 0; }
 #composer-local-menu .local-more {

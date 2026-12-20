@@ -30,11 +30,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
 2. **V2 rompt délibérément le byte-identical de V1.** Les outils internes sont
    désormais envoyés au modèle préfixés (`miaou__memory__create`). Assumé : le
    préfixe sert à router interne vs distant sans cas particulier. La doctrine
-   mémoire (`MEMORY_DOCTRINE`) emploie donc les noms **préfixés** — **sauf
-   `ask_confirmation`, qui reste NU** (hors registre, primitif halting ;
-   `toolIsHalting` et l'interception api.js le matchent nu). Ne pas le préfixer
-   par réflexe d'uniformité : le préfixe marque l'appartenance au registre, et
-   lui n'y est pas.
+   mémoire (`MEMORY_DOCTRINE`) emploie donc les noms **préfixés**,
+   `miaou__ask_confirmation` compris depuis le lot AZ (il était nu tant qu'il
+   restait hors registre).
 3. **`callTool(name, args)` est le routeur unique, à retour MIXTE assumé.** Split
    sur le 1er `__` : préfixe `miaou` (ou absent) → `callInternalTool` **synchrone**
    (objet `{content, isError}`) ; sinon → serveur distant activé → `callRemoteTool`
@@ -1557,8 +1555,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       tient entre deux requêtes : le délai par requête (point 5) ne la borne
       pas.
     - **Carte** : au bas du fil de la conversation de la génération
-      (piège 28), sous le voile d'`ask_confirmation` (`syncConfirmOverlay`,
-      qui sert les deux), repeinte au rebranchement de l'écran
+      (piège 28), sous le voile des questions (`syncConfirmOverlay`), repeinte
+      au rebranchement de l'écran
       (`renderMcpQuestionCard`). Conversation non affichée : toast qui y mène
       et pastille `asking` (`docs/badges.md`). Aucun bouton focalisé ; un
       message tapé pendant la question est une interjection mise en file
@@ -1585,6 +1583,16 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     - **Hors périmètre** : la carte riche du serveur `local` (point 28) ; les
       questions ne sont posées que dans l'onglet qui génère. Le mode de la
       conversation et ses accords : point 27.
+    - **Questions de MIAOU** (lot AZ) : un outil interne pose sa question dans
+      la même file (`askInternalQuestion`, `source: 'internal'`, `asker:
+      'MIAOU'`), avec une vue toute faite (`view`, forme de
+      `buildQuestionCardParts`, qui sert aussi la carte riche de `local`) et
+      une réponse libre facultative (`freeText`, brouillon sur `q.draft`).
+      Bandeau « MIAOU » au lieu de « serveur MCP · … », pas de « Refuser »
+      ajouté. `canAskUser` (source unique, que `mcpToolCallCapabilities` lit
+      aussi) refuse hors conversation et pour un agent. Premier client :
+      `ask_confirmation` (`docs/tools.md`, « Question à l'utilisateur dans le
+      tour »).
     - **Vérifié** : `verify-mcp-elicit.mjs`, contre un VRAI proxy lancé par le
       script avec le serveur `local` sur un dépôt jetable, MIAOU sous `/app/`,
       modèle stubé (garde de skill MCP levée en page). Chaque mécanisme rejoué
@@ -1665,9 +1673,12 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       les plafonds ou interdits par la config, `localModeLock`), racines
       (plafond effectif `max_mode`, « ramenée à » quand le mode le dépasse,
       état git), accords. Panneau en deux colonnes de 340 px (lot AY, après
-      E13) : à gauche ce qu'on règle (modes, réseau), à droite ce qu'on
-      consulte ou retire (commandes, racines, accords) ; la colonne du mode
-      fixe la hauteur, la droite défile (`.local-col-scroll` en absolu) ; une
+      E13) : à gauche les modes (bibliothèque puis ordinateur, AZ-2), à
+      droite le réseau en tête et hors défilement (`.local-col-top`, à côté
+      des commandes qu'il gouverne, la gauche étant devenue la plus haute),
+      puis ce qu'on consulte ou retire (commandes, racines, accords) ; la
+      colonne des modes fixe la hauteur, le reste de la droite défile
+      (`.local-col-scroll` en absolu dans `.local-col-fill`) ; une
       colonne sous 760 px de large. Centré sur le cadre `.input-wrap` et borné
       à la fenêtre, hauteur bornée à l'espace au-dessus de la pilule
       (`placeComposerLocalMenu`, `localMenuLeft`, recalculé au

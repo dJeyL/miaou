@@ -183,11 +183,17 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   cf. `docs/mcp.md`, points 22 et 24 ;
   `mcp-secrets.js` porte les mots de passe volatils tenus par le proxy —
   extension `miaou/volatile-secrets` —, cf. `docs/mcp.md`, point 23 ;
+  `modes.js` porte les modes d'écriture d'une conversation — vocabulaire commun
+  (`LOCAL_MODES`), mode de la bibliothèque (`libraryModeFor`, `setLibraryMode`),
+  pilule et panneau communs à la bibliothèque et à `local` —, cf.
+  `docs/spaces.md` ; `library.js` porte l'écrivain unique de la bibliothèque
+  (`writeLibraryRecord`), ses versions et leur « défaire », cf. `docs/tools.md` ;
   `mcp-elicit.js` porte les questions d'un serveur en cours d'appel —
   élicitation, carte au bas du fil —, la boucle de rejeu restant dans
-  `callRemoteTool`, cf. `docs/mcp.md`, point 26 ; `mcp-local.js` porte le
+  `callRemoteTool`, et celles d'un outil de MIAOU (`askInternalQuestion`,
+  `ask_confirmation`), cf. `docs/mcp.md`, point 26 ; `mcp-local.js` porte le
   mode de la conversation pour les serveurs `local` — `_meta` de
-  `tools/call`, accords, réseau des commandes, pilule, menu, modales, et la
+  `tools/call`, accords, réseau des commandes, ses sections du panneau, modales, et la
   présentation sans bac à sable (textes de Windows, ou sans promesse pour un
   repli inconnu) —, cf. `docs/mcp.md`, points 27, 30
   et 31 ;
@@ -666,12 +672,13 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   skills système, commandes MIAOU derrière le `/` (`MIAOU_COMMANDS`,
   `matchMiaouCommand`, posé dans `sendMessage` et jamais `resolveSend`),
   autocomplétion, skills servies par MCP (`mcp-skills.js` : intégrité,
-  approbation, lecture).
+  approbation, lecture), édition d'une skill par sa copie (`skills__replace`).
 - **`docs/spaces.md`** — Espaces : herméticité (piège 18, `spaceConvIds`),
   Space par défaut, scope `profile` des souvenirs, description de Space
-  concaténée au prompt système, bibliothèque de fichiers par Space.
+  concaténée au prompt système, bibliothèque de fichiers par Space et son mode
+  (défaut et plafond d'Espace, surcharge par conversation, `libraryModeFor`).
 - **`docs/storage.md`** — avant de toucher une clé `localStorage`, un store
-  IndexedDB (schéma, version, `releaseSupersededDb`), l'export/import `.zip`, la
+  IndexedDB (schéma, version, `releaseSupersededDb`, store `versions`), l'export/import `.zip`, la
   recherche plein-texte et ses extraits (`buildExcerpt`), le cache à deux étages
   (froide = `messages: []`, `conversationMessageCount`) ou un échec d'écriture
   (`noteStorageWriteFailure`, stockage plein).
@@ -681,11 +688,11 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
 - **`docs/toasts.md`** — toasts : critère « état sur la surface passive, front
   en toast », API `showToast`/`dismissToast`, `TOAST_GLYPHS`, file et placement
   purs (`toastQueueUpsert`, `toastPlacement`), a11y.
-- **`docs/tools.md`** — avant de toucher le registre `TOOLS`, un handler, la
-  lecture de skill imposée (`requiresSkill`), les acks et l'inspecteur d'appel,
-  les marqueurs de référence (`resolveRefMarkers`, `web_ref`), `js__eval`
-  (piège 25), `resource__from_result` (piège 26) ou la microcompaction des tool
-  results.
+- **`docs/tools.md`** — `TOOLS`, handlers, `requiresSkill`, acks, inspecteur,
+  marqueurs, `js__eval` (25), `resource__from_result` (26), édition par passages
+  (`applyTextEdits`, `sha256` de `putResource`, copie sur écriture, vecteurs),
+  bibliothèque sous mode (`files__edit`/`write`/`promote`, `asksUser` par appel,
+  `writeLibraryRecord`, versions, défaire, `lineDiffUnified`), microcompaction.
 - **`docs/tooltips.md`** — infobulles MIAOU qui remplacent `title` :
   `setTip`/`getTip`/`tipAttrs`, règle ARIA (`tipAriaRule`), délais, masquage,
   placement, exclusions (export natif, tactile), filet `run_native_title_check`.

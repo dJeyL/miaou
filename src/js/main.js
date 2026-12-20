@@ -142,6 +142,11 @@ let currentConvMcpDisabled = null;
 // (ou, vierge, le défaut « Demander »). Jamais figée par une génération : le
 // mode est relu à chaque appel d'outil (`localStateFor`).
 let currentConvLocal = null;
+// Mode de la bibliothèque choisi pour la conversation affichée (lot AZ-2) :
+// `null` = hérite de son Espace. Même régime que `currentConvLocal` : posée à
+// l'ouverture et à chaque geste, seule à exister avant le premier envoi, lue
+// par `libraryModeFor` (modes.js), jamais figée par une génération.
+let currentConvLibraryMode = null;
 let pendingAttachments = [];   // pièces jointes du composer, en attente d'envoi (cf. §Pièces jointes)
 let attachIngestInFlight = 0;  // ingestions en cours (garde anti-course : envoi refusé tant que ≠ 0)
 let _sendResolving = false;    // verrou anti double-envoi pendant l'await resolveSend — cf. sendMessage
@@ -595,6 +600,11 @@ function markEarlyAckPending(entry, node, args) {
   // déjà afficher « Aucun argument ».
   if (args != null && entry.args == null) entry.args = args;
   refreshAckInspectAffordance(node, entry);
+  // Libellé qui dépend de l'attente (`relabelOnSettle` : écriture de la
+  // bibliothèque sous carte, AZ-2) : peint avant ce drapeau, il disait déjà
+  // « Fichier modifié » pendant la question. Refait ici (sans effet pour les
+  // autres genres), la queue avec lui ; sinon la queue seule.
+  if (node && typeof refreshAckLabel === 'function') refreshAckLabel(node, entry);
   // Même différé pour le lien de page : il dépend de ces mêmes `args`.
   refreshAckTail(node, entry);
   // Et pour l'étape de la suite d'appels : `group`, `args` décident du tour.
@@ -616,6 +626,9 @@ function markEarlyAckPending(entry, node, args) {
 function settleEarlyAckPending(entry, node) {
   if (!entry) return;
   delete entry.pending;
+  // Libellé qui dépend de la réponse (question à l'utilisateur, AZ-0) : refait
+  // avant la queue, que refreshAckLabel repose elle-même.
+  refreshAckLabel(node, entry);
   refreshAckInspectAffordance(node, entry);
   // `webMeta` (favicon) n'arrive qu'avec la réponse.
   refreshAckTail(node, entry);
@@ -2032,7 +2045,7 @@ function computeContextManifestNow() {
   return buildContextManifest(sysParts, dynParts, threadMsgs, payloadToolDefsJson(), null, activePromptOrder());
 }
 
-// Rejoue le manifeste du DERNIER ENVOI RÉEL, à la fin du tour (onFinal/onHalt,
+// Rejoue le manifeste du DERNIER ENVOI RÉEL, à la fin du tour (onFinal,
 // midTurn=false) ou PENDANT une boucle d'outils encore ouverte (onToolAcks,
 // midTurn=true — cf. dispatchSend) : la capture faite avant `runConversation`
 // (dispatchSend) ne voit ni les tool-acks ni la réponse assistant produits
@@ -2176,7 +2189,7 @@ async function openConversation(id, reveal) {
   //
   // Si cette conversation génère, son thread de travail (gen.thread) est en
   // AVANCE sur le storage : l'unique écriture d'un échange a lieu dans
-  // onFinal/onHalt, donc les acks et bulles du tour courant n'y sont pas encore.
+  // onFinal, donc les acks et bulles du tour courant n'y sont pas encore.
   // Relire le storage effacerait visuellement le tour en cours. On adopte donc
   // la MÊME référence de tableau, pas une copie : les mutations des hooks
   // restent directement visibles par renderThread, exactement comme si la
@@ -2197,6 +2210,7 @@ async function openConversation(id, reveal) {
   // Mode `local` : celui du record (un agent suit sa racine, lue par
   // `localStateFor` : la variable d'écran ne vaut que pour une racine).
   currentConvLocal = isRootConversation(conv) ? localStateOfConv(conv) : null;
+  currentConvLibraryMode = isRootConversation(conv) ? normalizeLibraryMode(conv.libraryMode) : null;
   needTitle = !conv.title;   // conversation rouverte sans titre (streaming arrêté, etc.) : retitrer à la reprise
   // convLabel, pas `conv.title` nu (lot X-1) : un agent n'est jamais titré, son
   // libellé EST son agentIntent. Prédicat unique, partagé avec le bandeau.
@@ -2300,12 +2314,14 @@ function resetToEmpty() {
   currentConvReasoningEffort = '';   // nouvelle conversation → reasoning_effort par défaut
   currentConvMcpDisabled = null;     // nouvelle conversation → suit les défauts globaux du sélecteur MCP
   currentConvLocal = null;           // nouvelle conversation → « Demander », sans mémoire d'une conversation à l'autre
+  currentConvLibraryMode = null;     // nouvelle conversation → hérite du mode de bibliothèque de son Espace
   needTitle = false;
   // Titre du welcome courant AVANT vidage : Nouvelle conversation répétée depuis
   // l'écran d'accueil re-tire un accueil DIFFÉRENT (changement visible).
   const prevWelcome = ($('thread').querySelector('.welcome-screen .welcome-title') || {}).textContent || '';
   $('thread').innerHTML = '';
-  clearMemoryProposals();   // cartes de proposition détruites avec le thread
+  // Carte de question détruite avec le thread : le voile suit le DOM.
+  syncConfirmOverlay();
   showWelcome(prevWelcome || undefined);
   setTitle('');
   // L'accueil n'est pas un agent : bandeau masqué, titre réouvert à l'édition.
@@ -2595,6 +2611,8 @@ function ensureConversation() {
     conv.localGrants = normalizeLocalGrants(currentConvLocal.grants);
     if (currentConvLocal.network === true) conv.localNetwork = true;
   }
+  // Mode de la bibliothèque choisi avant le premier message, de même.
+  if (currentConvLibraryMode) conv.libraryMode = currentConvLibraryMode;
   saveConversation(conv);
   currentConvId = id;
   currentThread = [];
@@ -3465,6 +3483,9 @@ async function applyImportedData(payload) {
   await clearIdbStore('skills');
   for (const rec of skills) await putSkill(rec);
   await clearIdbStore('resources');
+  // Versions des fichiers de bibliothèque (lot AZ-2) : celles de la base
+  // remplacée survivraient sinon, orphelines.
+  await clearIdbStore('versions');
   for (const rec of resources) {
     // `resourceDataShape` (storage.js, pur) est LE point unique où la forme des
     // octets est traitée — base64 en v1/v2, octets bruts en v3 — exactement
@@ -3927,7 +3948,7 @@ async function resolveSend(literal) {
 //   drain A (résiduel) — settleInterjectionQueue : fin d'échange nominale
 //     (finish 'stop'), la file part comme NOUVEL échange — par le composer si
 //     la conversation est affichée, par le chemin détaché du réveil de parent
-//     sinon. Toute fin NON-nominale (stop manuel, halte ask_confirmation,
+//     sinon. Toute fin NON-nominale (stop manuel,
 //     erreur, MAX_TURNS) REFOULE les littéraux dans le composer quand la
 //     conversation est à l'écran — jamais d'envoi auto après un arrêt
 //     (arbitrages lot Q) — et laisse la file en place sinon (le reflux vise un
@@ -4173,10 +4194,6 @@ async function sendMessage() {
   clearComposerAttachError();   // l'envoi effectif lève le message « en cours de traitement » d'un essai précédent
   hideSkillAutocomplete();
 
-  // Confirmation en attente + saisie libre : la frappe vaut réponse/correction
-  // (brief §4.5). On lève le widget avant d'envoyer comme un message normal.
-  if (_confirmPending) dismissConfirmation();
-
   const attachments = pendingAttachments;
   pendingAttachments = [];
   renderComposerAttachments();
@@ -4250,7 +4267,7 @@ async function buildOutgoingContentForAttachments(baseText, attachments) {
     if (att.kind === 'text') {
       const rec = getCachedRecordByAttId(att.attId, currentConvId);
       const text = rec ? utf8Decode(rec.data) : '';
-      textAttachments.push({ att, text });
+      textAttachments.push({ att, text, sha: rec ? recordSha256(rec) : '' });   // AZ-1 : empreinte du bloc
     } else if (att.kind === 'image') {
       const rec = getCachedRecordByAttId(att.attId, currentConvId);
       const dataUrl = rec ? ('data:' + att.mime + ';base64,' + arrayBufferToBase64(rec.data)) : null;
@@ -4267,7 +4284,7 @@ async function buildOutgoingContentForAttachments(baseText, attachments) {
 
 // Cœur d'un envoi utilisateur : crée la conv au besoin, pousse le message,
 // persiste, relance la génération. Partagé par la saisie composer (sendMessage)
-// et la reprise « fork B » d'ask_confirmation (Accepter → « Oui » / Rejeter → « Non »).
+// et le drain A des interjections (settleInterjectionQueue).
 // `bakedContent` (optionnel) : contenu réellement envoyé/stocké pour le modèle
 // (slash-commande skill = littéral + corps de la skill). `text` reste le littéral
 // affiché dans la bulle et conservé en `displayText`. `attachments` (optionnel,
@@ -4311,8 +4328,8 @@ async function sendUserText(text, bakedContent, attachments) {
 // ensuite — même discipline figée que le descripteur d'image (piège 17).
 //
 // Ancré dans sendUserText et non dans sendMessage : sendUserText est le cœur
-// d'envoi PARTAGÉ (composer + reprise « fork B » d'ask_confirmation), donc le
-// seul point d'écriture qui ne manque aucun chemin.
+// d'envoi PARTAGÉ (composer et drain A des interjections), donc le seul point
+// d'écriture qui ne manque aucun chemin.
 //
 // Persisté sur la MÉTA, et c'est le point dur du lot : depuis le lot U,
 // `messages` n'est peuplé que pour les conversations CHAUDES, donc un extrait
@@ -4472,7 +4489,7 @@ async function editUserMessage(index, newText) {
   // telle quelle sur le message réécrit, et l'édition re-déclenche un tour
   // d'attache (piège 17) : le content repart en content parts (image) / blocs
   // fencés (texte) / descripteurs (binaire) par le MÊME chemin que l'envoi
-  // initial, puis onFinal/onHalt de dispatchSend re-collapsent en descripteur
+  // initial, puis onFinal de dispatchSend re-collapse en descripteur
   // (ils reciblent le dernier index user, donc le message édité après troncature).
   // Sans ça, l'édition détachait silencieusement l'image : le modèle régénérait
   // sa réponse sans la voir.
@@ -4538,7 +4555,6 @@ function regenerateResponse() {
   // vérification de continueTruncated). Il n'y a personne à qui expliquer quoi
   // que ce soit — la garde n'est là que pour que le thread ne soit pas muté.
   if (agentBusyRewriteRefusal(currentConvId)) return;
-  if (_confirmPending) dismissConfirmation();   // même geste que sendMessage
   const kept = regenerateKeptLength(currentThread);   // utils.js — coupe partagée avec onRegenBtn
   if (!kept) return;
   // Calculé AVANT la troncature : c'est elle qui retire la frontière.
@@ -4780,7 +4796,7 @@ async function dispatchSend(matches, continuation) {
   let earlyRendered = [];
   // Fin nominale (finish 'stop') : seul cas où la file d'interjections
   // résiduelle part en drain A (settleInterjectionQueue, finally ci-dessous).
-  // 'aborted'/'length'/halte/erreur → reflux composer (arbitrages lot Q).
+  // 'aborted'/'length'/erreur → reflux composer (arbitrages lot Q).
   let endedNominal = false;
   setSending(true);
   try {
@@ -4842,10 +4858,12 @@ async function dispatchSend(matches, continuation) {
         setGenPhase(gen, 'tools');
       },
       // Vidange ANTICIPÉE des acks MCP poussés de manière synchrone par
-      // callRemoteTool AVANT son premier await. Appelé par api.js juste après le
-      // démarrage de callTool() et AVANT l'await, pour que la ligne s'affiche
-      // pendant le round-trip réseau (pas seulement après). Les acks des outils
-      // internes (synchrones) ne sont jamais ici — ils arrivent dans onToolAcks.
+      // callRemoteTool AVANT son premier await — et de celui d'un outil interne
+      // qui attend l'utilisateur (ask_confirmation, AZ-0), même contrat. Appelé
+      // par api.js juste après le démarrage de callTool() et AVANT l'await,
+      // pour que la ligne s'affiche pendant l'attente (pas seulement après).
+      // Les acks des outils internes précédents du tour, déjà servis, partent
+      // avec : seul le DERNIER, celui de l'appel en vol, est marqué en attente.
       onEarlyAcks: ({ args, sink } = {}) => {
         const owns = genOwnsScreen(gen);
         // Lu avant les insertions DOM ci-dessous : cf. streamInto/finalizeAssistant,
@@ -4854,7 +4872,7 @@ async function dispatchSend(matches, continuation) {
         const follow = owns && shouldFollowStream(gen.convId);
         // La file du tour de CETTE boucle (AZ-0a), jamais une file partagée.
         const pending = drainToolAcks(sink);
-        for (const ack of pending) {
+        pending.forEach((ack, i) => {
           // Whitelist unique ACK_COPY_FIELDS (utils.js) : couvre aussi les
           // champs d'enrichissement cross-turn, déjà posés si un outil interne
           // précédent a été drainé ici en même temps qu'un MCP.
@@ -4868,12 +4886,26 @@ async function dispatchSend(matches, continuation) {
           // MAINTENANT, et la fiche porte déjà les ARGUMENTS — sans eux,
           // inspecter un appel en vol ne montrerait que son nom, ce qui rate
           // l'intérêt de la surface. Drapeau volatil, retiré par
-          // settleEarlyAckPending.
-          markEarlyAckPending(entry, node, args);
+          // settleEarlyAckPending. Seulement l'appel en vol (le dernier) : les
+          // précédents ont déjà répondu, les marquer en attente serait faux.
+          if (i === pending.length - 1) markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
-        }
+        });
         applyStepLabels(gen);   // étiquette déjà reçue pour ce tour (lot AW)
         if (follow) scrollBottomCapped(gen.convId);
+      },
+      // Question à l'utilisateur posée par un outil interne (AZ-0) : son
+      // ack vient de passer dans le fil (onEarlyAcks). Il reçoit les champs
+      // d'un appel servi et un résultat provisoire, puis la conversation est
+      // écrite : rechargée pendant l'attente, elle garde un groupe complet.
+      // L'enrichissement à la réponse (onEnrichLastAck, `early`) remplace le
+      // résultat ; onFinal réécrit tout.
+      onQuestionPosed: (payload) => {
+        const last = earlyRendered[earlyRendered.length - 1];
+        if (!last) return;
+        Object.assign(last.entry, ackEnrichmentFields(payload));
+        refreshAckInspectAffordance(last.node, last.entry);
+        persistGeneration(gen);
       },
       // Vidange des acks d'outils APRÈS l'exécution des outils d'un tour, donc
       // AVANT la réponse finale : ils sont la provenance de la réponse et doivent
@@ -4972,14 +5004,15 @@ async function dispatchSend(matches, continuation) {
       },
       // Enrichit l'ack du tool_call qui vient de s'exécuter avec les champs
       // nécessaires à la réinjection cross-turn. Appelé par api.js après chaque
-      // outil, AVANT onToolAcks. Pour les outils distants (isMcp) l'ack est
-      // déjà dans earlyRendered ; pour les internes il est dans la file du tour (`sink`).
+      // outil, AVANT onToolAcks. Pour les outils distants et ceux qui attendent
+      // l'utilisateur (`early`) l'ack est déjà dans earlyRendered ; pour les
+      // autres internes il est dans la file du tour (`sink`).
       // Liste des champs : ackEnrichmentFields (utils.js), partagée avec les
       // deux hooks d'agents.js — dont `webMeta` d'un appel MCP (lot AI).
       onEnrichLastAck: (payload) => {
-        const isMcp = payload && payload.isMcp;
+        const early = payload && payload.early;
         const fields = ackEnrichmentFields(payload);
-        if (isMcp) {
+        if (early) {
           const last = earlyRendered[earlyRendered.length - 1];
           if (last) {
             Object.assign(last.entry, fields);
@@ -5210,46 +5243,6 @@ async function dispatchSend(matches, continuation) {
         setConnDot('ok', serverId);
         maybeTitle(gen);
       },
-      onHalt: (leadIn, question, { usage } = {}) => {
-        // Fork B (brief §4) : la question (+ lead-in éventuel) devient un message
-        // assistant en TEXTE CLAIR, persisté — aucun tool_call/tool_result natif ne
-        // subsiste. Au tour suivant le modèle relit l'échange en clair et agit
-        // (« Oui » → memory__create + narration ; « Non » → rien).
-        // Réécriture parts→descripteur : la halte termine aussi le tour
-        // pour le message user qui a pu porter des attachments.
-        {
-          const lastUserIdx = gen.thread.reduce((acc, m, i) => (m.role === 'user' ? i : acc), -1);
-          rewriteAttachedUserMessage(gen.thread, lastUserIdx);
-        }
-        const text = [leadIn, question].map(s => (s || '').trim()).filter(Boolean).join('\n\n');
-        const haltTs = Date.now();
-        const haltMsg = { role: 'assistant', content: text, model, ts: haltTs };
-        if (serverName) haltMsg.server = serverName;
-        gen.thread.push(haltMsg);   // avant finalizeAssistant, cf. onFinal
-        if (genOwnsScreen(gen)) {
-          finalizeAssistant(gen.wrap, text);
-          revealMsgTimestamp(gen.wrap, haltTs);
-        }
-        persistGeneration(gen);
-        if (genOwnsScreen(gen)) {
-          recomputeLastContextManifest(matches, false, gen.localNotes);
-          applyUsageToLastManifest(usage);
-          syncContextCounter();
-          // Widget inline : la question est déjà dans la bulle ci-dessus, la carte
-          // ne porte que les actions. Accepter/Rejeter envoient « Oui »/« Non » par
-          // le même chemin qu'une saisie ; l'overlay se lève à la résolution.
-          // Réservé à l'écran : la confirmation est un overlay MODAL, et
-          // sendUserText part sur la conversation AFFICHÉE — l'ouvrir depuis une
-          // génération détachée demanderait à l'utilisateur de répondre pour une
-          // conversation qu'il ne regarde pas, et sa réponse partirait ailleurs.
-          // La question reste dans le fil (message assistant persisté ci-dessus) :
-          // revenir sur la conversation la montre, et y répondre reprend le fil.
-          showConfirmation('',
-            () => sendUserText('Oui'),
-            () => sendUserText('Non'));
-        }
-        setConnDot('ok', serverId);
-      },
       onError: (msg) => { if (genOwnsScreen(gen)) finalizeAssistantError(gen.wrap, msg); },
     });
   } catch (e) {
@@ -5277,7 +5270,7 @@ async function dispatchSend(matches, continuation) {
     const stillGen = generationFor(currentConvId);
     setSending(!!stillGen, stillGen && stillGen.stopRequested, stillGen && stillGen.phase, stillGen && stillGen.phaseVariant, stillGen && stillGen.phaseGoal);
     syncReasoningUI();       // masque le sélecteur si reasoning_effort a été rejeté pendant le tour (cf. api.js), y compris quand le retry sans paramètre a réussi
-    armIdleSummaryTimer();   // réarme quelle que soit l'issue du tour (réponse, halte, erreur)
+    armIdleSummaryTimer();   // réarme quelle que soit l'issue du tour (réponse, erreur)
     // Interjections restantes (lot Q, révisé X-1e) : drain A si fin nominale,
     // reflux composer sinon. APRÈS setSending(false) — le drain A repart par le
     // chemin d'envoi normal quand la conversation est affichée. Fire-and-forget.
@@ -6078,16 +6071,11 @@ async function describeFileIfNeeded(fileId, onStatus, force) {
   // l'instantané écraserait un renommage survenu pendant la rédaction — et
   // RESSUSCITERAIT un fichier supprimé entre-temps. Disparu : on abandonne
   // (même discipline que summarizeIfNeeded, piège 20).
-  const fresh = await getResource(fileId);
-  if (!fresh || fresh.kind !== 'library') { if (onStatus) onStatus('failed'); return; }
-  fresh.description = capFileDescription(description);
-  try {
-    await putResource(fresh);
-    if (onStatus) onStatus('done');
-  } catch (e) {
-    if (typeof console !== 'undefined') console.warn('[miaou] describeFileIfNeeded:', e && e.message);
-    if (onStatus) onStatus('failed');
-  }
+  // Par l'écrivain unique (library.js) : le cache de l'onglet reçoit la
+  // description (avant, seul IDB l'avait, et un record reconstruit depuis le
+  // cache l'aurait effacée), et le record de base est le plus frais de l'onglet.
+  const written = await updateLibraryRecordFields(fileId, () => ({ description: capFileDescription(description) }));
+  if (onStatus) onStatus(written ? 'done' : 'failed');
 }
 
 // ── Nettoyage des résumés orphelins (démarrage) ──────────────────────────────

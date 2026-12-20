@@ -182,8 +182,10 @@ for (let cycle = 1; cycle <= 2; cycle++) {
   await page.evaluate(() => { window.__entries = []; syncLocalModeUI(); });
   const t0 = await waitTier(false, false);
   s = await state();
-  check(`6. cycle ${cycle} : sans local → palier 0, nom complet`, t0 && !s.pills[2] && s.label === 'deepseek/deepseek-v3.2' && s.labelFits
-    && s.mcpLongVis && !s.mcpShortVis, [t0, s.pills[2], s.label, s.labelFits]);
+  // Depuis AZ-2, la pilule reste sans `local` (icône seule de la bibliothèque,
+  // seul accès au mode de la conversation) : on attendait `!s.pills[2]`.
+  check(`6. cycle ${cycle} : sans local → palier 0, pilule réduite à l'icône, nom complet`, t0 && s.pills[2] && s.localText === '' && s.label === 'deepseek/deepseek-v3.2' && s.labelFits
+    && s.mcpLongVis && !s.mcpShortVis, [t0, s.pills[2], s.localText, s.label, s.labelFits]);
   await page.evaluate(() => { window.__entries = window.__localEntries; syncLocalModeUI(); });
   const t1 = await waitTier(true, false);
   s = await state();

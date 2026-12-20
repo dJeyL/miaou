@@ -2,11 +2,11 @@
 
 ## Registre d'outils
 
-Vingt-huit outils dans le tableau `TOOLS` ; leur description au modèle dérive
-**du registre** (`toolDefinitions()`) — ne jamais la coder en dur.
-`ask_confirmation` (primitif halting, cf. plus bas) est exposé au modèle mais
-**hors registre** : il ne figure pas dans `TOOLS` et ne compte pas dans ces
-vingt-huit.
+Les outils internes sont les entrées du tableau `TOOLS` (le lire là-bas pour
+la liste) ; leur description au modèle dérive **du registre**
+(`toolDefinitions()`) — ne jamais la coder en dur. `ask_confirmation` y est une
+entrée ordinaire depuis le lot AZ (exposé `miaou__ask_confirmation`), marquée
+`asksUser` (cf. « Question à l'utilisateur dans le tour », plus bas).
 
 **Lecture de l'historique :**
 - `conv__get(id, with_contents=false)` — lit l'**index des résumés**
@@ -144,7 +144,7 @@ vingt-huit.
   introuvable/désactivé sur le cache mémoire = **erreur synchrone** (testable
   QuickJS) ; le contenu vient d'IDB = **handler asynchrone** (renvoie une
   `Promise<string>`). `callInternalTool` détecte un retour thenable et le mappe.
-  `api.js` calcule `isMcp` via `parseToolName` (préfixe ≠ `miaou`/`''`), **pas**
+  `api.js` calcule `isMcp` par le registre (`isRemoteToolCall`, utils.js), **pas**
   par duck-typing `.then`, sinon cet outil interne async serait pris pour un appel
   distant. Pousse un ack `skill_read` (informatif, sans undo) — nom de la skill stocké
   dans `title` (pas `name` : `onEnrichLastAck` écrase `name` avec le nom canonique
@@ -274,77 +274,142 @@ vingt-huit.
     `res_…` binaire (lot K §4.1) — mais tout `res_…` binaire est injectable, pas
     seulement web. Détail complet : `docs/mcp.md` point 13bis.
 
-**Promotion vers la bibliothèque d'espace (lot Cbis, voie 3 d'ingestion, écriture
-model-side unique sur la bibliothèque) :**
+**Écritures dans la bibliothèque d'espace (lot Cbis, puis AZ-2) :**
 - `files__promote(ref, description, name?)` — copie un contenu dans la
-  bibliothèque du Space actif. **Deux familles de `ref` acceptées (lot V)** :
-  `att-N` (pièce jointe du tour courant) et `res_<id>` (ressource de session).
-  La seconde ouvre le **dépôt d'un contenu produit par le modèle** :
-  `resource__create` puis `files__promote` sur le handle renvoyé — le chemin
-  qui manquait pour qu'un CSV/script généré en réponse puisse atterrir dans la
-  bibliothèque sans aller-retour manuel par la machine de l'utilisateur.
-  `file-<id>` est **refusé explicitement** (« déjà dans la bibliothèque »),
-  pas traité en introuvable : aucune question d'herméticité ici, et un refus
-  muet laisserait le modèle croire à une copie. Pour une ressource créée sans
-  nom (défaut `resource`), passer un `name` explicite avec extension — la
-  skill système le prescrit. `description`
-  **obligatoire** (le point de la promotion depuis le contexte est que le
-  contenu est déjà lu — pas de résumé de ce contenu, une description de ce
-  que le fichier EST, cf. `docs/spaces.md`) ; `name` optionnel
-  (défaut : nom du fichier d'origine). Handler **asynchrone** (copie via
-  `storeLibraryFile`, resources.js, IDB) : validation des paramètres extraite
-  en fonction PURE `validateFilesPromoteArgs` (tools.js) car un handler async
-  renvoie toujours un thenable — même sur un retour anticipé avant tout
-  `await` — donc jamais résolu synchrone par `callTool` sous QuickJS ; la
-  validation doit être testée séparément (cf. `tests/test-tools.js`). C'est
-  elle qui porte la **décision de famille** (`classifyHandleRef`), le handler
-  ne faisant plus que le lookup.
-  Résolution du record par `resolveHandleRecord` (source de vérité unique
-  handle → record, partagée avec `js__eval` et l'inflation docs), **jamais**
-  un `getCachedRecordByAttId` réécrit sur place : l'herméticité (piège 18)
-  est héritée gratuitement, le cache session étant lui-même le filtre.
-  `ref` inconnu/périmé → « Fichier introuvable. » (même posture no-oracle que
-  `files__read`). Copie = nouveau record `kind:'library'`, `source =
-  currentConvId` (provenance) ; l'attachment ou la ressource d'origine reste
-  intact (sémantique d'ingestion). Pousse un ack `file_promote` (informatif, **pas
-  d'undo** — la promotion est déjà consent-gated en amont, un undo confondrait
-  consentement et réversibilité).
-- **Consentement — voie B, PAS de généralisation du halting (décision Cbis-4,
-  revient sur l'audit §5 après relecture du mécanisme réel).** `files__promote`
-  n'est **jamais** un outil halting : `toolIsHalting` reste câblé
-  exclusivement sur `ask_confirmation`, aucune modification du primitif
-  partagé. Le gate est **doctrinal** : il prescrit au modèle d'appeler
-  `ask_confirmation` avec un récapitulatif (nom, type, taille, description
-  proposée) **avant** tout appel à `files__promote`, puis de rappeler avec le
-  **même** `ref`/`description` sur confirmation positive — exactement le
-  patron déjà éprouvé pour `memory__create` sur le chemin inféré mémoire (le
-  modèle rappelle un AUTRE outil après le « Oui », jamais lui-même). Depuis
-  l'extraction en skill système (cf. `docs/skills.md` §8), le corps complet de
-  cette doctrine vit dans `src/system-skills/files-promote.md` — `FILES_DOCTRINE`
-  (tools.js, toujours partie inconditionnelle de `ROOT_SYSTEM_PROMPT`, comme
-  `MEMORY_DOCTRINE`) ne garde plus qu'un pointeur court vers
-  `miaou__skills__read('files-promote')`.
-  **Consentement conditionnel (lot V)** : le gate ne couvre que les promotions
-  dont le modèle prend l'initiative. Si l'utilisateur vient de demander le
-  dépôt explicitement, la demande vaut consentement et le modèle appelle
-  directement `files__promote` — la skill système distingue les deux cas.
-  Voir `docs/spaces.md`.
-  Pourquoi la voie A (généraliser `toolIsHalting`, `files__promote` lui-même
-  halting-puis-exécutant) a été écartée : elle aurait introduit un patron
-  inédit — aucun outil existant ne s'auto-rappelle en mode
-  halting-puis-exécutant — sur un primitif partagé avec `ask_confirmation`/les
-  skills, pour un gain de robustesse marginal (le gate doctrinal est déjà le
-  modèle de confiance accepté pour `memory__create`). Conséquence assumée : rien
-  n'empêche techniquement un modèle indiscipliné d'appeler `files__promote`
-  sans passer par `ask_confirmation` au préalable — le gate n'est pas un
-  verrou, c'est une doctrine, comme pour la mémoire inférée.
+  bibliothèque du Space de la génération. Deux familles de `ref` (lot V) :
+  `att-N` (pièce jointe du tour courant) et `res_<id>` (ressource de session,
+  dont celles que le modèle a créées). `file-<id>` refusé explicitement (« déjà
+  dans la bibliothèque »). `description` obligatoire (ce que le fichier EST),
+  `name` facultatif. Validation pure `validateFilesPromoteArgs` ; résolution par
+  `resolveHandleRecord` (herméticité héritée du cache de session). Le résultat
+  se termine par l'empreinte du fichier déposé (`shaSentence`).
+- `files__edit(id, edits, expected_sha256, description?)` — passages d'un
+  fichier texte, même noyau et mêmes refus que `resource__edit`
+  (`editTextRecord` avec `opts.library`, qui lève la seule garde de nature
+  « fichier de bibliothèque »). `description` seulement si ce que le fichier EST
+  change (AZ-f), jamais rappelée dans le résultat.
+- `files__write(id, from, expected_sha256, description?)` — remplacement complet
+  par une `res_` ou une `att-N` (AZ-h ; `file-` refusé en source), binaire
+  accepté, nom conservé, type et classe de la source. L'empreinte attendue est
+  celle du fichier REMPLACÉ : celle de la source a son propre refus (mesuré sur
+  `skills__replace` en AZ-1) ; une source aux octets identiques est refusée
+  (« contient déjà ») sans rien écrire ; le résultat rappelle la description.
+  `files__read` donne l'en-tête (empreinte comprise) aux images et binaires
+  aussi (`binaryReadHeader`) : sans lui, l'empreinte d'un binaire n'était donnée
+  nulle part.
+- **Mode** (modes.js, cf. `docs/spaces.md`) lu UNE fois, à l'appel :
+  `_libraryGate` (agent, puis mode). « Demander » : la carte part par
+  `askInternalQuestion` (vue `libraryCardView` : nom, diff de lignes ou résumé,
+  description avant/après, passée par `localVisibleView`), choix « Modifier » /
+  « Remplacer » / « Ajouter » et « Refuser », plus « Répondre autrement… »
+  (B6, résultat « Refusé : … L'utilisateur a répondu : « … » »). Le handler
+  pousse son ack AVANT l'attente et rend une promesse MARQUÉE `asksUser` :
+  api.js et `callTool` lisent la marque au retour synchrone de l'appel (vidage
+  précoce, persistance à la pose avec `questionPendingResult(nom)`, appels
+  suivants du tour non exécutés) — l'outil n'est pas marqué dans `TOOLS`, la
+  question ne partant qu'en Demander (B3). À la réponse, l'empreinte est
+  revérifiée sur le record le plus frais (cache, sinon IDB) : « a changé
+  pendant la question » / « retiré pendant la question », rien écrit.
+- **Écrivain unique** `writeLibraryRecord` (library.js) : dépôt (y compris
+  l'upload et la promotion utilisateur, via `storeLibraryFile`), renommage et
+  description (`updateLibraryRecordFields`, base = `freshLibraryRecord`),
+  édition, remplacement, défaire. Cache posé avant tout await, version de
+  l'état d'avant rangée si demandée, rafraîchissement du panneau. Avant AZ-2,
+  la description générée n'atteignait que IDB : un record reconstruit depuis
+  le cache l'aurait effacée.
+- **Versions et défaire** (AZ-e) : store `versions` (cf. `docs/storage.md`),
+  `pruneVersions` (20 par fichier, 64 Mo, 30 jours, la plus récente gardée),
+  purgées avec leur fichier (`onDeleteSpaceFile`) ou leur Espace, vidées par
+  l'import. L'ack (`file_promote`, `file_edited`, `file_written`,
+  `libraryWriteAckKind`, libellé selon la réponse) porte `libraryWrite` {op,
+  fileId, versionId, shaAfter} et `libraryDiff` (diff unifié de
+  `lineDiffUnified`, Myers borné, coupé à 64 000 caractères comme `local`,
+  rendu dans l'inspecteur). « défaire » (`appendLibraryRestoreAffordance`,
+  confirmation en ligne, mêmes classes que `local`) : remet la version d'avant
+  (un dépôt est retiré, ses octets gardés en version) ; si le fichier a changé
+  depuis, la confirmation le dit et « Défaire quand même » écrase (B5), l'état
+  écrasé rangé en version ; « refaire » si le fichier est resté dans l'état du
+  défaire. Jamais pendant une génération de la conversation ni dans le fil d'un
+  agent ; une ligne au modèle au tour suivant (`libraryRestoreNotes`, bloc
+  « Bibliothèque de l'Espace » de `<miaou_context>`). Les exports disent
+  « Défait par l'utilisateur », sans diff (comme `local`).
+- **Agent** : `files__edit`, `files__write` et `skills__replace` hors de sa
+  trousse (`AGENT_EXCLUDED_TOOLS`), refusés aussi par leur handler.
+- **Textes** : skill système `files-library` (ex-`files-promote` : dépôt,
+  approbation, modification) ; `FILES_DOCTRINE` nomme les trois outils et la
+  frontière avec la mémoire ; `MEMORY_DOCTRINE` dit qu'un document n'est
+  jamais un souvenir (mesuré en AZ-0e : un glossaire joint « pour toutes nos
+  conversations » partait en souvenir 17 fois sur 18).
+- **Libellé de l'ack pendant la carte** : « Modification demandée » (`pending`).
+  Peint par `onEarlyAcks` AVANT que `markEarlyAckPending` pose le drapeau, il
+  disait « Fichier modifié » pendant toute la question ; `markEarlyAckPending`
+  refait donc le libellé (`refreshAckLabel`, genres `relabelOnSettle` seuls).
+- Verify : `verify-library-edit.mjs` (modèle stubé, vraie IDB, deux onglets :
+  carte et diff, Modifier / Refuser, Fichiers libres, Lecture seule, héritage
+  et plafond, herméticité de l'Espace, changé pendant la question,
+  `files__write` depuis `js__eval` + `emit`, dépôt sous carte, défaire /
+  refaire et ligne au modèle à travers un rechargement, B5, description
+  générée gardée, record d'un autre onglet rechargé (B14), purges, export
+  sans versions). Rejoué sur six régressions injectées (revérification après
+  la carte, deux purges, relecture B14, description hors écrivain unique,
+  libellé en attente) : chacune rougit son contrôle.
 
-**Confirmation avant écriture (chemin inféré — fait non explicitement demandé) :**
-- `ask_confirmation(question)` — outil **halting** : `runConversation` s'arrête
-  immédiatement après, sans pousser de message `tool`/`tool_result` natif. La
-  question (+ lead-in éventuel) est réécrite en message assistant texte clair
-  (fork B). La reprise se fait au tour suivant via la réponse utilisateur
-  (« Oui » / « Non » / correction libre), qui est un message user ordinaire.
+**Question à l'utilisateur dans le tour (lot AZ) :**
+- `ask_confirmation(question)` — pose une question fermée et rend la réponse
+  comme **résultat d'outil, dans le même échange** : la génération attend, puis
+  continue. Jusqu'au lot AZ, l'outil arrêtait la génération et la question
+  devenait un message texte auquel on répondait au tour suivant.
+  - **Carte** : celle de la file de questions d'AY (`askInternalQuestion`,
+    mcp-elicit.js, cf. `docs/mcp.md` point 26), bandeau « MIAOU », boutons
+    « Oui » / « Non », et « Répondre autrement… » qui déplie un champ libre
+    (brouillon gardé sur l'entrée de la file, `q.draft`). Même voile, toast,
+    pastille `asking` et abandon (Stop, conversation supprimée) que les questions
+    d'un serveur. Un message tapé dans le composer part en interjection, donc
+    après la réponse.
+  - **Résultats** (texte, `isError: false`, `askConfirmationResultText`) :
+    « L'utilisateur a répondu : oui. », « … : non. N'agis pas. », « … ni oui ni
+    non ; sa réponse : « … » » (texte libre cité en entier), « Question
+    abandonnée : … », et « Question restée sans réponse : la page a été
+    rechargée. ».
+  - **Refus** : un agent (et un appel hors conversation) n'a personne à qui
+    demander — `askUserRefusal`/`canAskUser` (mcp-elicit.js), source unique
+    partagée avec les capacités d'un appel MCP. L'outil est aussi absent de
+    `agentDelegatableToolNames`, donc refusé par `validateAgentToolList`.
+  - **Marque `asksUser`** (lue par `toolAsksUser`) et contrat du handler : il
+    pousse son ack (`user_question`, champ `question`) **de façon synchrone**,
+    avant toute attente. `callTool` règle alors l'ack (neutre `tool_called` s'il
+    manque, intent) **au retour synchrone** et non à la résolution : api.js vide
+    la file pendant l'attente (`onEarlyAcks`), et un règlement tardif poserait un
+    `tool_called` parasite. Un handler async peut résoudre en `{ text,
+    ackFields }` : `callInternalTool` en fait `{ content, isError, ackFields }`,
+    et api.js passe `answer`/`answerText` à l'enrichissement.
+  - **Boucle** (api.js) : pour un outil marqué, `onEarlyAcks` comme pour un MCP,
+    puis `onQuestionPosed` (champs d'un appel servi et résultat provisoire
+    `questionPendingResult()`, puis `persistGeneration`) : une page rechargée
+    pendant l'attente garde un groupe complet et rejouable, dont le résultat dit
+    « restée sans réponse ». Les appels émis **après** la question dans le même
+    tour ne partent pas (`TOOL_NOT_RUN_AFTER_QUESTION`, servis avec un résultat
+    comme sous un Stop ; un Stop l'emporte). La charge d'`onEnrichLastAck` porte
+    `early` (ack déjà sorti de la file : MCP ou outil marqué) au lieu de l'ancien
+    `isMcp`.
+  - **Autre onglet** : la question n'est posée que dans l'onglet qui génère.
+    L'écriture à la pose est diffusée comme toute écriture ; un autre onglet
+    qui affiche la conversation (en lecture seule pendant la génération) y lit
+    donc « Question · restée sans réponse » jusqu'à la réponse. Accepté : la
+    fenêtre dure l'attente, et c'est le texte juste si l'onglet qui pose la
+    question est fermé.
+  - **Vérifié** : `.claude/skills/run-miaou/verify-ask-confirmation.mjs` (modèle
+    stubé, sans proxy) — carte, oui, non, réponse libre, brouillon, interjection,
+    Stop, deux conversations, toast et pastille, même tour, rechargement, agent.
+    Rejoué sur cinq régressions injectées (même tour, vidage précoce, règlement
+    au retour synchrone, champ vide, brouillon) : chacune tombe en nommant son
+    contrôle.
+  - **Ack** `user_question` : « Question · réponse : oui » (`userQuestionAckLabel`,
+    utils.js, partagé avec les exports), la question entière dessous, la réponse
+    libre citée ; libellé refait à la réponse (`relabelOnSettle`,
+    `refreshAckLabel`). Champs persistés : `question`, `answer` (`yes`, `no`,
+    `text`, `stopped`, `reloaded`), `answerText`. Exports : question et réponse
+    libre en entier, hors de la troncature des arguments.
 
 **Compute sandboxé sur un blob client (lot L, `js__eval`) :**
 - `js__eval(code, input_handles?, output_handle?)` — exécute du JavaScript **écrit par le modèle** dans
@@ -817,6 +882,109 @@ gelées, forme des selectors par format, caps de lecture, table `DOC_READERS`,
 descripteurs de bibliothèque, et la ligne de partage `docs.js` / `utils.js`
 (lot V-7).
 
+### Édition par passages et empreintes (lot AZ-1)
+
+**Empreinte d'un record.** `record.sha256` (64 hex minuscules) est l'empreinte
+de `record.data` tel que stocké, BOM et fins de ligne compris. C'est une
+**sortie** de `putResource` (resources.js), point d'écriture unique du store,
+jamais une entrée : un écrivain qui recopie un record par `Object.assign` avec
+des octets neufs y laisse l'ancienne empreinte, et elle n'est pas crue.
+`resolveRecordSha256(record, cached)` prend, dans l'ordre : l'empreinte déjà
+calculée pour CE tampon (`_shaByData`, WeakMap dont la clé est l'objet `data`,
+posée par `bytesSha256` — donc par l'édition et l'append, qui la calculent pour
+la rendre au modèle) ; celle du record en cache sous le même id si ses octets
+sont égaux (`sameBytes`) — un renommage ou une description générée relisent le
+record dans IDB et reçoivent un tampon NEUF aux mêmes octets, d'où la
+comparaison plutôt qu'un test d'identité (F1 (c') de la spec) ; sinon un calcul
+(`sha256Hex`, déplacé de mcp-skills.js vers utils.js, ≈ 110 Mo/s sous V8).
+`_cacheStoredRecord` (les chargements depuis IDB) mémorise l'empreinte persistée
+pour le tampon lu. Angle mort assumé : un écrivain qui muterait `data` SUR PLACE
+garderait l'empreinte du mémo ; aucun ne le fait. Un record écrit avant AZ-1
+n'en a pas : `recordSha256` la calcule à la première lecture et la pose sur
+l'objet du cache, sans écriture IDB (F2).
+
+**En-tête des lectures.** `files__read`, `recall_attachment` et `skills__read`
+font précéder un texte d'une ligne `<handle> · <nom> · <taille> · <N lignes> ·
+sha256 <hex>` puis d'une ligne vide (`textReadHeader`, `recordReadHeader`,
+`skillReadHeader`). Le handle est celui que le modèle a passé, alias d'agent
+compris : c'est celui qu'il repassera à l'édition. Les deux notices « trop
+volumineux » portent aussi l'en-tête ; images et binaires sont inchangés. Le
+bloc d'une pièce jointe texte (`formatTextAttachmentBlock`) porte l'empreinte
+dans son descripteur (`… — full content inlined below, sha256 <hex>]`), pour
+les blocs NOUVEAUX seulement : sans elle, le modèle devrait rappeler un texte
+qu'il a sous les yeux, ce que `ATTACHMENT_DOCTRINE` interdit. Les résultats de
+`resource__create`, `resource__append`, de l'`emit` de `js__eval` et de
+`resource__edit` se terminent par ` Empreinte : sha256 <hex>.` (`shaSentence`),
+phrase à part du descripteur, que d'autres textes persistés partagent (F3).
+
+**Noyau.** `applyTextEdits(text, edits, name)` (utils.js, pur) réimplémente le
+contrat d'`edit` du serveur `local` (miaou-mcp-servers, `fswrite.plan_edit`) :
+`edits` de 1 à `EDITS_MAX` = 50 entrées `{old, new}`, `old` non vide et différent
+de `new`, pas de NUL dans `new` ; chaque `old` jugé contre le texte LU, unique,
+sans chevauchement ; CRLF seul normalisé puis remis ; remplacements en un seul
+passage ; positions rendues (`spans`) pour le diff d'AZ-2. Écarts : pas de repli
+latin-1 (MIAOU ne lit pas le latin-1 comme du texte) ; l'indice « sans les numéros
+de ligne » devient « sans l'en-tête de la lecture » (`EDIT_HEADER_HINT_RE`).
+`editTextRecord(record, edits, expectedSha, cap, opts)` (resources.js) y ajoute la
+garde de nature (`writeRefusalFor(record, 'edit')`, sauf `opts.copy`), l'empreinte
+attendue (préfixe `sha256:` et casse tolérés ; un écart ne cite JAMAIS
+l'empreinte actuelle, relecture S2-10 de `local`), le texte (`recordIsEditableText`,
+sans plafond de lecture), le BOM retiré puis remis, le plafond `MAX_INLINE_BYTES`.
+**Vecteurs communs** : `tests/vectors/edit-vectors.json`, copié à l'identique dans
+miaou-mcp-servers, joué ici contre `editTextRecord` (`tests/test-edit.js`) et là
+contre `plan_edit` (`tests/test_local_edit_vectors.py`) ; chaque côté compare
+l'empreinte du fichier à la même constante. Modifier la table = la recopier ET
+changer les deux constantes.
+
+**`resource__edit(id, edits, expected_sha256)`**, forme unique, tout requis.
+- `res_…` : `_editBlock` pose le cache AVANT l'`await putResource` (pas d'await
+  entre lecture et mise à jour du cache), donc une seconde édition du même onglet
+  lancée pendant l'écriture lit la nouvelle empreinte et est refusée au lieu
+  d'écraser ; un échec d'écriture remet le cache. `_appendBlock` suit le même
+  ordre depuis AZ-1 : avant, deux appends concurrents (un agent et son parent sur
+  une `res_` déléguée) perdaient le premier sans erreur — reproduit le
+  2026-12-20.
+- `att-N`, ou l'alias d'agent d'une pièce jointe (F5) : **copie sur écriture** —
+  le noyau s'applique à la pièce jointe (empreinte comprise), la version modifiée
+  devient une nouvelle `res_` de la conversation de la GÉNÉRATION (`ctx.convId`),
+  même nom et type ; le résultat dit « Modifie désormais <res_…> ».
+- `skill:<slug>` (`parseSkillRef`, volontairement hors de `classifyHandleRef`) :
+  copie sur écriture du corps de la skill, lu dans IDB (`getSkillContent`), par
+  `skillEditSource` ; la copie se ramène dans la skill par
+  **`skills__replace(slug, from, expected_sha256)`**, qui remplace le corps par
+  le texte d'une `res_`, d'une `att-N` ou d'un `file-`, garde nom, description,
+  activation et autotrigger, refuse une skill système, et juge l'empreinte de la
+  SKILL remplacée (`skillContentSha`, celle de l'en-tête de `skills__read`). Outil
+  à part plutôt qu'un `from` sur `skills__write`, dont tout est facultatif.
+- `file-…` : refus de forme, en lecture seule (l'édition de la bibliothèque est
+  l'objet d'AZ-2) ; l'alias d'un fichier de bibliothèque délégué est refusé par
+  la garde de nature.
+- Ack `resource_edited` (`resourceEditedAckParts`) : « Ressource modifiée › nom (N
+  passages) », ou « Pièce jointe / Skill copiée et modifiée › nom → res_… » ;
+  `editsCount` et `copiedFrom` dans `ACK_COPY_FIELDS` ; téléchargeable
+  (`ackDownloadTarget`) ; ni diff (F6, comme l'édition de `local`), ni défaire
+  (versions en AZ-2).
+- Multi-onglets : rien de neuf, `resources-updated` (posté par `putResource`)
+  évince la copie de l'autre onglet. La latence du broadcast reste une fenêtre.
+
+**Textes fixés par la mesure** (vrais modèles, 2026-12-20, quatre passages dont Mistral
+Medium) :
+- une empreinte qui n'a pas la forme de 64 hex reçoit un refus de forme
+  (`EXPECTED_SHA_MALFORMED`), jamais « a changé depuis la lecture » (glm en recopiait 29
+  caractères) ; `skills__replace` qui reçoit l'empreinte de sa SOURCE le dit ;
+- le résultat d'une copie dit qu'elle « contient déjà » le ou les remplacements : « Modifie
+  désormais res_… » seul faisait rejouer le remplacement sur la copie ; pour une skill, il
+  nomme l'appel `skills__replace` avec l'empreinte de la skill citée ;
+- `ATTACHMENT_DOCTRINE` dit comment corriger une pièce jointe texte (son att-N, l'empreinte
+  de son descripteur) : sans la phrase, des réécritures complètes par `resource__create` ;
+- `skills__write` en modification sans aucun champ est refusé (`skillsWriteChangesNothing`) :
+  le merge partiel répondait « Skill modifiée » sans rien changer, et gpt-oss l'appelait
+  ainsi trois fois sur trois.
+
+Verify : `verify-resource-edit.mjs` (vraie IDB : empreintes stockées, concurrence,
+copie, agent, skill, append concurrent, rechargement, renommage sans recalcul,
+autre onglet).
+
 ### Lecture de skill imposée avant un outil (`requiresSkill`)
 
 Des doctrines demandent de lire une skill système avant le premier appel à un
@@ -875,9 +1043,8 @@ lecture n'est pas constatée.
   présente mais **non approuvée** bloque, elle, son outil : un geste de
   l'utilisateur la débloque (cf. `docs/skills.md`).
 - **Hors périmètre** : `mermaid` (aucun outil, le diagramme sort en texte) ;
-  `files-promote` (possible, pas fait — une lecture émise dans le même lot
-  qu'`ask_confirmation` est ignorée par le halting, ce qui coûterait un
-  aller-retour après le « Oui ») ; les `docs__*` d'un serveur MCP, que la
+  `files-library` (pas imposée : le dépôt et la modification passent sous le
+  mode de la bibliothèque, dont la carte porte l'approbation, lot AZ-2) ; les `docs__*` d'un serveur MCP, que la
   doctrine ne vise pas (un serveur qui veut l'exiger le déclare lui-même, cf.
   « Outils distants »).
 
@@ -895,8 +1062,8 @@ oracle.
 
 `toolDefinitions(allow, ctx)` a gagné deux paramètres à cette occasion : une
 **liste blanche** qui restreint le payload d'un agent aux seuls outils délégués
-(ils sont **absents** de `body.tools`, pas « appelables et refusés » —
-`ask_confirmation` compris), et un `ctx` pour les descriptions dynamiques. La
+(ils sont **absents** de `body.tools`, pas « appelables et refusés » ;
+`miaou__ask_confirmation` n'est jamais délégable), et un `ctx` pour les descriptions dynamiques. La
 description d'`agent__spawn` est construite à chaque appel parce qu'elle annonce
 le niveau de raisonnement courant comme défaut ; ce défaut et son application
 côté handler viennent d'**une seule fonction**, `agentDefaultReasoningEffort`.
@@ -1456,7 +1623,8 @@ formateurs, deux publics, et l'ack est une surface d'interface.
   réponse réseau — la ligne d'appel s'affiche **pendant** le round-trip. Après
   l'`await`, si `isError`, `callRemoteTool` pose `ackEntry.error = true` sur le même
   objet ; `onToolAcks()` le détecte et rétro-applique la classe `.ack-error` + remet
-  à jour le label DOM. En pratique : `onEarlyAcks` pour les pré-acks MCP ;
+  à jour le label DOM. En pratique : `onEarlyAcks` pour les pré-acks MCP et
+  l'ack d'un outil qui attend l'utilisateur (`asksUser`, lot AZ) ;
   `onToolAcks` pour les acks internes + la mise à jour d'erreur MCP + les blocs non-text
   (cf. `docs/mcp.md`).
 - **Payload API — `expandThread(currentThread)`** (utils.js, pur, testé QuickJS).
@@ -1524,7 +1692,8 @@ formateurs, deux publics, et l'ack est une surface d'interface.
   machine→machine, jamais affiché à l'utilisateur : sa lisibilité française n'a
   aucune valeur, son absence d'ambiguïté en a. `isoOffset` **inverse le signe**
   de `getTimezoneOffset()` (qui rend les minutes à soustraire pour obtenir UTC).
-  `ask_confirmation` ne produit jamais d'ack (primitif halting) ; rien à exclure.
+  L'ack `user_question` d'`ask_confirmation` est réinjectable comme les autres :
+  le modèle relit la question et sa réponse dans le même groupe d'appels.
   Les acks enrichis ne sont jamais envoyés directement au modèle — c'est
   l'expansion qui génère les messages `role:'tool'` correspondants.
 - **Compat legacy sans migration** : les entrées `role:'memory-ack'` (champ
@@ -1634,7 +1803,10 @@ la whitelist retient — un champ qui n'y est pas n'est pas inspectable.
     pas vu l'enrichissement et resterait « en attente » indéfiniment à l'écran.
   - Le marquage n'est PAS dans `pushGenToolAck`, que `onToolAcks` appelle aussi :
     les acks d'outils **internes** qui y transitent ont déjà répondu, et les
-    marquer en attente serait faux.
+    marquer en attente serait faux. Même raison dans `onEarlyAcks`, qui vide
+    avec l'appel en vol les acks des outils internes qui l'ont précédé dans le
+    tour : seul le **dernier** vidé est marqué (jusqu'au lot AZ, tous l'étaient,
+    et restaient « en attente » à l'écran jusqu'à la fin du tour).
   - **Les ARGUMENTS sont lisibles pendant le vol, et c'est le point de la
     surface** : inspecter un appel en cours sans voir ce qu'on lui a demandé
     n'aurait pas d'intérêt. `args` ne peut donc pas attendre `onEnrichLastAck` —

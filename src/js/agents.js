@@ -737,7 +737,7 @@ function rehydrateAgentDelegatedFiles(files) {
     if (!f || !f.recordId) continue;
     if (getCachedRecord(f.recordId)) continue;   // resources.js — déjà là, rien à faire
     getResource(f.recordId).then(function(rec) {
-      if (rec) _cacheRecord(rec);   // resources.js — global du bundle concaténé
+      if (rec) _cacheStoredRecord(rec);   // resources.js — global du bundle concaténé
     }).catch(function() { /* handle introuvable : dégradation propre */ });
   }
 }
@@ -852,7 +852,7 @@ function buildAgentApiMessages(sys, gen) {
 
 // Les hooks d'un agent : la moitié « données » de ceux de dispatchSend, sans la
 // moitié « écran ». AUCUN appel à startAssistantMessage, setSending, streamInto,
-// placeToolAck, finalizeAssistant, showConfirmation ni recomputeLastContextManifest
+// placeToolAck, finalizeAssistant ni recomputeLastContextManifest
 // — un agent ne possède jamais l'écran en X-1, et peindre depuis ici pousserait
 // une bulle dans le DOM d'une AUTRE conversation.
 //
@@ -906,16 +906,18 @@ async function driveAgentConversation(gen, apiMessages, tools) {
       onEarlyAcks: ({ args, sink } = {}) => {
         // File du tour de CETTE boucle (AZ-0a), jamais une file partagée.
         const liveBlocks = pendingToolBlockCount(sink);
-        for (const ack of drainToolAcks(sink)) {
+        const pending = drainToolAcks(sink);
+        pending.forEach((ack, i) => {
           const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
           // Appel parti, réponse pas encore là : loupe immédiate, et fiche
           // portant DÉJÀ les arguments (c'est ce qu'on vient y lire pendant
           // qu'un outil lent travaille). Posé ICI et non dans `pushGenToolAck`,
           // que `onToolAcks` appelle aussi — les acks d'outils INTERNES qui y
           // transitent ont déjà répondu, et les marquer en attente serait faux.
-          markEarlyAckPending(entry, node, args);
+          // Même raison ici : seul le dernier, celui de l'appel en vol, attend.
+          if (i === pending.length - 1) markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
-        }
+        });
       },
       onToolAcks: ({ sink } = {}) => {
         applyEarlyAckError(earlyRendered);
@@ -930,13 +932,13 @@ async function driveAgentConversation(gen, apiMessages, tools) {
         drainToolBlocks(sink);
       },
       onEnrichLastAck: (payload) => {
-        const isMcp = payload && payload.isMcp;
+        const early = payload && payload.early;
         const fields = ackEnrichmentFields(payload);
         // Un ack MCP a déjà QUITTÉ la file du tour (drainé par onEarlyAcks) :
         // l'enrichir par updateLastPendingToolAck viserait une file vide, et
         // args/result n'atteindraient jamais l'entrée persistée — c'est ce qui
         // privait les fils d'agent de la loupe de l'inspecteur, pendant ET après.
-        if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
+        if (early) enrichLastEarlyAck(earlyRendered, fields);
         else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
       },
       // Interjections DANS le fil d'un agent (X-1f). Le lot X-1e câblait ici
@@ -989,20 +991,6 @@ async function driveAgentConversation(gen, apiMessages, tools) {
           gen.agentTerminalStatus = gen.agentExhausted ? 'exhausted'
             : (finishReason === 'aborted' ? 'stopped' : 'done');
         }
-      },
-      // Halte (ask_confirmation) : impossible pour un agent, l'outil n'est pas
-      // dans son payload (toolDefinitions n'ajoute ASK_CONFIRMATION_DEF que
-      // sans liste blanche). Le hook reste, par symétrie : s'il tournait quand
-      // même, la question doit atterrir dans le fil de l'agent et non produire
-      // un overlay modal sur la conversation affichée.
-      onHalt: (leadIn, question) => {
-        sawFinal = true;
-        const text = [leadIn, question].map(s => (s || '').trim()).filter(Boolean).join('\n\n');
-        const msg = { role: 'assistant', content: text, model: gen.model, ts: Date.now() };
-        if (gen.serverName) msg.server = gen.serverName;
-        pushGenMessage(gen, msg, 'final');
-        persistGeneration(gen);
-        if (!gen.agentTerminalStatus) gen.agentTerminalStatus = 'done';
       },
       onError: () => { gen.agentError = true; },
     });
@@ -1319,16 +1307,18 @@ async function driveDetachedConversation(gen, apiMessages) {
       onEarlyAcks: ({ args, sink } = {}) => {
         // File du tour de CETTE boucle (AZ-0a), jamais une file partagée.
         const liveBlocks = pendingToolBlockCount(sink);
-        for (const ack of drainToolAcks(sink)) {
+        const pending = drainToolAcks(sink);
+        pending.forEach((ack, i) => {
           const { entry, node } = pushGenToolAck(gen, ack, liveBlocks);
           // Appel parti, réponse pas encore là : loupe immédiate, et fiche
           // portant DÉJÀ les arguments (c'est ce qu'on vient y lire pendant
           // qu'un outil lent travaille). Posé ICI et non dans `pushGenToolAck`,
           // que `onToolAcks` appelle aussi — les acks d'outils INTERNES qui y
           // transitent ont déjà répondu, et les marquer en attente serait faux.
-          markEarlyAckPending(entry, node, args);
+          // Même raison ici : seul le dernier, celui de l'appel en vol, attend.
+          if (i === pending.length - 1) markEarlyAckPending(entry, node, args);
           earlyRendered.push({ ack, entry, node });
-        }
+        });
         applyStepLabels(gen);
       },
       onToolAcks: ({ sink } = {}) => {
@@ -1339,14 +1329,26 @@ async function driveDetachedConversation(gen, apiMessages) {
         applyStepLabels(gen);
       },
       onEnrichLastAck: (payload) => {
-        const isMcp = payload && payload.isMcp;
+        const early = payload && payload.early;
         const fields = ackEnrichmentFields(payload);
         // Un ack MCP a déjà QUITTÉ la file du tour (onEarlyAcks l'a drainé) :
         // l'enrichir par updateLastPendingToolAck viserait une file vide, et
         // args/result n'atteindraient jamais l'entrée persistée — c'est ce qui
-        // privait les fils d'agent de la loupe de l'inspecteur.
-        if (isMcp) enrichLastEarlyAck(earlyRendered, fields);
+        // privait les fils d'agent de la loupe de l'inspecteur. Même chemin
+        // pour l'ack d'une question à l'utilisateur (AZ-0).
+        if (early) enrichLastEarlyAck(earlyRendered, fields);
         else updateLastPendingToolAck(fields, undefined, payload && payload.sink);
+      },
+      // Question à l'utilisateur (ask_confirmation, AZ-0) : un parent réveillé
+      // est une conversation racine, l'outil y est exposé. Même geste qu'à
+      // l'écran (main.js) : champs d'un appel servi, résultat provisoire, fil
+      // écrit — rechargée pendant l'attente, la conversation reste rejouable.
+      onQuestionPosed: (payload) => {
+        const last = earlyRendered[earlyRendered.length - 1];
+        if (!last) return;
+        Object.assign(last.entry, ackEnrichmentFields(payload));
+        refreshAckInspectAffordance(last.node, last.entry);
+        persistGeneration(gen);
       },
       // File d'interjections : état d'ÉCRAN, jamais drainée par une génération
       // détachée (docs/generations.md).
@@ -1377,17 +1379,6 @@ async function driveDetachedConversation(gen, apiMessages) {
         pushGenMessage(gen, msg, 'final');
         persistGeneration(gen);
         maybeTitle(gen);
-      },
-      onHalt: (leadIn, question) => {
-        // La question reste DANS LE FIL (message assistant persisté) : revenir
-        // sur la conversation la montre, et y répondre reprend le fil. Aucune
-        // carte de confirmation — c'est un overlay MODAL, et sa réponse partirait
-        // sur la conversation AFFICHÉE (docs/generations.md).
-        const text = [leadIn, question].map(s => (s || '').trim()).filter(Boolean).join('\n\n');
-        const msg = { role: 'assistant', content: text, model: gen.model, ts: Date.now() };
-        if (gen.serverName) msg.server = gen.serverName;
-        pushGenMessage(gen, msg, 'final');
-        persistGeneration(gen);
       },
       onError: () => {},
     });

@@ -522,8 +522,8 @@ HTML, ou à la synchro multi-onglets.
     (`[{type:'text',text},{type:'image_url',image_url:{url:'data:<mime>;base64,…'}}]`,
     une part par image, `buildAttachedMessageContent` — resources.js, pure)
     **seulement le tour où il est attaché**. Une fois ce tour terminé — fin
-    normale (`onFinal`), tour avorté (`AbortController`, `aborted: true`) ou
-    halte (`onHalt`, ask_confirmation) —, `rewriteAttachedUserMessage` (main.js)
+    normale (`onFinal`) ou tour avorté (`AbortController`, `aborted: true`) —,
+    `rewriteAttachedUserMessage` (main.js)
     mute en place ce message : son `content` (tableau de parts) devient une
     **string** = les parts texte concaténées + **une ligne de descripteur par
     attachment `kind:'image'`** du message (`collapseAttachedMessageContent`,
@@ -549,7 +549,7 @@ HTML, ou à la synchro multi-onglets.
     **Réécriture idempotente** (`collapseAttachedMessageContent` : si `content`
     est déjà une string, no-op) : `rewriteAttachedUserMessage` peut être rejouée
     sans effet, ce qui couvre le cas où plusieurs points d'appel (onFinal,
-    onHalt, filet de sécurité en tête de `dispatchSend`) s'exécuteraient sur le
+    filet de sécurité en tête de `dispatchSend`) s'exécuteraient sur le
     même message. **Chemin d'abort** : `onFinal` est appelé par `runConversation`
     aussi bien en fin normale qu'après un abort volontaire (`result.aborted`,
     piège 10) — un seul point d'implémentation dans `onFinal` couvre les deux.
@@ -576,8 +576,8 @@ HTML, ou à la synchro multi-onglets.
     sont reportés tels quels sur le message réécrit (l'édition du texte ne touche
     jamais la liste) et le `content` repart en parts/blocs fencés/descripteurs
     via `buildOutgoingContentForAttachments`, le même chemin que l'envoi initial.
-    Le collapse existant n'a rien de spécifique à faire : `onFinal`/`onHalt`
-    reciblent **le dernier index user**, qui est le message édité après
+    Le collapse existant n'a rien de spécifique à faire : `onFinal`
+    recible **le dernier index user**, qui est le message édité après
     troncature, et le filet de `dispatchSend` l'épargne délibérément. Byte-stable
     (descripteurs re-générés depuis les champs FIGÉS de `att`, jamais depuis les
     octets) ; pas de coût KV nouveau (la troncature invalide déjà à partir de ce
@@ -809,7 +809,7 @@ HTML, ou à la synchro multi-onglets.
     image→descripteur ne se fait **jamais entre deux appels d'une même boucle
     d'outils**. Le payload `apiMessages` est construit UNE fois avant la boucle
     `runConversation`, puis seulement complété par push ; le collapse
-    (`rewriteAttachedUserMessage`) n'a lieu qu'en `onFinal`/`onHalt`, donc après
+    (`rewriteAttachedUserMessage`) n'a lieu qu'en `onFinal`, donc après
     la fin de l'échange — jamais au milieu d'un groupe de tool calls.
 
     **Corollaire de généralité (lot V-8) : une image PRODUITE par un outil entre

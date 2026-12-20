@@ -290,7 +290,7 @@ ephémères — restent inchangées) : la bibliothèque est le chemin persistant
      `promoteAttachmentToLibrary`, ui.js) — copie immédiate, pas de gate (déjà
      une action utilisateur explicite), l'attachment d'origine reste intact.
   3. **Promotion modèle** via l'outil `miaou__files__promote(ref, description,
-     name?)` — **consent-gated en amont**, voie B (voir ci-dessous). Depuis le
+     name?)` — **sous le mode de la bibliothèque** (lot AZ-2, voir ci-dessous). Depuis le
      lot V, `ref` accepte **deux familles de handle** : `att-N` (pièce jointe du
      tour courant) et `res_<id>` (ressource de session). Cette seconde famille
      ouvre le **dépôt d'un contenu produit par le modèle lui-même** :
@@ -348,42 +348,37 @@ ephémères — restent inchangées) : la bibliothèque est le chemin persistant
   qui dit laquelle est là, depuis `systemMessageParts().libraryForm`.
   Cf. `docs/context-inspector.md`.
   Détail : pitfalls-detail.md, piège 18.
-- **Consentement de la promotion modèle — voie B (décision Cbis-4).** Le
-  primitif halting existant (`ask_confirmation`) n'est **jamais** auto-rappelé
-  par le même outil dans la base actuelle : le modèle l'appelle, obtient
-  « Oui »/« Non » en texte, puis rappelle un AUTRE outil pour exécuter
-  (`memory__create` sur le chemin inféré mémoire, l'action d'une skill après
-  confirmation). La voie A envisagée initialement (généraliser `toolIsHalting`
-  pour que `files__promote` soit lui-même halting-puis-exécutant) aurait
-  introduit un patron inédit, non éprouvé, sur un primitif partagé — écartée
-  après relecture du mécanisme réel. **Voie B retenue** : `files__promote`
-  reste un outil ordinaire (jamais halting), le gate est **doctrinal**
-  (`FILES_DOCTRINE`, tools.js, toujours injectée dans `ROOT_SYSTEM_PROMPT`) —
-  le modèle doit appeler `ask_confirmation` avec un récapitulatif (nom, type,
-  taille, description proposée) avant tout appel à `files__promote`, et
-  rappeler ensuite avec le MÊME `ref`/`description`. Conséquence assumée : le
-  gate repose
-  sur la discipline du modèle, pas sur un verrou technique côté handler —
-  exactement le même modèle de confiance que pour `memory__create` sur le
-  chemin inféré, pas une régression de posture.
-  **Consentement conditionnel (lot V, décision Julien 2026-08-26)** : le gate
-  ne s'applique qu'aux promotions dont le modèle prend l'**initiative**. Quand
-  l'utilisateur vient de demander explicitement le dépôt (« ajoute ça à la
-  bibliothèque »), la demande EST le consentement et le modèle appelle
-  directement `files__promote` — repasser par `ask_confirmation` reviendrait à
-  redemander à l'utilisateur s'il veut ce qu'il vient de demander. La
-  distinction est portée par la skill système `files-promote` (deux cas
-  explicites), pas par le handler : même posture doctrinale que le reste du
-  gate.
+- **Mode de la bibliothèque (lot AZ-2).** Les écritures du modèle — dépôt
+  (`files__promote`), édition par passages (`files__edit`), remplacement
+  complet (`files__write`) — passent par un mode, les trois premiers de `local`
+  (mêmes ids, mêmes noms, `LIBRARY_MODE_IDS`, modes.js) : « Lecture seule »
+  refuse, « Demander » pose une carte (file de questions d'AZ-0), « Fichiers
+  libres » écrit. L'Espace porte un défaut (`libraryMode`, absent = Demander)
+  et un plafond (`libraryMaxMode`, absent = Fichiers libres), gardés par
+  `normalizeSpace` (`normalizeSpaceLibraryModes` : valeurs illisibles retirées,
+  défaut ramené au plafond) et réglés dans l'écran d'Espace (Général compris).
+  Une conversation surcharge le défaut (`conv.libraryMode`, variable d'écran
+  `currentConvLibraryMode` avant le premier envoi), jamais au-dessus du
+  plafond. LA lecture : `libraryModeFor(ctx)` — conversation racine d'un agent,
+  Espace de la GÉNÉRATION (`ctx.spaceId`, jamais l'Espace affiché), relue à
+  chaque appel ; pur `effectiveLibraryMode`. LE point d'écriture :
+  `setLibraryMode(convId, mode | null)`. Le consentement par doctrine (voie B,
+  décision Cbis-4, et son exception « la demande EST le consentement ») a
+  disparu : la carte est bâtie sur les arguments réels de l'appel, il n'y a
+  plus de question `ask_confirmation` avant un dépôt. Un agent ne modifie rien
+  dans la bibliothèque et n'y dépose qu'en Fichiers libres (règle d'AZ-i).
+  Pilule et menu communs avec `local` : voir `docs/tools.md` (« Écritures dans
+  la bibliothèque »).
 - **Suppression** : cascade de suppression de Space purge aussi ses fichiers
   (`getResourcesBySpace` + `deleteResource` par entrée) ; suppression d'une
   conversation ne touche jamais les fichiers d'espace, y compris ceux promus
   depuis elle (copiés, provenance informationnelle via `source`).
-- **Non-goals v1 (bibliothèque)** : pas de suppression/mise à jour de fichier
-  par le modèle (les deux écritures model-side sont la promotion d'une pièce
-  jointe et le dépôt d'une ressource, cf. lot V), pas de partage
-  inter-Space, pas de versioning/dédup/dossiers/tags/renommage, pas de
-  pagination de `files__list`.
+- **Non-goals (bibliothèque)** : pas de suppression de fichier par le modèle
+  (AZ-j) ; la mise à jour par le modèle, longtemps hors champ, existe depuis le
+  lot AZ-2 (`files__edit`, `files__write`, sous le mode). Pas de partage
+  inter-Space, pas de dédup/dossiers/tags, pas de pagination de `files__list`.
+  Les versions (AZ-2) servent le « défaire » des écritures du modèle, pas un
+  historique consultable.
 
 ### Descriptions de fichiers (lot Cbis-5)
 

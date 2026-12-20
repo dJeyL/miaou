@@ -17,15 +17,16 @@
 //      2. ouvert au clic : deux colonnes côte à côte, 680 px
 //      3. hauteur : la colonne de droite = celle du mode, elle ne la pousse pas
 //      4. centré sur le cadre du compositeur, dans la fenêtre, au-dessus de la pilule
-//      5. pliage : 2 racines + « 4 autres racines · tout voir », total « · 6 » ;
+//      5. pliage : 2 racines + « 10 autres racines · tout voir », total « · 12 » ;
 //         2 accords + « 6 autres accords · tout voir », « · 8 »
-//      6. vrai clic sur « tout voir » : panneau ouvert, 6 racines, « replier »,
+//      6. vrai clic sur « tout voir » : panneau ouvert, 12 racines, « replier »,
 //         hauteur inchangée, colonne de droite qui défile
 //      7. vrai clic sur « retirer » : panneau ouvert, 7 accords
 //      8. refermé puis rouvert : replié de nouveau
 //   B. clavier
-//      9. Entrée sur la pilule : focus sur le mode choisi
-//     10. ↓/↑ entre les modes, bouclage ; un seul arrêt de tabulation
+//      9. Entrée sur la pilule : focus sur le mode choisi de la bibliothèque
+//     10. un arrêt de tabulation par groupe ; Tab vers les modes de `local`,
+//         ↓/↑ entre eux, bouclage
 //     11. Tab : interrupteur réseau ; Entrée l'ouvre par la modale, qui rend
 //         ensuite le focus à la pilule
 //     12. Espace sur « tout voir » : déplié, focus gardé (« replier »)
@@ -80,6 +81,9 @@ await page.evaluate(() => {
       { path: '/home/u/dev/api', ceiling: 'sandboxed', max_mode: 'sandboxed', git: { branch: 'main' } },
       { path: '/home/u/dev/site', ceiling: 'ask', max_mode: 'ask', git: { branch: 'main' } },
       { path: '/home/u/docs', ceiling: 'read-only', max_mode: 'read-only', git: null },
+      // Six de plus depuis AZ-2 : la section de la bibliothèque allonge la colonne
+      // de gauche, et six racines dépliées tenaient sans défiler (point 6).
+      ...[1, 2, 3, 4, 5, 6].map((n) => ({ path: '/home/u/dev/extra-' + n, ceiling: 'ask', max_mode: 'ask', git: null })),
     ],
     modes: ['read-only', 'ask', 'accept-edits', 'sandboxed', 'unrestricted'],
     dangerous_modes: true,
@@ -186,19 +190,23 @@ check('4. au-dessus de la pilule', g.menu.b <= g.pill.t, { menuBottom: g.menu.b,
 let p = await panel();
 check('5. racines pliées : deux montrées', p.roots === 2, p.roots);
 check('5. accords pliés : deux montrés', p.grants === 2, p.grants);
-check('5. liens « tout voir »', JSON.stringify(p.more) === JSON.stringify(['4 autres racines · tout voir', '6 autres accords · tout voir']), p.more);
-check('5. totaux dans les titres', p.secs.includes('Racines · 6') && p.secs.includes('Accords «\u00a0toujours\u00a0» · 8'), p.secs);
+check('5. liens « tout voir »', JSON.stringify(p.more) === JSON.stringify(['10 autres racines · tout voir', '6 autres accords · tout voir']), p.more);
+check('5. totaux dans les titres', p.secs.includes('Racines · 12') && p.secs.includes('Accords «\u00a0toujours\u00a0» · 8'), p.secs);
 
 const heightBefore = g.menu.h;
 await clickCenter(menuSel + ' [data-kb="more:roots"]');
 await page.waitForTimeout(200);
 p = await panel();
 check('6. vrai clic sur « tout voir » : panneau ouvert', await isOpen());
-check('6. six racines, « replier »', p.roots === 6 && p.more[0] === 'replier', p);
+check('6. douze racines, « replier »', p.roots === 12 && p.more[0] === 'replier', p);
 g = await geo();
 check('6. hauteur inchangée (la colonne du mode la fixe)', Math.abs(g.menu.h - heightBefore) < 1, { before: heightBefore, after: g.menu.h });
 check('6. la colonne de droite défile', g.scroll.sh > g.scroll.ch + 10, g.scroll);
 
+// Douze racines dépliées poussent les accords sous le bas de la colonne qui
+// défile : l'amener à l'écran avant le vrai clic (scrollIntoView du bouton
+// lui-même, ce que ferait l'utilisateur à la molette).
+await page.evaluate((s) => document.querySelector(s + ' .local-grant button').scrollIntoView({ block: 'nearest' }), menuSel);
 await clickCenter(menuSel + ' .local-grant button');
 await page.waitForTimeout(200);
 p = await panel();
@@ -211,7 +219,7 @@ await closed();
 await clickCenter('#composer-local-btn');
 await settled();
 p = await panel();
-check('8. rouvert : replié de nouveau', p.roots === 2 && p.more[0] === '4 autres racines · tout voir', p);
+check('8. rouvert : replié de nouveau', p.roots === 2 && p.more[0] === '10 autres racines · tout voir', p);
 await quietPointer();
 await page.keyboard.press('Escape');
 await closed();
@@ -221,10 +229,19 @@ console.log('\nB. Clavier');
 await page.evaluate(() => document.getElementById('composer-local-btn').focus());
 await page.keyboard.press('Enter');
 await settled();
+// Depuis AZ-2, le panneau ouvre sur la section de la bibliothèque (ses modes
+// portent `.lib-mode`) : le focus va au mode choisi de CE groupe, et chaque
+// groupe de modes a son arrêt de tabulation. Tab passe aux modes de `local`.
 let f = await focusInfo();
-check('9. Entrée sur la pilule : focus sur le mode choisi', f.kb === 'mode:ask', f);
-const stops = await page.evaluate((s) => [...document.querySelectorAll(s + ' .local-mode')].filter((r) => r.tabIndex === 0).length, menuSel);
-check('10. un seul arrêt de tabulation dans les modes', stops === 1, stops);
+check('9. Entrée sur la pilule : focus sur le mode choisi de la bibliothèque', f.kb === 'lib:ask', f);
+const stops = await page.evaluate((s) => {
+  const rows = [...document.querySelectorAll(s + ' .local-mode')].filter((r) => r.tabIndex === 0);
+  return { lib: rows.filter((r) => r.classList.contains('lib-mode')).length, local: rows.filter((r) => !r.classList.contains('lib-mode')).length };
+}, menuSel);
+check('10. un arrêt de tabulation par groupe de modes', stops.lib === 1 && stops.local === 1, stops);
+await page.keyboard.press('Tab');
+f = await focusInfo();
+check('10. Tab : mode choisi de `local`', f.kb === 'mode:ask', f);
 await page.keyboard.press('ArrowDown');
 f = await focusInfo();
 check('10. ↓ : mode suivant', f.kb === 'mode:accept-edits', f);
@@ -254,12 +271,13 @@ await page.keyboard.press('Enter');
 await settled();
 await page.keyboard.press('Tab');
 await page.keyboard.press('Tab');
+await page.keyboard.press('Tab');
 f = await focusInfo();
-check('12. Tab×2 : « tout voir » des racines', f.kb === 'more:roots', f);
+check('12. Tab×3 (bibliothèque, mode, réseau) : « tout voir » des racines', f.kb === 'more:roots', f);
 await page.keyboard.press(' ');
 p = await panel();
 f = await focusInfo();
-check('12. Espace : déplié, focus gardé sur « replier »', p.roots === 6 && f.kb === 'more:roots' && f.text === 'replier', { p, f });
+check('12. Espace : déplié, focus gardé sur « replier »', p.roots === 12 && f.kb === 'more:roots' && f.text === 'replier', { p, f });
 await page.keyboard.press('Tab');
 f = await focusInfo();
 const firstGrantKb = f.kb;
@@ -293,6 +311,17 @@ check('16. Maj+Tab avant le premier : fermé, focus sur la pilule', f.id === 'co
 
 await page.keyboard.press('Enter');
 await settled();
+await page.keyboard.press('ArrowDown');
+await page.keyboard.press('Enter');
+await closed();
+const libMode = await page.evaluate(() => libraryModeOnScreen().mode);
+check('17. bibliothèque : Entrée sur un mode, choisi', libMode === 'accept-edits', libMode);
+await page.evaluate(() => setLibraryMode(currentConvId, null));
+await page.waitForFunction(() => libraryModeOnScreen().mode === 'ask');
+
+await page.keyboard.press('Enter');
+await settled();
+await page.keyboard.press('Tab');
 await page.keyboard.press('ArrowDown');
 await page.keyboard.press('ArrowDown');
 await page.keyboard.press('Enter');

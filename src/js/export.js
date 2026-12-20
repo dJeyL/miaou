@@ -413,6 +413,7 @@ pre.diff-rendered > code { display: none !important; }
    qui ne suit PAS chat/tools/composer.css (piège 22) — règle dédiée ici. */
 .tool-ack-code { margin: 4px 0 2px; padding: 8px 10px; background: var(--code-bg); border: 1px solid var(--border); border-radius: 5px; overflow-x: auto; white-space: pre; }
 .tool-ack-code code { font-family: var(--mono); font-size: 11px; line-height: 1.5; color: var(--text-2); }
+.tool-trace blockquote.ack-question { margin: 3px 0 4px; padding: 2px 0 2px 10px; border-left: 2px solid var(--border); color: var(--text); white-space: pre-wrap; overflow-wrap: anywhere; font-style: normal; }
 /* Trois paliers (lot N) : replié, .tool-trace ne montre QUE le compteur
    (summary externe) ; ouvert, .tool-trace-toggle apparaît sur la liste
    d'intents (état par défaut du groupe de radios) ; cliquer dessus bascule

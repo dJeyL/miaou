@@ -47,6 +47,8 @@ const ACK_COPY_FIELDS = [
   'appendedLen',                          // lot Y — caractères AJOUTÉS, distincts de `size` (total après ajout) ;
                                           // porté par resource_appended ET par l'ack js_eval d'un run avec output_handle
   'outputHandle',                         // js__eval + output_handle (lot Y) — ressource res_… qu'un emit() a alimentée
+  'editsCount',                           // lot AZ-1 — passages remplacés par resource__edit
+  'copiedFrom',                           // lot AZ-1 — source copiée (att-N, alias, skill:<slug>) quand resource__edit crée une copie
   'attId',                                // pièces jointes (recall_attachment)
   'recordId',                             // X-1d — id de record d'un rappel : IDENTITÉ, là où (attId, convId)
                                           // est un couple ambigu dès qu'un agent rappelle un fichier de son
@@ -101,6 +103,15 @@ const ACK_COPY_FIELDS = [
   'searchEngine',                         // moteur qui a répondu à une recherche MCP (`_meta["miaou/search"].engine` de
                                           // search/image_search), assaini par searchEngineFromResult. Affichage seul,
                                           // hors émission comme webMeta.
+  'libraryWrite',                         // lot AZ-2 — écriture du modèle dans la bibliothèque : {op, fileId, versionId,
+                                          // shaAfter}. Sert « défaire » (library.js). Hors émission comme localWrite.
+  'libraryRestore',                       // lot AZ-2 — geste de l'utilisateur sur cette écriture : {state: 'undone', at,
+                                          // versionId, shaAfter} ou {state: 'redone', at}. Hors émission.
+  'libraryDiff',                          // lot AZ-2 — diff unifié de l'écriture (lineDiffUnified, plafonné à 64 000
+                                          // caractères), rendu par l'inspecteur comme localDiff. Hors émission.
+  'question', 'answer', 'answerText',    // AZ-0 — question posée à l'utilisateur (ask_confirmation, user_question) : texte
+                                          // de la question, issue (yes, no, text, stopped, reloaded) et réponse libre. Affichage
+                                          // et exports, hors émission (le modèle relit args et result).
   'args', 'result', 'ts', 'group', 'assistantText',   // réinjection cross-turn
   'errorCode', 'authorizationUrl', 'upstream', 'mcpServer',
                                           // campagne AB — refus d'autorisation d'un serveur MCP. Persistés
@@ -122,7 +133,7 @@ const ACK_COPY_FIELDS = [
 function ackEnrichmentFields(p) {
   const src = p || {};
   const fields = {};
-  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine', 'approval', 'allAccepted', 'localWrite', 'localShell', 'localDiff', 'localGitDiff'];
+  const names = ['name', 'args', 'result', 'ts', 'group', 'assistantText', 'webMeta', 'searchEngine', 'approval', 'allAccepted', 'localWrite', 'localShell', 'localDiff', 'localGitDiff', 'answer', 'answerText', 'libraryWrite', 'libraryDiff', 'editsCount'];
   for (const n of names) if (src[n] != null) fields[n] = src[n];
   return fields;
 }
@@ -615,7 +626,10 @@ function ackDownloadTarget(m) {
   // l'appel (contrairement à docs__pack/docs__extract, qui laissent _storeBlock
   // pousser un resource_stored porteur du bouton), donc sans lui la ressource
   // complétée n'aurait aucune affordance de téléchargement.
-  if (kind === 'resource_stored' || kind === 'resource_presented' || kind === 'resource_appended') {
+  // resource_edited (lot AZ-1) : même raison, seul ack de son appel ; sur une
+  // copie, `id` est la NOUVELLE res_ (c'est elle qu'on télécharge).
+  if (kind === 'resource_stored' || kind === 'resource_presented' || kind === 'resource_appended' ||
+      kind === 'resource_edited') {
     return m.id ? { by: 'resource', id: m.id, name, mime } : null;
   }
   if (kind === 'attachment_recalled') {
@@ -3869,6 +3883,24 @@ function _truncMd(s, max) {
   return s.length > max ? s.slice(0, max) + '...' : s;
 }
 
+// Libellé d'un ack `user_question` (ask_confirmation, AZ-0), partagé par le
+// fil (ACK_KINDS, acks.js) et les deux exports. En attente (`pending`, drapeau
+// volatil de l'appel en vol), « Question » seul : la réponse provisoire posée
+// pour un rechargement (`reloaded`) n'est pas encore vraie. Texte affiché :
+// insécable devant les deux-points. Pur.
+const USER_QUESTION_ANSWER_LABELS = {
+  yes: 'réponse\u00a0: oui',
+  no: 'réponse\u00a0: non',
+  text: 'réponse libre',
+  stopped: 'abandonnée',
+  reloaded: 'restée sans réponse',
+};
+function userQuestionAckLabel(m) {
+  const a = m && !m.pending && Object.prototype.hasOwnProperty.call(USER_QUESTION_ANSWER_LABELS, m.answer)
+    ? USER_QUESTION_ANSWER_LABELS[m.answer] : '';
+  return 'Question' + (a ? ' · ' + a : '');
+}
+
 // Représentation textuelle d'un appel d'outil pour l'export (un seul ack,
 // déjà enrichi : args/result présents). `m.name` peut être préfixé
 // (`miaou__memory__create`) ou breadcrumb distant (`server__tool`) — affiché tel quel.
@@ -3880,11 +3912,20 @@ function _formatToolCallMd(m) {
   if (m.localRestore && m.localRestore.state === 'undone' && typeof localRestoreDoneText === 'function') {
     lines.push('   Défait par l\'utilisateur (' + localRestoreDoneText(m.localRestore).replace(/^défait · /, '') + ')');
   }
+  if (m.libraryRestore && m.libraryRestore.state === 'undone') lines.push('   Défait par l\'utilisateur');
   if (m.args != null) lines.push('   Arguments : `' + _truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX) + '`');
   if (ackIsError(m)) {
     lines.push('   Résultat (erreur) : `' + _truncMd(m.result, EXPORT_RESULT_MAX) + '`');
   } else if (m.result != null) {
     lines.push('   Résultat : `' + _truncMd(m.result, EXPORT_RESULT_MAX) + '`');
+  }
+  // Question à l'utilisateur (AZ-0) : la question et la réponse libre EN
+  // ENTIER — les Arguments et le Résultat ci-dessus sont tronqués, une question
+  // longue y serait coupée.
+  if (m.kind === 'user_question') {
+    lines.push('   ' + userQuestionAckLabel(m));
+    if (m.question) lines.push('   Question\u00a0: ' + String(m.question).replace(/\r?\n/g, ' '));
+    if (m.answer === 'text' && m.answerText) lines.push('   Réponse libre\u00a0: «\u00a0' + String(m.answerText).replace(/\r?\n/g, ' ') + '\u00a0»');
   }
   if (m.kind === 'resource_presented') {
     const name = _truncMd(m.resourceName || m.id || '?', EXPORT_RESNAME_MAX);
@@ -3976,6 +4017,7 @@ function _formatToolCallHtml(m) {
   if (m.localRestore && m.localRestore.state === 'undone' && typeof localRestoreDoneText === 'function') {
     lines.push('<br>Défait par l\'utilisateur (' + escHtml(localRestoreDoneText(m.localRestore).replace(/^défait · /, '')) + ')');
   }
+  if (m.libraryRestore && m.libraryRestore.state === 'undone') lines.push('<br>Défait par l\'utilisateur');
   if (m.args != null) {
     lines.push('<br>Arguments : <code>' + escHtml(_truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX)) + '</code>');
   }
@@ -3983,6 +4025,15 @@ function _formatToolCallHtml(m) {
     lines.push('<br>Résultat (erreur) : <code>' + escHtml(_truncMd(m.result, EXPORT_RESULT_MAX)) + '</code>');
   } else if (m.result != null) {
     lines.push('<br>Résultat : <code>' + escHtml(_truncMd(m.result, EXPORT_RESULT_MAX)) + '</code>');
+  }
+  // Question à l'utilisateur (AZ-0) : en entier, comme en Markdown. Question
+  // d'origine modèle, réponse d'origine utilisateur : escHtml (piège 21).
+  if (m.kind === 'user_question') {
+    lines.push('<br>' + escHtml(userQuestionAckLabel(m)));
+    if (m.question) lines.push('<br>Question\u00a0:<blockquote class="ack-question">' + escHtml(String(m.question)) + '</blockquote>');
+    if (m.answer === 'text' && m.answerText) {
+      lines.push('Réponse libre\u00a0:<blockquote class="ack-question">' + escHtml(String(m.answerText)) + '</blockquote>');
+    }
   }
   if (m.kind === 'resource_presented') {
     const name = escHtml(_truncMd(m.resourceName || m.id || '?', EXPORT_RESNAME_MAX));
@@ -7084,4 +7135,291 @@ function tipShowDelay(state, now) {
 const TIP_MODIFIER_KEYS = ['Shift', 'Control', 'Alt', 'Meta'];
 function tipKeyHides(key) {
   return TIP_MODIFIER_KEYS.indexOf(key) < 0;
+}
+
+// ── SHA-256 ──────────────────────────────────────────────────────────────────
+//
+// En JS pur et SYNCHRONE, pour les mêmes raisons qui écartent `crypto.subtle`
+// de `fnv1aBytes` (docs.js) : pas de secure context en `file://` partout, API
+// asynchrone injoignable depuis le runner QuickJS. Ici la propriété
+// cryptographique est exigée par la spec (empreinte publiée par le serveur),
+// donc pas de raccourci vers un hash maison. Une skill pèse au plus 16 Mio
+// (borne de la spec) : un passage linéaire suffit. Déplacée de mcp-skills.js
+// (lot AZ-1) : les empreintes de ressources (en-tête des lectures, garde de
+// `resource__edit`) en ont besoin, et ce fichier est chargé le premier. Mesuré
+// sous V8 : ≈ 110 Mo/s ; la fonction copie le message dans un tampon complété,
+// la mémoire double donc le temps du calcul.
+
+const SHA256_K = [
+  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
+];
+
+// Empreinte SHA-256 d'une suite d'octets (Uint8Array, ou tableau d'entiers),
+// en 64 caractères hexadécimaux minuscules.
+function sha256Hex(bytes) {
+  const src = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes || []);
+  const len = src.length;
+  // Message complété : 0x80, des zéros, puis la longueur en BITS sur 64 bits
+  // gros-boutiste. Une longueur en octets tient sous 2^53 : la moitié haute
+  // se calcule par division, jamais par un décalage qui tronquerait à 32 bits.
+  const total = Math.ceil((len + 9) / 64) * 64;
+  const m = new Uint8Array(total);
+  m.set(src);
+  m[len] = 0x80;
+  const hi = Math.floor(len / 0x20000000);
+  const lo = (len * 8) >>> 0;
+  m[total - 8] = hi >>> 24; m[total - 7] = (hi >>> 16) & 0xff; m[total - 6] = (hi >>> 8) & 0xff; m[total - 5] = hi & 0xff;
+  m[total - 4] = lo >>> 24; m[total - 3] = (lo >>> 16) & 0xff; m[total - 2] = (lo >>> 8) & 0xff; m[total - 1] = lo & 0xff;
+
+  let h0 = 0x6a09e667, h1 = 0xbb67ae85, h2 = 0x3c6ef372, h3 = 0xa54ff53a;
+  let h4 = 0x510e527f, h5 = 0x9b05688c, h6 = 0x1f83d9ab, h7 = 0x5be0cd19;
+  const w = new Array(64);
+  for (let off = 0; off < total; off += 64) {
+    for (let i = 0; i < 16; i++) {
+      const j = off + i * 4;
+      w[i] = ((m[j] << 24) | (m[j + 1] << 16) | (m[j + 2] << 8) | m[j + 3]) | 0;
+    }
+    for (let i = 16; i < 64; i++) {
+      const a = w[i - 15], b = w[i - 2];
+      const s0 = ((a >>> 7) | (a << 25)) ^ ((a >>> 18) | (a << 14)) ^ (a >>> 3);
+      const s1 = ((b >>> 17) | (b << 15)) ^ ((b >>> 19) | (b << 13)) ^ (b >>> 10);
+      w[i] = (w[i - 16] + s0 + w[i - 7] + s1) | 0;
+    }
+    let a = h0, b = h1, c = h2, d = h3, e = h4, f = h5, g = h6, h = h7;
+    for (let i = 0; i < 64; i++) {
+      const S1 = ((e >>> 6) | (e << 26)) ^ ((e >>> 11) | (e << 21)) ^ ((e >>> 25) | (e << 7));
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + SHA256_K[i] + w[i]) | 0;
+      const S0 = ((a >>> 2) | (a << 30)) ^ ((a >>> 13) | (a << 19)) ^ ((a >>> 22) | (a << 10));
+      const maj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + maj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0;
+      d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    h0 = (h0 + a) | 0; h1 = (h1 + b) | 0; h2 = (h2 + c) | 0; h3 = (h3 + d) | 0;
+    h4 = (h4 + e) | 0; h5 = (h5 + f) | 0; h6 = (h6 + g) | 0; h7 = (h7 + h) | 0;
+  }
+  let out = '';
+  for (const v of [h0, h1, h2, h3, h4, h5, h6, h7]) out += ('00000000' + (v >>> 0).toString(16)).slice(-8);
+  return out;
+}
+
+// ── Édition par passages (lot AZ-1) ──────────────────────────────────────────
+//
+// Réimplémentation du contrat d'`edit` du serveur `local` (miaou-mcp-servers,
+// servers/mcp_local/fswrite.py : `_edit_entries` puis `plan_edit`), sur un texte
+// DÉJÀ décodé : chaque `old` est jugé contre le texte LU, jamais contre le
+// résultat d'une entrée précédente (c'est ce qui garde l'ancre : le modèle a lu
+// ce qu'il remplace), d'où le refus des chevauchements, qui n'ont pas d'ordre.
+// Les deux implémentations jouent la même table de vecteurs
+// (tests/vectors/edit-vectors.json, copiée dans miaou-mcp-servers, F8 d'AZ-1) :
+// un écart de contrat rougit d'un côté au moins.
+//
+// Écarts assumés : pas de repli latin-1 (MIAOU ne lit pas le latin-1 comme du
+// texte), et l'indice « sans les numéros de ligne que read ajoute » devient
+// « sans l'en-tête de la lecture » (files__read ne numérote pas, il précède le
+// texte d'une ligne d'en-tête que le modèle pourrait recopier).
+const EDITS_MAX = 50;   // même valeur que `local`
+const EDIT_NUL_REFUSED = 'caractère nul (U+0000) refusé : seul du texte s\'écrit';
+// En-tête de lecture recopié dans un `old` (textReadHeader : « <handle> · … »).
+const EDIT_HEADER_HINT_RE = /^(?:file-|att-|res_|skill:)\S* · /;
+
+// Occurrences NON chevauchantes de `needle` dans `hay` (comme str.count de Python).
+function countOccurrences(hay, needle) {
+  let n = 0;
+  let at = hay.indexOf(needle);
+  while (at !== -1) { n++; at = hay.indexOf(needle, at + needle.length); }
+  return n;
+}
+
+// Rend { ok: true, text, count, spans } ou { ok: false, message }. `name` est le
+// nom affiché du fichier (« notes.md »), cité dans les refus. `spans` : positions
+// [début, fin) des passages remplacés dans le texte LU, triées — le générateur
+// de hunks d'AZ-2 en a besoin et seul le noyau les connaît. Pure.
+function applyTextEdits(text, edits, name) {
+  const where = '« ' + String(name || 'fichier') + ' »';
+  if (!Array.isArray(edits) || !edits.length) {
+    return { ok: false, message: 'edits vide : au moins un remplacement {old, new}.' };
+  }
+  if (edits.length > EDITS_MAX) {
+    return { ok: false, message: 'edits : ' + edits.length + ' remplacements, ' + EDITS_MAX + ' au plus par appel.' };
+  }
+  let entries = edits.map((e, i) => ({
+    label: 'edits[' + i + '] : ',
+    old: e && typeof e === 'object' ? e.old : undefined,
+    neu: e && typeof e === 'object' ? e.new : undefined,
+  }));
+  for (const en of entries) {
+    if (typeof en.old !== 'string' || typeof en.neu !== 'string') {
+      return { ok: false, message: en.label + 'old et new : texte attendu.' };
+    }
+    if (en.old === '') {
+      return { ok: false, message: en.label + 'old vide : un passage à remplacer est requis (pour réécrire tout le texte, crée une nouvelle ressource).' };
+    }
+    if (en.old === en.neu) return { ok: false, message: en.label + 'old et new identiques : aucun changement.' };
+    if (en.neu.indexOf('\u0000') !== -1) return { ok: false, message: en.label + EDIT_NUL_REFUSED + '.' };
+  }
+  let src = String(text == null ? '' : text);
+  const lf = (src.match(/\n/g) || []).length;
+  const crlf = (src.match(/\r\n/g) || []).length;
+  const crlfOnly = crlf > 0 && lf === crlf;
+  if (crlfOnly) {
+    src = src.split('\r\n').join('\n');
+    entries = entries.map(en => ({ label: en.label, old: en.old.split('\r\n').join('\n'), neu: en.neu.split('\r\n').join('\n') }));
+  }
+  const spans = [];
+  for (const en of entries) {
+    const count = countOccurrences(src, en.old);
+    if (count === 0) {
+      const hint = EDIT_HEADER_HINT_RE.test(en.old) ? ' (sans l\'en-tête que donne la lecture)' : '';
+      return { ok: false, message: en.label + 'old introuvable dans ' + where + hint +
+        ' : recopie le texte exact' + (entries.length > 1 ? ' tel que lu, pas après les remplacements précédents' : '') + '.' };
+    }
+    if (count > 1) {
+      return { ok: false, message: en.label + 'old apparaît ' + count + ' fois dans ' + where + ' : élargis-le pour qu\'il soit unique.' };
+    }
+    const start = src.indexOf(en.old);
+    spans.push({ start, end: start + en.old.length, neu: en.neu, label: en.label });
+  }
+  spans.sort((a, b) => a.start - b.start);
+  for (let i = 1; i < spans.length; i++) {
+    if (spans[i].start < spans[i - 1].end) {
+      return { ok: false, message: spans[i - 1].label.replace(/ : $/, '') + ' et ' + spans[i].label.replace(/ : $/, '') +
+        ' se chevauchent dans ' + where + ' : réunis-les en une seule entrée.' };
+    }
+  }
+  let out = '';
+  let at = 0;
+  for (const sp of spans) { out += src.slice(at, sp.start) + sp.neu; at = sp.end; }
+  out += src.slice(at);
+  if (crlfOnly) out = out.split('\n').join('\r\n');
+  return { ok: true, text: out, count: spans.length, spans: spans.map(sp => [sp.start, sp.end]) };
+}
+
+// ── Diff de lignes (lot AZ-2) ─────────────────────────────────────────────────
+// Cartes et acks d'une écriture dans la bibliothèque : édition par passages et
+// remplacement complet produisent le même diff unifié, lu ensuite par
+// parseUnifiedDiff et rendu par le chemin des cartes de `local`. Myers
+// (O((N+M)·D)) après retrait du préfixe et du suffixe communs ; au-delà de
+// `LINE_DIFF_MAX_D` lignes de différence, ou de `LINE_DIFF_MAX_LINES` lignes
+// d'un côté, pas de diff (null) : la carte retombe sur un résumé. Le texte est
+// coupé à `LINE_DIFF_CAP` caractères avec la notice que reconnaît
+// LOCAL_CARD_DIFF_CUT_RE (même plafond que le serveur `local`).
+const LINE_DIFF_MAX_D = 2000;
+const LINE_DIFF_MAX_LINES = 50000;
+const LINE_DIFF_CAP = 64000;
+const LINE_DIFF_CONTEXT = 3;
+
+// Lignes d'un texte, la dernière marquée si elle n'a pas de fin de ligne
+// (comparée avec sa marque : « \ No newline at end of file »). Pure.
+function _diffLines(text) {
+  const t = String(text == null ? '' : text);
+  if (!t) return [];
+  const out = t.split('\n');
+  if (out[out.length - 1] === '') out.pop();
+  else out[out.length - 1] += '\u0000';
+  return out;
+}
+
+// Script d'édition de Myers entre deux tableaux de lignes : liste de
+// { op: ' '|'-'|'+', a, b } (indices dans chaque côté), ou null si D dépasse
+// `maxD`. Pure.
+function _myersScript(A, B, maxD) {
+  const N = A.length, M = B.length, max = N + M;
+  const off = max + 1;
+  let v = new Int32Array(2 * max + 3);
+  const trace = [];
+  let found = -1;
+  for (let d = 0; d <= Math.min(max, maxD); d++) {
+    trace.push(v.slice());
+    for (let k = -d; k <= d; k += 2) {
+      let x = (k === -d || (k !== d && v[off + k - 1] < v[off + k + 1])) ? v[off + k + 1] : v[off + k - 1] + 1;
+      let y = x - k;
+      while (x < N && y < M && A[x] === B[y]) { x++; y++; }
+      v[off + k] = x;
+      if (x >= N && y >= M) { found = d; break; }
+    }
+    if (found >= 0) break;
+  }
+  if (found < 0) return null;
+  const ops = [];
+  let x = N, y = M;
+  for (let d = found; d > 0; d--) {
+    const pv = trace[d];
+    const k = x - y;
+    const prevK = (k === -d || (k !== d && pv[off + k - 1] < pv[off + k + 1])) ? k + 1 : k - 1;
+    const px = pv[off + prevK], py = px - prevK;
+    while (x > px && y > py) { x--; y--; ops.push({ op: ' ', a: x, b: y }); }
+    if (x === px) { y--; ops.push({ op: '+', a: x, b: y }); }
+    else { x--; ops.push({ op: '-', a: x, b: y }); }
+  }
+  while (x > 0 && y > 0) { x--; y--; ops.push({ op: ' ', a: x, b: y }); }
+  return ops.reverse();
+}
+
+// Diff unifié de deux textes : { diff, cut } (`cut` : texte coupé au plafond),
+// ou null quand il n'y a rien à montrer (identiques) ou que le calcul passerait
+// les bornes (`tooBig: true` alors). `name` : nom du fichier, en en-tête. Pure.
+function lineDiffUnified(name, before, after, opts) {
+  const o = opts || {};
+  const ctx = o.context != null ? o.context : LINE_DIFF_CONTEXT;
+  const cap = o.cap != null ? o.cap : LINE_DIFF_CAP;
+  const A = _diffLines(before), B = _diffLines(after);
+  if (A.length > LINE_DIFF_MAX_LINES || B.length > LINE_DIFF_MAX_LINES) return { tooBig: true };
+  let pre = 0;
+  while (pre < A.length && pre < B.length && A[pre] === B[pre]) pre++;
+  let suf = 0;
+  while (suf < A.length - pre && suf < B.length - pre && A[A.length - 1 - suf] === B[B.length - 1 - suf]) suf++;
+  const midA = A.slice(pre, A.length - suf), midB = B.slice(pre, B.length - suf);
+  if (!midA.length && !midB.length) return null;
+  const mid = _myersScript(midA, midB, o.maxD != null ? o.maxD : LINE_DIFF_MAX_D);
+  if (!mid) return { tooBig: true };
+  const ops = [];
+  for (let i = 0; i < pre; i++) ops.push({ op: ' ', a: i, b: i });
+  for (const m of mid) ops.push({ op: m.op, a: m.a + pre, b: m.b + pre });
+  for (let i = 0; i < suf; i++) ops.push({ op: ' ', a: A.length - suf + i, b: B.length - suf + i });
+  // Hunks : changements regroupés avec `ctx` lignes autour, fusionnés quand
+  // leurs contextes se touchent.
+  const changed = [];
+  ops.forEach((m, i) => { if (m.op !== ' ') changed.push(i); });
+  const groups = [];
+  for (const i of changed) {
+    const lo = Math.max(0, i - ctx), hi = Math.min(ops.length - 1, i + ctx);
+    const g = groups[groups.length - 1];
+    if (g && lo <= g.hi + 1) g.hi = Math.max(g.hi, hi);
+    else groups.push({ lo, hi });
+  }
+  const safe = String(name == null ? 'fichier' : name).replace(/[\r\n]+/g, ' ');
+  const out = ['--- a/' + safe, '+++ b/' + safe];
+  const text = l => {
+    const noEol = l.charAt(l.length - 1) === '\u0000';
+    const s = (noEol ? l.slice(0, -1) : l).replace(/\r$/, '');
+    return { s, noEol };
+  };
+  for (const g of groups) {
+    const slice = ops.slice(g.lo, g.hi + 1);
+    const aLines = slice.filter(m => m.op !== '+'), bLines = slice.filter(m => m.op !== '-');
+    const aStart = aLines.length ? aLines[0].a + 1 : (slice[0].a);
+    const bStart = bLines.length ? bLines[0].b + 1 : (slice[0].b);
+    out.push('@@ -' + aStart + ',' + aLines.length + ' +' + bStart + ',' + bLines.length + ' @@');
+    for (const m of slice) {
+      const t = text(m.op === '+' ? B[m.b] : A[m.a]);
+      out.push(m.op + t.s);
+      if (t.noEol) out.push('\\ No newline at end of file');
+    }
+  }
+  let diff = out.join('\n') + '\n';
+  let cut = false;
+  if (diff.length > cap) {
+    diff = diff.slice(0, cap).replace(/\n[^\n]*$/, '\n') + '[diff coupé à ' + cap + ' caractères]\n';
+    cut = true;
+  }
+  return { diff, cut };
 }

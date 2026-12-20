@@ -1,0 +1,482 @@
+{
+ "_comment": [
+  "Vecteurs communs de l'édition par passages : MIAOU (applyTextEdits/editTextRecord, utils.js et resources.js) et le serveur local de miaou-mcp-servers (fswrite.plan_edit) jouent la même table (F8 d'AZ-1).",
+  "Copie à l'identique dans miaou-mcp-servers/tests/vectors/edit-vectors.json ; chaque côté vérifie l'empreinte du fichier contre une constante, une copie modifiée d'un seul côté rougit.",
+  "text = contenu du fichier en UTF-8 ; result = contenu attendu ; refusal = fragment stable du message de refus, commun aux deux implémentations."
+ ],
+ "edits_max": 50,
+ "vectors": [
+  {
+   "name": "remplacement simple",
+   "text": "alpha\nbeta\ngamma\n",
+   "edits": [
+    {
+     "old": "beta",
+     "new": "BETA"
+    }
+   ],
+   "result": "alpha\nBETA\ngamma\n"
+  },
+  {
+   "name": "plusieurs entrées",
+   "text": "un deux trois\n",
+   "edits": [
+    {
+     "old": "un",
+     "new": "1"
+    },
+    {
+     "old": "trois",
+     "new": "3"
+    }
+   ],
+   "result": "1 deux 3\n"
+  },
+  {
+   "name": "ordre inverse des positions",
+   "text": "un deux trois\n",
+   "edits": [
+    {
+     "old": "trois",
+     "new": "3"
+    },
+    {
+     "old": "un",
+     "new": "1"
+    }
+   ],
+   "result": "1 deux 3\n"
+  },
+  {
+   "name": "chaque old jugé contre le texte lu",
+   "text": "ab\n",
+   "edits": [
+    {
+     "old": "a",
+     "new": "b"
+    },
+    {
+     "old": "b",
+     "new": "c"
+    }
+   ],
+   "result": "bc\n"
+  },
+  {
+   "name": "absence, une entrée",
+   "text": "alpha\n",
+   "edits": [
+    {
+     "old": "zeta",
+     "new": "x"
+    }
+   ],
+   "refusal": "introuvable"
+  },
+  {
+   "name": "absence, plusieurs entrées",
+   "text": "alpha beta\n",
+   "edits": [
+    {
+     "old": "alpha",
+     "new": "a"
+    },
+    {
+     "old": "zeta",
+     "new": "x"
+    }
+   ],
+   "refusal": "tel que lu"
+  },
+  {
+   "name": "doublon",
+   "text": "la la\n",
+   "edits": [
+    {
+     "old": "la",
+     "new": "LA"
+    }
+   ],
+   "refusal": "apparaît 2 fois"
+  },
+  {
+   "name": "chevauchement",
+   "text": "abcdef\n",
+   "edits": [
+    {
+     "old": "abcd",
+     "new": "X"
+    },
+    {
+     "old": "cdef",
+     "new": "Y"
+    }
+   ],
+   "refusal": "se chevauchent"
+  },
+  {
+   "name": "contigus non chevauchants",
+   "text": "abcdef\n",
+   "edits": [
+    {
+     "old": "abc",
+     "new": "X"
+    },
+    {
+     "old": "def",
+     "new": "Y"
+    }
+   ],
+   "result": "XY\n"
+  },
+  {
+   "name": "old vide",
+   "text": "abc\n",
+   "edits": [
+    {
+     "old": "",
+     "new": "x"
+    }
+   ],
+   "refusal": "old vide"
+  },
+  {
+   "name": "old et new identiques",
+   "text": "abc\n",
+   "edits": [
+    {
+     "old": "abc",
+     "new": "abc"
+    }
+   ],
+   "refusal": "identiques"
+  },
+  {
+   "name": "NUL dans new",
+   "text": "abc\n",
+   "edits": [
+    {
+     "old": "abc",
+     "new": "a\u0000c"
+    }
+   ],
+   "refusal": "caractère nul (U+0000) refusé"
+  },
+  {
+   "name": "51 entrées",
+   "text": "x\n",
+   "edits": [
+    {
+     "old": "k0",
+     "new": "v0"
+    },
+    {
+     "old": "k1",
+     "new": "v1"
+    },
+    {
+     "old": "k2",
+     "new": "v2"
+    },
+    {
+     "old": "k3",
+     "new": "v3"
+    },
+    {
+     "old": "k4",
+     "new": "v4"
+    },
+    {
+     "old": "k5",
+     "new": "v5"
+    },
+    {
+     "old": "k6",
+     "new": "v6"
+    },
+    {
+     "old": "k7",
+     "new": "v7"
+    },
+    {
+     "old": "k8",
+     "new": "v8"
+    },
+    {
+     "old": "k9",
+     "new": "v9"
+    },
+    {
+     "old": "k10",
+     "new": "v10"
+    },
+    {
+     "old": "k11",
+     "new": "v11"
+    },
+    {
+     "old": "k12",
+     "new": "v12"
+    },
+    {
+     "old": "k13",
+     "new": "v13"
+    },
+    {
+     "old": "k14",
+     "new": "v14"
+    },
+    {
+     "old": "k15",
+     "new": "v15"
+    },
+    {
+     "old": "k16",
+     "new": "v16"
+    },
+    {
+     "old": "k17",
+     "new": "v17"
+    },
+    {
+     "old": "k18",
+     "new": "v18"
+    },
+    {
+     "old": "k19",
+     "new": "v19"
+    },
+    {
+     "old": "k20",
+     "new": "v20"
+    },
+    {
+     "old": "k21",
+     "new": "v21"
+    },
+    {
+     "old": "k22",
+     "new": "v22"
+    },
+    {
+     "old": "k23",
+     "new": "v23"
+    },
+    {
+     "old": "k24",
+     "new": "v24"
+    },
+    {
+     "old": "k25",
+     "new": "v25"
+    },
+    {
+     "old": "k26",
+     "new": "v26"
+    },
+    {
+     "old": "k27",
+     "new": "v27"
+    },
+    {
+     "old": "k28",
+     "new": "v28"
+    },
+    {
+     "old": "k29",
+     "new": "v29"
+    },
+    {
+     "old": "k30",
+     "new": "v30"
+    },
+    {
+     "old": "k31",
+     "new": "v31"
+    },
+    {
+     "old": "k32",
+     "new": "v32"
+    },
+    {
+     "old": "k33",
+     "new": "v33"
+    },
+    {
+     "old": "k34",
+     "new": "v34"
+    },
+    {
+     "old": "k35",
+     "new": "v35"
+    },
+    {
+     "old": "k36",
+     "new": "v36"
+    },
+    {
+     "old": "k37",
+     "new": "v37"
+    },
+    {
+     "old": "k38",
+     "new": "v38"
+    },
+    {
+     "old": "k39",
+     "new": "v39"
+    },
+    {
+     "old": "k40",
+     "new": "v40"
+    },
+    {
+     "old": "k41",
+     "new": "v41"
+    },
+    {
+     "old": "k42",
+     "new": "v42"
+    },
+    {
+     "old": "k43",
+     "new": "v43"
+    },
+    {
+     "old": "k44",
+     "new": "v44"
+    },
+    {
+     "old": "k45",
+     "new": "v45"
+    },
+    {
+     "old": "k46",
+     "new": "v46"
+    },
+    {
+     "old": "k47",
+     "new": "v47"
+    },
+    {
+     "old": "k48",
+     "new": "v48"
+    },
+    {
+     "old": "k49",
+     "new": "v49"
+    },
+    {
+     "old": "k50",
+     "new": "v50"
+    }
+   ],
+   "refusal": "au plus par appel"
+  },
+  {
+   "name": "edits vide",
+   "text": "abc\n",
+   "edits": [],
+   "refusal": "edits vide"
+  },
+  {
+   "name": "CRLF seul, old en LF",
+   "text": "l1\r\nl2\r\nl3\r\n",
+   "edits": [
+    {
+     "old": "l2\nl3",
+     "new": "L2\nL3"
+    }
+   ],
+   "result": "l1\r\nL2\r\nL3\r\n"
+  },
+  {
+   "name": "CRLF seul, old en CRLF",
+   "text": "l1\r\nl2\r\nl3\r\n",
+   "edits": [
+    {
+     "old": "l2\r\nl3",
+     "new": "L2\r\nL3"
+    }
+   ],
+   "result": "l1\r\nL2\r\nL3\r\n"
+  },
+  {
+   "name": "CRLF mêlé, pas de normalisation",
+   "text": "l1\r\nl2\nl3\n",
+   "edits": [
+    {
+     "old": "l2\nl3",
+     "new": "L2\nL3"
+    }
+   ],
+   "result": "l1\r\nL2\nL3\n"
+  },
+  {
+   "name": "CRLF mêlé, old en LF qui traverse un CRLF",
+   "text": "l1\r\nl2\nl3\n",
+   "edits": [
+    {
+     "old": "l1\nl2",
+     "new": "x"
+    }
+   ],
+   "refusal": "introuvable"
+  },
+  {
+   "name": "BOM conservé",
+   "text": "﻿début\nsuite\n",
+   "edits": [
+    {
+     "old": "début",
+     "new": "DÉBUT"
+    }
+   ],
+   "result": "﻿DÉBUT\nsuite\n"
+  },
+  {
+   "name": "old qui couvre tout le texte",
+   "text": "tout\n",
+   "edits": [
+    {
+     "old": "tout\n",
+     "new": "rien\n"
+    }
+   ],
+   "result": "rien\n"
+  },
+  {
+   "name": "new vide (suppression)",
+   "text": "garder ôter garder\n",
+   "edits": [
+    {
+     "old": " ôter",
+     "new": ""
+    }
+   ],
+   "result": "garder garder\n"
+  },
+  {
+   "name": "caractères hors BMP",
+   "text": "chat 🐈 noir\n",
+   "edits": [
+    {
+     "old": "🐈",
+     "new": "🐕"
+    }
+   ],
+   "result": "chat 🐕 noir\n"
+  },
+  {
+   "name": "accents",
+   "text": "café crème\n",
+   "edits": [
+    {
+     "old": "crème",
+     "new": "noir"
+    }
+   ],
+   "result": "café noir\n"
+  }
+ ]
+}

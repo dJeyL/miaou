@@ -177,6 +177,11 @@ describe('pruneOrphanSummaries ne crée rien pour un agent (X-1, étape 2)', fun
 });
 
 describe('validateAgentToolList (X-1, étape 3)', function() {
+  it('ask_confirmation refusé comme un nom inconnu : absent de la liste délégable (AZ-0)', function() {
+    var r = validateAgentToolList(['miaou__ask_confirmation'], agentDelegatableToolNames());
+    expect(r.ok).toBe(false);
+    expect(r.error).toContain('Outil inconnu');
+  });
   var avail = ['miaou__js__eval', 'miaou__conv__get', 'mcp_docs__docs__read'];
   it('défaut : aucun outil', function() {
     expect(validateAgentToolList(undefined, avail)).toEqual({ ok: true, tools: [] });
@@ -797,7 +802,7 @@ describe('toolDefinitions : restriction de payload d\'un agent (X-1, étapes 3-4
   it('sans liste blanche, tout est exposé, ask_confirmation compris', function() {
     var names = toolDefinitions().map(function(d) { return d.function.name; });
     expect(names.indexOf('miaou__agent__spawn') >= 0).toBe(true);
-    expect(names.indexOf('ask_confirmation') >= 0).toBe(true);
+    expect(names.indexOf('miaou__ask_confirmation') >= 0).toBe(true);
   });
   it('avec liste blanche, seuls les outils délégués sont dans le payload', function() {
     // Les outils non délégués sont ABSENTS, pas « appelables et refusés ».

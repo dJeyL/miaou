@@ -34,7 +34,8 @@
 //      pilule ; même préfixe ensuite sans question, autre mot ou commande
 //      composée : question (jugé par le vrai serveur).
 //   G. Marques d'ack (« Bac à sable ») : code non nul en rouge doux, « dépôt
-//      défait » (dépôt « bare » créé par la commande), dépliable sur son chemin ;
+//      défait » (dépôt « bare » créé par la commande ; sous macOS, construit
+//      dans le dossier de travail puis déplacé), dépliable sur son chemin ;
 //      sous macOS, « bloqué » sur une lecture refusée (journal du système, non
 //      exhaustif : sauté si le poste n'a pas de ~/.ssh) ; marques gardées au
 //      rechargement.
@@ -258,7 +259,8 @@ const menu = () => page.evaluate(() => {
     shell: [...m.querySelectorAll('.local-shell span')].map((s) => s.textContent),
     grants: [...m.querySelectorAll('.local-grant')].map((g) => ({ label: g.querySelector('.local-grant-label').textContent,
       globe: !!g.querySelector('.local-grant-net'), tip: g.querySelector('.local-grant-label').getAttribute('data-tip') })),
-    descs: [...m.querySelectorAll('.local-mode .local-mode-desc')].map((d) => d.textContent),
+    // `:not(.lib-mode)` : depuis AZ-2 les modes de la bibliothèque précèdent.
+    descs: [...m.querySelectorAll('.local-mode:not(.lib-mode) .local-mode-desc')].map((d) => d.textContent),
   };
 });
 const openMenu = async () => {
@@ -312,7 +314,10 @@ check('même commande ensuite : sans question (accord)', c === null && (await la
 console.log('\nB. Pilule');
 // ════════════════════════════════════════════════════════════════════════════
 let mn = await openMenu();
-check('sections : modes, réseau, commandes, racines, accords', JSON.stringify(mn.secs) === JSON.stringify(['Mode de cette conversation',
+// Depuis AZ-2, le panneau ouvre sur la section de la bibliothèque, et celle des
+// modes de `local` s'appelle « Fichiers de l'ordinateur » (était « Mode de cette
+// conversation »).
+check('sections : bibliothèque, modes, réseau, commandes, racines, accords', JSON.stringify(mn.secs) === JSON.stringify(['Bibliothèque de l’Espace', 'Fichiers de l’ordinateur',
   'Accès réseau des commandes', 'Commandes', 'Racines', 'Accords «' + NB + 'toujours' + NB + '»']), mn.secs);
 check('interrupteur réseau coupé, libre', mn.net && !mn.net.checked && !mn.net.disabled && !mn.net.locked
   && mn.net.desc === 'Coupé' + NB + ': les commandes ne joignent aucun serveur.', mn.net);
@@ -519,7 +524,12 @@ await page.evaluate(() => newConversation());
 await setLocal({ mode: 'sandboxed', grants: [], network: false });
 const sshDir = path.join(os.homedir(), '.ssh');
 const probeDenial = IS_MAC && existsSync(sshDir);
-const FCMD = 'git init -q --bare nu.git; ' + (probeDenial ? 'ls ' + JSON.stringify(sshDir) + ' >/dev/null 2>&1; ' : '') + 'exit 3';
+// Sous macOS, le profil refuse de CRÉER un `HEAD` sous une racine (S3-3) : un
+// `git init --bare` sur place donne « bloqué » et rien à défaire. Le dépôt est
+// donc construit dans le dossier de travail ($HOME de la commande), où c'est
+// permis, puis déplacé sous la racine : c'est ce déplacement qui est défait.
+const MAKE_BARE = IS_MAC ? 'git init -q --bare "$HOME/nu.git" && mv "$HOME/nu.git" nu.git; ' : 'git init -q --bare nu.git; ';
+const FCMD = MAKE_BARE + (probeDenial ? 'ls ' + JSON.stringify(sshDir) + ' >/dev/null 2>&1; ' : '') + 'exit 3';
 c = await send('bash', { command: FCMD, cwd: repo });
 await waitIdle();
 check('« Bac à sable » : sans question', c === null, c);
@@ -536,7 +546,10 @@ if (probeDenial) {
 }
 const fold = (label) => page.evaluate((l) => {
   const ack = [...document.querySelectorAll('#thread .tool-ack')].pop();
-  [...ack.querySelectorAll(':scope > .ack-local-blocked-tag')].find((b) => b.textContent === l).click();
+  const tags = [...ack.querySelectorAll(':scope > .ack-local-blocked-tag')];
+  const btn = tags.find((b) => b.textContent === l);
+  if (!btn) return { open: false, missing: true, tags: tags.map((b) => b.textContent) };   // un rouge, pas un plantage
+  btn.click();
   const box = ack.querySelector(':scope > .ack-local-blocked');
   return box && box.getClientRects().length > 0
     ? { open: true, items: [...box.querySelectorAll('li')].map((li) => li.textContent), text: box.textContent } : { open: false };
@@ -545,7 +558,7 @@ let f = await fold('dépôt défait');
 check('« dépôt défait » déplié : opération en français, chemin', f.open && f.items.length === 1
   && f.items[0] === 'dépôt git créé, défait' + path.join(repo, 'nu.git'), f);
 f = await fold('dépôt défait');
-check('replié au second clic', !f.open, f);
+check('replié au second clic', !f.missing && !f.open, f);
 if (probeDenial) {
   const lab = (await lastAck()).tags.find((t) => /^bloqué/.test(t));
   f = await fold(lab);

@@ -89,8 +89,11 @@ pas de `fetch` réel sous QuickJS. Les chemins réseau, DOM et la boucle
    tool-ack (icône + label + bouton « annuler ») s'insère dans la bulle ; annuler
    supprime définitivement l'entrée. Persiste au rechargement.
    **Chemin inféré** : mentionner un fait non sollicité → le modèle appelle
-   `ask_confirmation`, background dim, composer actif (texte libre lève le widget).
-   Accepter → `memory__create` + tool-ack. Rejeter → rien écrit.
+   `miaou__ask_confirmation`, carte « MIAOU » au bas du fil, voile posé, composer
+   actif (un message tapé attend la réponse). Oui → `memory__create` + tool-ack
+   dans le MÊME échange, puis la réponse. Non → rien écrit. « Répondre
+   autrement… » → champ libre ; « non, plutôt Y » → `memory__create` avec Y.
+   L'ack « Question · réponse : … » garde la question en entier.
    `memory__update` : tool-ack avec bouton annuler → rétablit le contenu précédent
    (no-op si `prevContent` absent). `memory__delete` : tool-ack avec bouton annuler
    → lève la tombstone.
@@ -230,7 +233,7 @@ Lancer depuis ce projet puis pointer MIAOU sur `http://127.0.0.1:8767/mcp`.
 18. **Préfixage & registre unique** : ouvrir « Voir les outils exposés » → deux
     namespaces, `miaou` (noms nus `memory__create`, …) et `bench` (`echo`,
     `get_image`, …). Dans le payload réseau, les outils internes sont envoyés
-    préfixés `miaou__*`, `ask_confirmation` reste **nu**.
+    préfixés `miaou__*`, `ask_confirmation` compris.
 19. **Délégation effective** : « utilise echo pour répéter "salut" » → le modèle
     appelle `bench__echo`, on va jusqu'à la réponse finale. Seul le bloc **text**
     est réinjecté au modèle (`add`/`dns_lookup` renvoient du texte exploité dans
@@ -1186,8 +1189,8 @@ réelle et l'export restent manuels.
    le modèle travaille encore : ça RE-MET en file (pas d'envoi direct).
 6. **Reflux sur stop** — mettre une interjection en file, puis cliquer le bouton
    stop : la génération s'arrête ET l'interjection reflue dans le composer
-   (jamais d'envoi auto après un arrêt). Idem pour une halte `ask_confirmation`
-   déclenchée par le modèle avec une interjection en attente.
+   (jamais d'envoi auto après un arrêt). Avec une question `ask_confirmation`
+   en attente, le stop l'abandonne aussi (ack « abandonnée »).
 7. **Envoi auto (drain A)** — taper une interjection juste au moment où le modèle
    finit sa réponse (trop tard pour un drain B). À la fin nominale, elle part
    automatiquement comme nouvel échange.

@@ -1188,6 +1188,10 @@ describe('formatTextAttachmentBlock', function() {
     var block = formatTextAttachmentBlock({ attId: 'att-2', name: 'notes.txt' }, 'ligne1\nligne2');
     expect(block).toBe('[attachment att-2: file "notes.txt" — full content inlined below]\n```\nligne1\nligne2\n```');
   });
+  it('empreinte (AZ-1) : dans l\'en-tête quand elle est fournie, forme d\'avant sinon', function() {
+    var block = formatTextAttachmentBlock({ attId: 'att-2', name: 'notes.txt' }, 'l', 'ab12');
+    expect(block).toBe('[attachment att-2: file "notes.txt" — full content inlined below, sha256 ab12]\n```\nl\n```');
+  });
   it('texte vide/absent → fence vide, pas de crash', function() {
     var block = formatTextAttachmentBlock({ attId: 'att-1', name: 'x.txt' }, undefined);
     expect(block).toBe('[attachment att-1: file "x.txt" — full content inlined below]\n```\n\n```');

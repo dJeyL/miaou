@@ -6039,8 +6039,8 @@ describe('normalizeRefLinkForms — marqueur emballé dans un lien Markdown', fu
 var PNG_ICON = 'data:image/png;base64,iVBORw0KGgo=';
 
 describe('ackEnrichmentFields — liste unique des trois hooks onEnrichLastAck', function() {
-  it('garde les champs présents, dont webMeta, et ignore isMcp', function() {
-    var f = ackEnrichmentFields({ isMcp: true, name: 'web__fetch_url', args: { url: 'https://a.com' },
+  it('garde les champs présents, dont webMeta, et ignore early', function() {
+    var f = ackEnrichmentFields({ early: true, name: 'web__fetch_url', args: { url: 'https://a.com' },
       result: 'x', ts: 1, group: 'g', assistantText: null, webMeta: { title: 'T' } });
     expect(JSON.stringify(f)).toBe(JSON.stringify({ name: 'web__fetch_url', args: { url: 'https://a.com' },
       result: 'x', ts: 1, group: 'g', webMeta: { title: 'T' } }));
@@ -6049,6 +6049,59 @@ describe('ackEnrichmentFields — liste unique des trois hooks onEnrichLastAck',
     expect(ACK_COPY_FIELDS.indexOf('webMeta') >= 0).toBe(true);
     var e = copyAckFields({ kind: 'mcp_call', webMeta: { title: 'T' } }, {});
     expect(e.webMeta.title).toBe('T');
+  });
+});
+
+describe('ack user_question (ask_confirmation, AZ-0)', function() {
+  it('question, issue et réponse libre traversent copyAckFields et ackEnrichmentFields', function() {
+    var e = copyAckFields({ kind: 'user_question', question: 'Q ?', answer: 'text', answerText: 'autre' }, { role: 'tool-ack' });
+    expect(e.question).toBe('Q ?');
+    expect(e.answer).toBe('text');
+    expect(e.answerText).toBe('autre');
+    var f = ackEnrichmentFields({ early: true, result: 'r', answer: 'yes', answerText: undefined });
+    expect(JSON.stringify(f)).toBe(JSON.stringify({ result: 'r', answer: 'yes' }));
+  });
+  it('userQuestionAckLabel : « Question » en attente, l\'issue ensuite', function() {
+    var n = '\u00a0';
+    expect(userQuestionAckLabel({ answer: 'reloaded', pending: true })).toBe('Question');
+    expect(userQuestionAckLabel({})).toBe('Question');
+    expect(userQuestionAckLabel({ answer: 'yes' })).toBe('Question · réponse' + n + ': oui');
+    expect(userQuestionAckLabel({ answer: 'no' })).toBe('Question · réponse' + n + ': non');
+    expect(userQuestionAckLabel({ answer: 'text' })).toBe('Question · réponse libre');
+    expect(userQuestionAckLabel({ answer: 'stopped' })).toBe('Question · abandonnée');
+    expect(userQuestionAckLabel({ answer: 'reloaded' })).toBe('Question · restée sans réponse');
+  });
+  it('fil persisté à la pose (rechargement pendant l\'attente) : groupe rejouable, un message tool par appel', function() {
+    var t = [
+      { role: 'user', content: 'go', ts: 1 },
+      { role: 'tool-ack', kind: 'conversation_list', name: 'miaou__conv__list', args: {}, result: 'liste',
+        ts: 2, group: 'g1', assistantText: null },
+      { role: 'tool-ack', kind: 'user_question', name: 'miaou__ask_confirmation', question: 'Q ?',
+        args: { question: 'Q ?' }, result: questionPendingResult(), answer: 'reloaded', ts: 3, group: 'g1', assistantText: null },
+    ];
+    var r = expandThread(t);
+    var asst = r.filter(function(m) { return m.role === 'assistant'; });
+    var tools = r.filter(function(m) { return m.role === 'tool'; });
+    expect(asst.length).toBe(1);
+    expect(asst[0].tool_calls.map(function(c) { return c.function.name; })).toEqual(['miaou__conv__list', 'miaou__ask_confirmation']);
+    expect(tools.length).toBe(2);
+    expect(tools[1].content).toContain('Question restée sans réponse');
+    expect(unservedToolCallIds(r).length).toBe(0);
+  });
+  it('export Markdown : question et réponse libre en entier, au-delà de la troncature des arguments', function() {
+    var long = new Array(80).join('mot ') + 'fin';
+    var lines = _formatToolCallMd({ kind: 'user_question', name: 'miaou__ask_confirmation',
+      args: { question: long }, result: 'x', question: long, answer: 'text', answerText: 'plutôt détaillées' });
+    var txt = lines.join('\n');
+    expect(txt).toContain('Question\u00a0: ' + long);
+    expect(txt).toContain('Réponse libre\u00a0: «\u00a0plutôt détaillées\u00a0»');
+  });
+  it('export HTML : question échappée, en entier', function() {
+    var h = _formatToolCallHtml({ kind: 'user_question', name: 'miaou__ask_confirmation',
+      question: '<b>Q</b> ?', answer: 'yes' });
+    expect(h).toContain('&lt;b&gt;Q&lt;/b&gt; ?');
+    expect(h.indexOf('<b>Q</b>') >= 0).toBe(false);
+    expect(h).toContain('Question · réponse\u00a0: oui');
   });
 });
 

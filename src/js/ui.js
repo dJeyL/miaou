@@ -7,7 +7,6 @@
 let highlightEnabled = true;
 let configured = false;
 let sending = false;
-let _confirmPending = false;
 
 function $(id) { return document.getElementById(id); }
 
@@ -3156,7 +3155,7 @@ function renderThread(msgs) {
   // palette), on garantit un accueil DIFFÉRENT (changement toujours visible).
   const prevWelcome = (thread.querySelector('.welcome-screen .welcome-title') || {}).textContent || '';
   thread.innerHTML = '';
-  clearMemoryProposals();   // les cartes de proposition viennent d'être détruites
+  syncConfirmOverlay();   // une carte de question vient d'être détruite avec le fil
   if (!msgs || msgs.length === 0) { showWelcome(prevWelcome || undefined); return; }
   // Les acks précèdent dans currentThread l'assistant qu'ils ont nourri ; on les
   // tamponne pour les replacer DANS sa bulle (en-tête, acks, réponse), cohérent
@@ -3590,8 +3589,8 @@ function resetAssistant(wrap) {
 }
 
 // Révèle l'horodatage inline d'une bulle assistant (heure + séparateur « · »),
-// masqués tant que le message n'est pas finalisé. Partagé par les trois chemins
-// de finalisation de dispatchSend (onToolTour, onFinal, onHalt — main.js).
+// masqués tant que le message n'est pas finalisé. Partagé par les chemins
+// de finalisation de dispatchSend (onToolTour, onFinal — main.js).
 function revealMsgTimestamp(wrap, ts) {
   const tsEl = wrap.querySelector('.msg-ts');
   if (tsEl) { tsEl.textContent = formatMessageTime(ts, Date.now()); tsEl.removeAttribute('hidden'); }
@@ -3600,7 +3599,7 @@ function revealMsgTimestamp(wrap, ts) {
 }
 
 // truncated (optionnel, feature C) : pose/retire le bandeau .msg-truncated
-// après .body. Les appelants qui ne tronquent jamais (onToolTour, onHalt,
+// après .body. Les appelants qui ne tronquent jamais (onToolTour,
 // onError) omettent l'argument — équivaut à false, pas de bandeau.
 function finalizeAssistant(wrap, full, truncated) {
   cancelStreamRender();
@@ -5232,38 +5231,17 @@ function syncWorriedLogo() {
   document.body.classList.toggle('miaou-storage', expr === 'storage');
 }
 
-// Active ou désactive l'état « confirmation en attente ». Le composer reste
-// ÉDITABLE (brief §4.5 : la saisie libre vaut réponse/correction) : on se borne
-// à poser l'overlay qui dim l'arrière-plan et la classe .confirming qui élève
-// composer + carte au-dessus du dim (effet spotlight, clic possible). Posé/
-// retiré par showConfirmation (primitif de confirmation).
-function setConfirmPending(on) {
-  _confirmPending = on;
-  syncConfirmOverlay();
-}
-
-// L'overlay sert deux questions : la confirmation d'`ask_confirmation` et la
-// question d'un serveur MCP en cours d'appel (mcp-elicit.js, lot AY), dont la
-// carte est au bas du fil. Il reste posé tant que l'une des deux est à l'écran :
-// lever l'une ne doit pas retirer l'overlay de l'autre.
+// Voile des questions : posé tant qu'une carte de la file de questions
+// (mcp-elicit.js — serveur MCP en cours d'appel, ou outil de MIAOU comme
+// ask_confirmation) est au bas du fil affiché. L'arrière-plan est assombri,
+// la classe .confirming élève composer et carte au-dessus (clic possible) ; le
+// composer reste éditable, un message tapé part en interjection.
 function syncConfirmOverlay() {
-  const on = _confirmPending || !!document.querySelector('#thread .mcp-question-wrap');
+  const on = !!document.querySelector('#thread .mcp-question-wrap');
   const backdrop = $('confirm-backdrop');
   const app = $('app');
   if (backdrop) backdrop.classList.toggle('show', on);
   if (app) app.classList.toggle('confirming', on);
-}
-
-// Lève une confirmation en attente SANS la résoudre (l'utilisateur a tapé une
-// réponse libre plutôt que cliquer) : retire toutes les cartes du DOM et désarme
-// l'overlay. Distinct de clearMemoryProposals (qui suppose le thread déjà rasé).
-function dismissConfirmation() {
-  for (const k in _proposalMap) delete _proposalMap[k];
-  // La carte d'une question MCP partage le conteneur `.memory-proposals` mais
-  // pas ce cycle de vie : elle attend sa réponse, une saisie ne la lève pas.
-  const containers = document.querySelectorAll('.memory-proposals:not(.mcp-question-wrap)');
-  containers.forEach(c => c.remove());
-  setConfirmPending(false);
 }
 
 // ── Composer ────────────────────────────────────────────────────────────────
@@ -8659,15 +8637,10 @@ function closeTools() {
 
 // Sous-drawer « Voir les outils exposés » : groupé par namespace, nom NU
 // affiché sous l'en-tête du préfixe. Projection pure du nom canonique — rien n'est
-// stocké : groupByNamespace splitte sur le 1er `__`. ask_confirmation (hors
-// registre mais déclaré au modèle) est ajouté sous le namespace miaou pour info.
+// stocké : groupByNamespace splitte sur le 1er `__`.
 function renderToolsList() {
   const wrap = $('tools-list');
-  const list = exposedTools().concat([{
-    name: ASK_CONFIRMATION_DEF.function.name,
-    description: ASK_CONFIRMATION_DEF.function.description,
-    inputSchema: ASK_CONFIRMATION_DEF.function.parameters,
-  }]);
+  const list = exposedTools();
   // Ordre d'affichage en trois familles, pour ne PAS entrelacer l'interne et le
   // distant (sinon le tri alpha mêle `miaou › conv` et `mcp › brave`) :
   //   0. « miaou » nu (outils internes plats) — toujours en tête ;
@@ -8828,6 +8801,9 @@ function syncSpaceUI() {
     badge.onpointerover = function() { syncSpaceBadgeTip(badge); };
   }
   syncActivityBadges();
+  // Mode de la bibliothèque : il dépend de l'Espace (changé, ou réglé ici ou
+  // dans un autre onglet), la pilule le suit.
+  if (typeof syncLocalModeUI === 'function') syncLocalModeUI();
   syncAgentCount();
 }
 
@@ -9257,6 +9233,8 @@ function openSpaceScreen(id) {
   $('space-err').setAttribute('hidden', '');
   const isDefault = id === DEFAULT_SPACE_ID;
   syncSpaceUserPromptToggle(space);
+  _spaceLibDraft = effectiveLibraryMode(null, space);
+  syncSpaceLibraryModeUI();
   $('space-name-input').disabled = isDefault;
   $('space-delete-btn').hidden = isDefault;
   $('space-delete-title').hidden = isDefault;
@@ -9295,6 +9273,39 @@ function syncSpaceUserPromptToggle(space) {
   if (hint) hint.textContent = isDefault ? SPACE_USER_PROMPT_HINT_DEFAULT : SPACE_USER_PROMPT_HINT;
 }
 
+// Mode de la bibliothèque dans l'écran Espace (lot AZ-2) : brouillon `{ spaceMode,
+// max }` jusqu'à « Enregistrer », comme le reste du formulaire. Le défaut est
+// ramené au plafond au moment du choix, pour qu'on voie ce qui sera écrit
+// (normalizeSpace le ramène aussi à l'écriture).
+let _spaceLibDraft = null;
+function syncSpaceLibraryModeUI() {
+  if (!_spaceLibDraft) return;
+  const rank = libraryModeRank;
+  const paint = (groupId, value, lockAbove) => {
+    const g = $(groupId);
+    if (!g) return;
+    g.querySelectorAll('.seg').forEach(b => {
+      b.classList.toggle('active', b.dataset.mode === value);
+      b.disabled = !!lockAbove && rank(b.dataset.mode) > rank(lockAbove);
+    });
+  };
+  paint('space-lib-mode', _spaceLibDraft.spaceMode, _spaceLibDraft.max);
+  paint('space-lib-max', _spaceLibDraft.max, null);
+  const hint = $('space-lib-mode-hint');
+  if (hint) hint.textContent = libraryModeSpec(_spaceLibDraft.spaceMode).desc + ' Une conversation peut en choisir un autre, sous le plafond.';
+}
+function selectSpaceLibraryMode(which, mode) {
+  if (!_spaceLibDraft || libraryModeRank(mode) < 0) return;
+  if (which === 'max') {
+    _spaceLibDraft.max = mode;
+    if (libraryModeRank(_spaceLibDraft.spaceMode) > libraryModeRank(mode)) _spaceLibDraft.spaceMode = mode;
+  } else if (libraryModeRank(mode) <= libraryModeRank(_spaceLibDraft.max)) {
+    _spaceLibDraft.spaceMode = mode;
+  }
+  syncSpaceLibraryModeUI();
+  onSpaceFormInput();
+}
+
 // Vrai si le formulaire de l'écran Espace diverge de l'Espace enregistré —
 // même contrat que `settingsFormDirty` : revenir à l'état d'origine (double
 // clic sur l'interrupteur, texte retapé à l'identique) regrise Enregistrer.
@@ -9305,7 +9316,11 @@ function spaceFormDirty() {
   if (!space) return false;
   return $('space-name-input').value.trim() !== (space.name || '')
     || $('space-description-input').value !== (space.description || '')
-    || $('space-user-prompt-input').checked !== spaceIncludesUserPrompt(space);
+    || $('space-user-prompt-input').checked !== spaceIncludesUserPrompt(space)
+    || (!!_spaceLibDraft && (() => {
+      const saved = effectiveLibraryMode(null, space);
+      return saved.spaceMode !== _spaceLibDraft.spaceMode || saved.max !== _spaceLibDraft.max;
+    })());
 }
 
 function onSpaceFormInput() {
@@ -9331,6 +9346,8 @@ function onSaveSpaceScreen() {
     name: _spaceScreenId === DEFAULT_SPACE_ID ? (space.name || 'Général') : name,
     description: $('space-description-input').value,
     includeUserPrompt: $('space-user-prompt-input').checked,
+    libraryMode: _spaceLibDraft ? _spaceLibDraft.spaceMode : space.libraryMode,
+    libraryMaxMode: _spaceLibDraft ? _spaceLibDraft.max : space.libraryMaxMode,
   }));
   renderSpaceMenu();
   syncSpaceUI();
@@ -9386,6 +9403,7 @@ async function onDeleteSpaceScreen() {
     for (const f of await getResourcesBySpace(id)) {
       await deleteResource(f.id);
     }
+    await purgeLibraryVersionsOfSpace(id);   // library.js — versions de ses fichiers
     deleteSpaceEntry(id);
     // Suppression explicite d'un Space encore à l'état de brouillon (créé puis
     // supprimé sans passer par Enregistrer) : désarmer le drapeau, sinon le
@@ -12368,6 +12386,7 @@ function onSpaceFilesDrop(e) {
 function onDeleteSpaceFile(btn, id, spaceId) {
   armThenRun(btn, async () => {
     await deleteResource(id);
+    await purgeLibraryVersionsOf(id);   // library.js — versions du fichier, en cascade
     renderSpaceFilesList(spaceId);
     if (_spaceScreenId === spaceId) syncSpaceDeleteLabel(spaceId);
   });
@@ -12400,70 +12419,4 @@ function saveMemoryEntryEdit(id, containerId, scope) {
   if (!content) return;
   editMemory(id, content);
   renderMemoryList(containerId, scope);
-}
-
-// ── Confirmation inline (cartes dans le thread) ───────────────────────────────
-
-// _proposalMap[pid] = { onAccept, onReject } — callbacks, jamais les données brutes.
-// const : on vide et peuple en place, on ne réassigne jamais la référence.
-const _proposalMap = {};
-
-// Purge la table et efface l'overlay. Appelée quand le DOM du thread est rasé
-// (changement/réinitialisation de conversation).
-function clearMemoryProposals() {
-  for (const k in _proposalMap) delete _proposalMap[k];
-  setConfirmPending(false);
-}
-
-// Primitif générique : une carte « question » + Accepter/Rejeter, avec overlay.
-// bodyHtml : contenu HTML AUTHOR-CONTROLLED UNIQUEMENT (posé en innerHTML sans
-// échappement) — jamais de donnée modèle brute ici sans escHtml au préalable.
-// L'unique appelant actuel (onHalt, main.js) passe ''.
-function showConfirmation(bodyHtml, onAccept, onReject) {
-  const thread = $('thread');
-  const pid = 'prop-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-  _proposalMap[pid] = { onAccept: onAccept || function(){}, onReject: onReject || function(){} };
-
-  const container = document.createElement('div');
-  container.className = 'memory-proposals';
-  const card = document.createElement('div');
-  card.className = 'proposal-card';
-  card.id = pid;
-  card.innerHTML =
-    bodyHtml +
-    `<div class="proposal-actions">` +
-    `<button class="mb-btn primary" onclick="acceptProposal('${pid}')">Accepter</button>` +
-    `<button class="mb-btn" onclick="rejectProposal('${pid}')">Rejeter</button>` +
-    `</div>`;
-  container.appendChild(card);
-  thread.appendChild(container);
-  setConfirmPending(true);
-  // behavior:'smooth' est une option JS, non couverte par le kill-switch CSS
-  // (scroll-behavior:auto) : gate explicite via motionReduced() (ui.js).
-  container.scrollIntoView({ behavior: motionReduced() ? 'auto' : 'smooth', block: 'nearest' });
-}
-
-function acceptProposal(pid) {
-  const e = _proposalMap[pid];
-  if (!e) return;
-  e.onAccept();
-  delete _proposalMap[pid];
-  _removeProposalCard(pid);
-}
-
-function rejectProposal(pid) {
-  const e = _proposalMap[pid];
-  if (!e) return;
-  e.onReject();
-  delete _proposalMap[pid];
-  _removeProposalCard(pid);
-}
-
-function _removeProposalCard(pid) {
-  const card = document.getElementById(pid);
-  if (!card) return;
-  const container = card.parentElement;
-  card.remove();
-  if (container && !container.children.length) container.remove();
-  if (!Object.keys(_proposalMap).length) setConfirmPending(false);
 }

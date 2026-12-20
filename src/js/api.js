@@ -1211,7 +1211,7 @@ async function streamCompletion(messages, opts) {
 // ── Boucle complète d'un échange (injection + tool_calls) ───────────────────
 // Hooks : onDelta(full), onReasoning(full), onToolTour(), onToolAcks({usage}) [après
 //         les outils d'un tour], onFinal(content, reasoning, finishReason, {usage}),
-//         onHalt(leadIn, question, {usage}) [outil halting], onError(msg).
+//         onQuestionPosed({…}) [outil qui attend l'utilisateur, AZ-0], onError(msg).
 // {usage} : usage API du DERNIER tour reçu (Bbis) — jamais sommé sur l'échange,
 // tolère null (backend sans stream_options.include_usage).
 // `sink` (onEarlyAcks, onToolAcks, onEnrichLastAck) : la file du tour de CETTE
@@ -1224,6 +1224,9 @@ async function streamCompletion(messages, opts) {
 // toujours jusqu'à la réponse finale (finish_reason === 'stop').
 // Résultat d'un appel d'outil que le Stop a devancé (relecture A6).
 const TOOL_NOT_RUN_AFTER_STOP = 'Non exécuté : l\'utilisateur a arrêté la génération avant cet appel.';
+// Résultat d'un appel émis dans le même tour qu'une question à l'utilisateur,
+// après elle (AZ-0) : il ne part pas, la réponse peut le rendre caduc.
+const TOOL_NOT_RUN_AFTER_QUESTION = 'Non exécuté : appelé dans le même tour qu\'une question, avant sa réponse. Rappelle-le si la réponse le permet.';
 
 // Boucle d'outils OUVERTE pendant tout l'échange (AZ-0a) : c'est la condition
 // du signalement d'une trace poussée hors de sa file (toolSink, tools.js).
@@ -1337,21 +1340,6 @@ async function runConversationLoop(messages, hooks) {
       // (pas de traitement en parallèle) ; il reste affiché pendant l'appel.
       reasoningAcc = joinReasoning(reasoningAcc, result.reasoning);
 
-      // Outil HALTING (ex. ask_confirmation) : s'il figure dans ce tour, on
-      // suspend l'échange immédiatement — aucun message assistant tool_calls
-      // poussé, aucun message tool, aucune relance. onHalt reçoit le lead-in
-      // (texte du tour) et la question ; il se charge de la reprise « fork B »
-      // (réécriture en message texte clair, cf. main.js). Les éventuels autres
-      // tool_calls du même tour sont volontairement ignorés.
-      const halting = result.toolCalls.find(tc => toolIsHalting(tc.function.name));
-      if (halting) {
-        let hargs = {};
-        try { hargs = JSON.parse(halting.function.arguments || '{}'); }
-        catch (e) { hargs = {}; }
-        if (h.onHalt) h.onHalt(result.content, hargs.question || '', { usage: result.usage });
-        return result.content;
-      }
-
       // Identifiant de groupe : partagé par tous les tool_calls d'un même tour
       // pour que expandThread puisse reconstruire un seul assistant+N tools.
       // Calculé AVANT onToolTour, qui le reçoit : l'étiqueteur d'étapes nomme
@@ -1389,6 +1377,9 @@ async function runConversationLoop(messages, hooks) {
       const servedToolMsgs = [];
 
       const assistantText = result.content || null;
+      // Une question à l'utilisateur a été posée dans ce tour (AZ-0) : les
+      // appels qui la suivent ne partent pas.
+      let askedThisTour = false;
 
       for (const tc of result.toolCalls) {
         let args = {};
@@ -1415,7 +1406,7 @@ async function runConversationLoop(messages, hooks) {
           // Trace UI du refus : sans elle, l'appel ne laisserait AUCUN ack dans
           // le fil (aucun handler n'a tourné). Ack tool_failed rouge
           // + enrichissement standard (args/result/ts/group) pour la fidélité
-          // reload/export. isMcp: false — l'ack est poussé dans la file du
+          // reload/export. early: false — l'ack est poussé dans la file du
           // tour quel que soit l'outil visé, jamais dans le
           // chemin earlyRendered. Garde typeof : le test runner évalue api.js
           // sans tools.js (cf. internResourcesFromResult plus bas).
@@ -1423,7 +1414,7 @@ async function runConversationLoop(messages, hooks) {
             pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
               sink: toolSinkOfRun,
-              isMcp: false,
+              early: false,
               name: tc.function.name,
               args,
               result: out,
@@ -1442,7 +1433,19 @@ async function runConversationLoop(messages, hooks) {
           if (typeof pushRepeatLimitAck === 'function') {
             pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
             if (h.onEnrichLastAck) h.onEnrichLastAck({
-              sink: toolSinkOfRun, isMcp: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
+              sink: toolSinkOfRun, early: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
+            });
+          }
+        } else if (askedThisTour) {
+          // Appel émis avec une question, après elle : il n'est pas
+          // exécuté, la réponse pouvant le rendre caduc ; il garde un résultat
+          // (invariant du backend) et un ack, comme sous un Stop. Un second
+          // ask_confirmation du même tour tombe sous la même règle.
+          out = TOOL_NOT_RUN_AFTER_QUESTION;
+          if (typeof pushRepeatLimitAck === 'function') {
+            pushRepeatLimitAck(tc.function.name, out, toolSinkOfRun);
+            if (h.onEnrichLastAck) h.onEnrichLastAck({
+              sink: toolSinkOfRun, early: false, name: tc.function.name, args, result: out, ts: Date.now(), group, assistantText,
             });
           }
         } else {
@@ -1478,7 +1481,32 @@ async function runConversationLoop(messages, hooks) {
             // `content_b64` de plusieurs Mo, que l'inspecteur afficherait. La
             // doctrine existante veut que l'ack porte les args non inflés (cf.
             // callDocsInflatedRemoteTool) ; api.js est le seul endroit qui les a.
-            if (h.onEarlyAcks && isMcp) h.onEarlyAcks({ args, sink: toolSinkOfRun });
+            // Outil qui attend l'utilisateur (`asksUser`, AZ-0) : son ack sort
+            // de la file avant l'attente, comme celui d'un MCP, pour s'afficher
+            // et se persister pendant qu'elle dure. Garde `typeof` : le runner
+            // évalue api.js sans tools.js.
+            // Ou dont le handler a posé une question selon l'état (bibliothèque
+            // en « Demander », AZ-2) : la promesse qu'il rend porte `asksUser`.
+            const asks = (typeof toolAsksUser === 'function' && toolAsksUser(tc.function.name))
+              || !!(toolPromise && toolPromise.asksUser === true);
+            // `early` : l'ack de cet appel a quitté la file du tour avant sa
+            // réponse ; l'enrichissement le cherche alors dans le fil.
+            const early = isMcp || asks;
+            if (h.onEarlyAcks && early) h.onEarlyAcks({ args, sink: toolSinkOfRun });
+            // Question posée (le handler rend une promesse ; un refus, agent ou
+            // hors conversation, rend la main tout de suite) : l'ack reçoit dès
+            // maintenant les champs d'un appel servi et un résultat provisoire,
+            // puis le fil est persisté. Une page rechargée pendant
+            // l'attente garde un groupe complet, rejouable, dont le résultat
+            // dit ce qui s'est passé.
+            if (asks && toolPromise && typeof toolPromise.then === 'function') {
+              askedThisTour = true;
+              if (h.onQuestionPosed) h.onQuestionPosed({
+                sink: toolSinkOfRun, name: tc.function.name, args, ts: Date.now(), group, assistantText,
+                result: typeof questionPendingResult === 'function' ? questionPendingResult(tc.function.name) : '',
+                answer: 'reloaded',
+              });
+            }
             const rawResult = await toolPromise;
             // Interception ressources : stocke les blocs non-textuels dans IDB,
             // réécrit rawResult.content avec des références. Même contexte que l'outil lui-même — la
@@ -1517,11 +1545,13 @@ async function runConversationLoop(messages, hooks) {
             callCounts.set(key, (callCounts.get(key) || 0) + 1);
             // Enrichit l'ack de ce tool_call avec les champs nécessaires à la
             // réinjection cross-turn (args, result aplati, ts, group). Pour les
-            // outils distants l'ack est déjà dans earlyRendered ; pour les
-            // outils internes il est encore dans la file du tour.
+            // outils distants et ceux qui attendent l'utilisateur (`early`),
+            // l'ack est déjà dans le fil ; pour les autres outils internes il
+            // est encore dans la file du tour.
+            const ackFields = rawResult && rawResult.ackFields;
             if (h.onEnrichLastAck) h.onEnrichLastAck({
               sink: toolSinkOfRun,
-              isMcp,
+              early,
               name: tc.function.name,
               args,
               result: out,
@@ -1546,6 +1576,15 @@ async function runConversationLoop(messages, hooks) {
               // en diff lisible par l'inspecteur d'appel (acks.js).
               localDiff: rawResult && typeof rawResult.localDiff === 'string' ? rawResult.localDiff : undefined,
               localGitDiff: rawResult && rawResult.localGitDiff === true ? true : undefined,
+              // Réponse à une question de MIAOU (ask_confirmation, AZ-0) : issue
+              // et texte libre, posés par le handler à la résolution.
+              answer: ackFields && typeof ackFields.answer === 'string' ? ackFields.answer : undefined,
+              answerText: ackFields && typeof ackFields.answerText === 'string' ? ackFields.answerText : undefined,
+              // Écriture dans la bibliothèque après une question (AZ-2) : connue
+              // seulement à la réponse, posée par le handler.
+              libraryWrite: ackFields && ackFields.libraryWrite ? ackFields.libraryWrite : undefined,
+              libraryDiff: ackFields && typeof ackFields.libraryDiff === 'string' ? ackFields.libraryDiff : undefined,
+              editsCount: ackFields && typeof ackFields.editsCount === 'number' ? ackFields.editsCount : undefined,
             });
           } finally {
             bgActivityEnd(bgTask);
@@ -1565,7 +1604,7 @@ async function runConversationLoop(messages, hooks) {
       // appel n'a abouti (abort sur le premier, exception généralisée) : on
       // n'émet alors NI l'un NI l'autre — le contenu textuel éventuel du tour
       // n'est pas perdu pour autant, il est déjà passé à l'UI par onToolTour
-      // et sera porté par le message final (onFinal/onHalt).
+      // et sera porté par le message final (onFinal).
       if (servedToolCalls.length) {
         messages.push({
           role: 'assistant',

@@ -3,7 +3,7 @@
 // VERTE dès que le backend redevient joignable, sans envoi utilisateur.
 //
 // Le défaut corrigé : `setConnDot('ok')` n'était appelé que depuis les fins
-// d'échange (`onFinal`/`onHalt`, main.js), donc après une panne la pastille
+// d'échange (`onFinal`, main.js), donc après une panne la pastille
 // restait rouge indéfiniment tant qu'on n'envoyait pas de message. Le signal
 // disait « le dernier échange a échoué » là où sa forme — une pastille d'état
 // permanente — promet « le backend est joignable ».
