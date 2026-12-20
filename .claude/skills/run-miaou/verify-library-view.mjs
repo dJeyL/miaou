@@ -17,6 +17,9 @@
 //   C. le tri survit au reload.
 //   D. vue concise : description et rangée d'actions invisibles, nom, méta et
 //      téléchargement visibles ; survit au reload ; retour en vue détaillée.
+//   D2. dépli d'UNE carte en vue concise : chevron puis clic sur la ligne méta,
+//      deux cycles, voisine restée repliée ; survit à un re-rendu ; oublié par
+//      la bascule globale ; chevron absent de la vue détaillée.
 //   E. arrivant sous date DÉCROISSANTE, panneau défilé en bas : la carte
 //      arrive en TÊTE, la liste remonte jusqu'à elle et la signale — l'ancien
 //      « scroll en bas » la laissait hors de vue.
@@ -161,22 +164,32 @@ const sC = await state('size');
 check('C : barre resynchronisée (Taille actif, décroissant)', sC.active && sC.desc, sC);
 
 // ══ D. Vue concise ═══════════════════════════════════════════════════════
-const visibility = () => page.evaluate(() => {
-  const it = document.querySelector('#space-files-list .mem-item[data-id="lib-a"]');
-  const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
+// Le pli est une rangée de grille animée : son contenu garde une boîte même
+// replié, c'est la hauteur du conteneur qui coupe et `visibility` qui le dit.
+const visibility = (id = 'lib-a') => page.evaluate((id) => {
+  const it = document.querySelector(`#space-files-list .mem-item[data-id="${id}"]`);
+  const fold = it.querySelector('.file-fold');
+  const vis = (el) => !!el && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible'
+    && (!fold || !fold.contains(el) || fold.getBoundingClientRect().height > 10);
   return {
     name: vis(it.querySelector('.file-name-edit')),
     meta: vis(it.querySelector('.file-meta')),
     dl: vis(it.querySelector('.mem-dl')),
     desc: vis(it.querySelector('.file-description-line')),
     btns: vis(it.querySelector('.drawer-btns')),
+    chev: vis(it.querySelector('.file-fold-btn')),
+    expanded: it.querySelector('.file-fold-btn')?.getAttribute('aria-expanded'),
     h: Math.round(it.getBoundingClientRect().height),
   };
-});
+}, id);
+// État terminal du pli : plus aucune transition en cours dans la liste.
+const foldSettled = () => page.waitForFunction(() =>
+  document.getElementById('space-files-list').getAnimations({ subtree: true }).length === 0);
 const vDetail = await visibility();
 check('D : témoin vue détaillée — description et actions visibles', vDetail.desc && vDetail.btns, vDetail);
 await page.click('#library-concise-btn');
 await page.waitForFunction(() => document.getElementById('library-concise-btn').getAttribute('aria-pressed') === 'true');
+await foldSettled();
 const vConcise = await visibility();
 check('D : concise — description et actions invisibles', !vConcise.desc && !vConcise.btns, vConcise);
 check('D : concise — nom, méta et téléchargement visibles', vConcise.name && vConcise.meta && vConcise.dl, vConcise);
@@ -187,8 +200,45 @@ await openFilesTab();
 const vReload = await visibility();
 check('D : vue concise retenue au reload', !vReload.desc && !vReload.btns
   && await page.evaluate(() => document.getElementById('library-concise-btn').classList.contains('active')), vReload);
+
+// ══ D2. Dépli d'une carte ════════════════════════════════════════════════
+const chevron = '.mem-item[data-id="lib-a"] .file-fold-btn';
+const metaA = '.mem-item[data-id="lib-a"] .file-meta';
+for (const [cycle, target] of [['chevron', chevron], ['ligne méta', metaA], ['chevron, 2e cycle', chevron]]) {
+  await page.click(target);
+  await foldSettled();
+  const open = await visibility(), other = await visibility('lib-b');
+  check(`D2 : ${cycle} — description et actions visibles`, open.desc && open.btns && open.expanded === 'true', open);
+  check(`D2 : ${cycle} — la voisine reste repliée`, !other.desc && !other.btns && other.expanded === 'false', other);
+  if (cycle === 'ligne méta') {
+    await page.evaluate((id) => renderSpaceFilesList(id), SPACE_ID);
+    const again = await visibility();
+    check('D2 : le dépli survit à un re-rendu', again.desc && again.btns && again.expanded === 'true', again);
+  }
+  await page.click(target);
+  await foldSettled();
+  const shut = await visibility();
+  check(`D2 : ${cycle} — second clic replie`, !shut.desc && !shut.btns && shut.expanded === 'false' && shut.h === vConcise.h, shut);
+}
+await page.click('.mem-item[data-id="lib-a"] .file-name-edit');
+await foldSettled();
+const vName = await visibility();
+check('D2 : cliquer le nom (renommage) ne déplie pas', !vName.desc && vName.expanded === 'false', vName);
+await page.evaluate(() => document.activeElement.blur());
+await page.click(chevron);
+await foldSettled();
+check('D2 : prémisse — carte dépliée avant la bascule globale', (await visibility()).desc);
+await page.click('#library-concise-btn');
+await foldSettled();
+check('D2 : pas de chevron en vue détaillée', !(await visibility()).chev);
+await page.click('#library-concise-btn');
+await foldSettled();
+const vForgot = await visibility();
+check('D2 : la bascule globale oublie le dépli', !vForgot.desc && vForgot.expanded === 'false', vForgot);
+
 await page.click('#library-concise-btn');
 await page.waitForFunction(() => document.getElementById('library-concise-btn').getAttribute('aria-pressed') === 'false');
+await foldSettled();
 const vBack = await visibility();
 check('D : retour en vue détaillée', vBack.desc && vBack.btns, vBack);
 

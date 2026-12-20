@@ -583,13 +583,17 @@ aide à la décision de lecture).
   Défaut = date croissante, l'ordre historique du panneau. Changer de tri
   remonte en tête. La **vue concise** masque la description ET la rangée
   d'actions (« Régénérer la description » perd son objet sans la description
-  affichée) : nom, ligne méta et téléchargement seulement, par une classe sur
-  `#space-files-list`, sans re-rendu. Préférence **globale** (pas par Space :
+  affichée) : nom, ligne méta, téléchargement et chevron, par une classe sur
+  `#space-files-list`, sans re-rendu. Chaque carte s'y **déplie seule**
+  (`onLibraryCardFold`, par le chevron ou un clic sur la carte hors du nom, des
+  boutons et du contenu déplié) : ids dans `_libraryUnfolded`, hors du DOM pour
+  survivre à un re-rendu, non persistés, vidés à chaque bascule de vue.
+  Préférence de vue **globale** (pas par Space :
   c'est une manière de lire, pas une propriété de la bibliothèque), en
   `localStorage` (`miaou-library-view`), **ni diffusée ni exportée** : changer
   son tri ne doit pas réordonner la liste qu'un autre onglet est en train de
   lire. Affichage seulement — le manifeste de contexte garde son ordre
-  `createdAt`→`id`, byte-stable (piège 16). Non-régression navigateur (tri, concise,
+  `createdAt`→`id`, byte-stable (piège 16). Non-régression navigateur (tri, concise, dépli par carte,
   persistance, arrivant sous date décroissante, renommage sous tri par nom) :
   `verify-library-view.mjs`.
 - **Statut par carte** (`renderSpaceFilesList`/`setFileDescriptionStatus`,

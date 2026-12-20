@@ -11955,6 +11955,11 @@ function promoteMemoryEntry(id, containerId, scope) {
 // openSpaceScreen, comme loadSpaceLibrary. Ordre et densité suivent la vue
 // choisie (`loadLibraryView`) ; le défaut, date croissante, est l'ordre du
 // manifeste de contexte, qui lui ne bouge jamais.
+//
+// Cartes dépliées une à une en vue concise (`onLibraryCardFold`) : ids gardés
+// hors du DOM, pour qu'un re-rendu (renommage, arrivant, autre onglet) ne
+// replie pas la carte qu'on lit. Non persisté, et vidé à chaque bascule de vue.
+const _libraryUnfolded = new Set();
 async function renderSpaceFilesList(spaceId) {
   const wrap = $('space-files-list');
   if (!wrap) return;
@@ -11972,8 +11977,10 @@ async function renderSpaceFilesList(spaceId) {
   }
   for (const e of entries) {
     const item = document.createElement('div');
-    item.className = 'mem-item';
+    const unfolded = _libraryUnfolded.has(e.id);
+    item.className = 'mem-item' + (unfolded ? ' unfolded' : '');
     item.dataset.id = e.id;
+    item.addEventListener('click', onLibraryCardClick);
     // « promu » nu, la phrase entière en tooltip : la provenance est une
     // information de second plan, et elle coûtait ~25 caractères sur une ligne
     // qui doit aussi porter type, taille et date dans ~210 px utiles.
@@ -12022,13 +12029,17 @@ async function renderSpaceFilesList(spaceId) {
       // ferait flotter à une position imprévisible. Même glyphe que l'ack
       // (ICON_DOWNLOAD).
       `<button class="mem-dl"${tipAttrs('Télécharger')} onclick="onDownloadSpaceFile(this,'${e.id}')">${ICON_DOWNLOAD}</button>` +
+      // Affiché en vue concise seulement (sidebar.css).
+      `<button type="button" class="mem-dl file-fold-btn" aria-expanded="${unfolded}" aria-controls="file-fold-${e.id}"${tipAttrs(libraryFoldTip(unfolded))} onclick="onLibraryCardFold('${e.id}')">${ICON_CHEVRON_DOWN}</button>` +
       `</div>` +
       metaLine +
+      `<div class="file-fold" id="file-fold-${e.id}"><div class="file-fold-inner">` +
       descriptionLine +
       `<div class="drawer-btns" id="file-btns-${e.id}">` +
       `<button class="drawer-btn" onclick="onRegenerateFileDescription(this,'${e.id}','${spaceId}')">${e.description ? 'Régénérer la description' : 'Générer une description'}</button>` +
       `<button class="drawer-btn danger" onclick="onDeleteSpaceFile(this,'${e.id}','${spaceId}')">Supprimer</button>` +
-      `</div>`;
+      `</div>` +
+      `</div></div>`;
     wrap.appendChild(item);
     wireLibraryNameEditing(item.querySelector('.file-name-edit'), e.id, spaceId);
   }
@@ -12083,17 +12094,58 @@ async function onLibrarySortClick(key) {
   if (panel) panel.scrollTop = 0;
 }
 
-// Vue concise : nom, ligne méta et téléchargement seulement — la description
-// ET la rangée d'actions disparaissent ensemble (« Régénérer la description »
+// Vue concise : nom, ligne méta, téléchargement et chevron — la description
+// ET la rangée d'actions se replient ensemble (« Régénérer la description »
 // n'a plus de sens sans la description affichée). Pure bascule de classe,
-// sans re-rendu : les cartes portent déjà tout.
+// sans re-rendu : les cartes portent déjà tout. Les dépliages unitaires sont
+// oubliés dans les deux sens : repasser en concise replie tout.
 function onLibraryConciseToggle() {
   const view = loadLibraryView();
   view.concise = !view.concise;
   saveLibraryView(view);
   const wrap = $('space-files-list');
+  for (const id of Array.from(_libraryUnfolded)) setLibraryCardFold(id, false);
   if (wrap) wrap.classList.toggle('concise', view.concise);
   syncLibraryToolbar(view, wrap ? wrap.querySelectorAll('.mem-item').length : 0);
+}
+
+function libraryFoldTip(unfolded) {
+  return unfolded ? 'Replier' : 'Afficher la description et les actions';
+}
+
+function setLibraryCardFold(fileId, unfolded) {
+  if (unfolded) _libraryUnfolded.add(fileId);
+  else _libraryUnfolded.delete(fileId);
+  const fold = $('file-fold-' + fileId);
+  const item = fold && fold.closest('.mem-item');
+  if (!item) return;
+  item.classList.toggle('unfolded', unfolded);
+  const btn = item.querySelector('.file-fold-btn');
+  btn.setAttribute('aria-expanded', unfolded ? 'true' : 'false');
+  setTip(btn, libraryFoldTip(unfolded));
+}
+
+// Dépli d'UNE carte en vue concise. Plusieurs cartes peuvent rester ouvertes.
+// La carte est amenée en vue une fois dépliée : en bas du panneau, sa
+// description s'ouvrirait sous le bord. L'attente suit la transition de
+// `.file-fold` (sidebar.css), comme openSettingsCategory.
+function onLibraryCardFold(fileId) {
+  const unfolded = !_libraryUnfolded.has(fileId);
+  setLibraryCardFold(fileId, unfolded);
+  if (!unfolded) return;
+  setTimeout(() => {
+    const fold = $('file-fold-' + fileId);
+    if (!fold || !_libraryUnfolded.has(fileId)) return;
+    fold.closest('.mem-item').scrollIntoView({ block: 'nearest', behavior: motionReduced() ? 'auto' : 'smooth' });
+  }, 240);
+}
+
+// La carte entière déplie aussi, hors de ce qui a son propre geste : nom
+// (renommage), boutons, et contenu déplié (texte à sélectionner).
+function onLibraryCardClick(ev) {
+  if (!loadLibraryView().concise) return;
+  if (ev.target.closest('.file-name-edit, button, .file-fold')) return;
+  onLibraryCardFold(ev.currentTarget.dataset.id);
 }
 
 function shownLibraryIds() {
@@ -12387,6 +12439,7 @@ function onDeleteSpaceFile(btn, id, spaceId) {
   armThenRun(btn, async () => {
     await deleteResource(id);
     await purgeLibraryVersionsOf(id);   // library.js — versions du fichier, en cascade
+    _libraryUnfolded.delete(id);
     renderSpaceFilesList(spaceId);
     if (_spaceScreenId === spaceId) syncSpaceDeleteLabel(spaceId);
   });

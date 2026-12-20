@@ -251,11 +251,37 @@
   border-radius: var(--r-sm);
 }
 .library-concise-btn svg { width: 15px; height: 15px; }
-/* Vue concise : nom, ligne méta et téléchargement seulement. La rangée
-   d'actions part avec la description — « Régénérer la description » n'a plus
-   d'objet visible. */
-#space-files-list.concise .file-description-line,
-#space-files-list.concise .drawer-btns { display: none; }
+/* Vue concise : nom, ligne méta, téléchargement et chevron. La rangée
+   d'actions se replie avec la description — « Régénérer la description » n'a
+   plus d'objet visible. Chaque carte se déplie seule (`.unfolded`).
+   `visibility` retire le contenu replié du parcours clavier ; sa transition
+   garde le texte peint pendant le repli. */
+.file-fold {
+  display: grid;
+  grid-template-rows: 1fr;
+  transition: grid-template-rows 0.2s ease, visibility 0.2s;
+}
+/* Marge négative compensée : le contour de focus des boutons déborde de
+   quelques pixels, `overflow: hidden` le couperait sur les côtés. */
+.file-fold-inner {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  margin: 0 -4px;
+  padding: 0 4px;
+}
+#space-files-list.concise .mem-item:not(.unfolded) .file-fold { grid-template-rows: 0fr; visibility: hidden; }
+/* Sélecteur doublé : `.mem-dl` (drawers.css, plus loin) pose un display. */
+.mem-dl.file-fold-btn { display: none; }
+#space-files-list.concise .file-fold-btn { display: inline-flex; }
+.file-fold-btn svg { width: 14px; height: 14px; transition: transform 0.2s; }
+.mem-item.unfolded .file-fold-btn svg { transform: rotate(180deg); }
+/* La carte n'est cliquable qu'en vue concise, et pas dans son contenu déplié. */
+#space-files-list .mem-item, #space-files-list .file-fold { cursor: default; }
+#space-files-list.concise .mem-item { cursor: pointer; }
+#space-files-list.concise .file-description-line { cursor: text; }
 /* Carte amenée en vue par revealAndFlashCards (arrivant, carte déplacée par
    le tri) : même liseré que .cfg-card.is-target (drawers.css). */
 #space-files-list .mem-item {
