@@ -165,7 +165,9 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   strict), à distinguer de `skills.js`, qui porte les skills locales, cf.
   `docs/skills.md` ; `mcp-select.js` porte le sélecteur de serveurs MCP par
   conversation — clés désactivées, lecture unique `mcpDisabledFor(ctx)`, pilule
-  du composer —, cf. `docs/mcp.md`, point 25 ; `export.js` porte les
+  du composer —, cf. `docs/mcp.md`, point 25 ; `context-filter.js` porte le
+  filtre du contexte — sections retirées par conversation, mode avancé de la
+  palette —, cf. `docs/context-inspector.md` ; `export.js` porte les
   exports standalone et la conversion `.md` — pièges 21 et 22 —, cf.
   `docs/exports.md` ; `acks.js` porte le rendu des traces d'outils et
   l'inspecteur d'appel, cf. `docs/tools.md` ; `multitab.js` porte la couche
@@ -620,7 +622,8 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
 - **`docs/context-inspector.md`** — avant de toucher `buildContextManifest`,
   l'ordre du join de `buildSystemMessage()` (gardes de position), `promptOrder`,
   ou d'ajouter un contenu CONDITIONNEL à un bloc de `systemMessageParts()` —
-  libellé et tooltip doivent décrire le bloc DANS CET ÉTAT.
+  libellé et tooltip doivent décrire le bloc DANS CET ÉTAT. Une part NOUVELLE
+  s'ajoute aussi à `CONTEXT_FILTER_PARTS` (filtre du contexte).
 - **`docs/documents.md`** — documents natifs `docs__*` (formats de
   `DOC_READERS`), artefacts CDN et `loadCdnScript`, selectors et caps de
   lecture, ancres d'images PowerPoint/Excel, rendu des feuilles Excel, parsing

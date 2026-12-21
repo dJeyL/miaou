@@ -34,7 +34,7 @@ Un tableau d'entrées `{ id, key?, label, keywords[], hint?, enabled?, run() }`.
 - `key` (optionnel) : lettre de raccourci direct (cf. section « Raccourcis »).
   Affichée en badge à GAUCHE de la ligne (`.cmdk-item-key`). Doit être unique
   entre commandes.
-- `hint` (optionnel) : annotation à droite.
+- `hint` (optionnel) : annotation à droite, chaîne ou fonction (état courant).
 - `current` (optionnel, sous-modes) : marque l'élément **en usage** (modèle du
   serveur actif, Espace actif). Rendu en **coche orange à GAUCHE**, dans
   l'emplacement de largeur fixe qu'occupe la touche de raccourci en mode racine
@@ -47,7 +47,7 @@ Un tableau d'entrées `{ id, key?, label, keywords[], hint?, enabled?, run() }`.
 
 ## Raccourcis par commande (mode raccourci vs filtre)
 
-Chaque commande racine porte une `key`. La palette a deux états en mode racine,
+Chaque commande racine porte une `key`, sauf `context-filter` (mode avancé). La palette a deux états en mode racine,
 distingués visuellement et par placeholder :
 
 - **Mode raccourci** (défaut à l'ouverture, champ vide) : une lettre lance

@@ -647,6 +647,33 @@
 .ctx-table tr.ctx-total:last-child td { border-bottom: 1px solid var(--border); }
 .ctx-swatch { display: inline-block; vertical-align: middle; width: 8px; height: 8px; border-radius: 2px; margin-right: 6px; margin-bottom: 2px; }
 
+/* Filtre du contexte (context-filter.js) : cases et avertissement. */
+.ctx-check { width: 13px; height: 13px; margin: 0 8px 0 0; vertical-align: middle; accent-color: var(--accent); cursor: pointer; }
+/* Case native : sans `color-scheme`, une case VIDE est blanche en thème sombre
+   et attire l'œil sur ce qui est retiré. */
+.ctx-check { color-scheme: dark; }
+html[data-theme="light"] .ctx-check { color-scheme: light; }
+.ctx-check:disabled { cursor: default; opacity: .45; }
+.ctx-table tr.ctx-row-excluded td { color: var(--text-3); }
+.ctx-row-excluded .ctx-swatch { opacity: .35; }
+.ctx-filter-warn {
+  display: flex;
+  gap: 10px;
+  /* Colonne flex qui défile : même garde que .ctx-bar. */
+  flex-shrink: 0;
+  padding: 10px 12px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--text-2);
+  background: var(--ctx-warn-dim);
+  border: 1px solid var(--ctx-warn-bd);
+  border-radius: var(--r);
+}
+.ctx-filter-warn svg { width: 16px; height: 16px; flex: none; margin-top: 1px; color: var(--ctx-warn); }
+.ctx-filter-warn strong { color: var(--text); font-weight: 600; }
+.ctx-filter-warn p { margin: 4px 0 0; }
+.ctx-filter-warn .ctx-filter-note { color: var(--text); }
+
 /* ── Affordance de compaction (lot AE) ──────────────────────────────────────
    Toujours présente, jamais masquée sous le seuil : le geste reste disponible,
    il n'est simplement pas mis en avant. `.is-salient` (≥50 % d'occupation)

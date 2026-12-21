@@ -31,6 +31,7 @@ JS_ORDER = [
     'skills.js',
     'mcp-skills.js',
     'mcp-select.js',
+    'context-filter.js',
     'mcp.js',
     'tools.js',
     'api.js',

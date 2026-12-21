@@ -1306,9 +1306,9 @@ async function runConversationLoop(messages, hooks) {
       // body.tools, pas « appelables et refusés ». Recalculé à chaque tour comme
       // pour une conversation ordinaire, donc la restriction tient sur toute la
       // boucle et pas seulement au premier appel.
-      // Mode bare (setBareMode, main.js) : aucune définition d'outil envoyée.
-      // Garde typeof : main.js n'est pas chargé par tous les tests QuickJS.
-      tools: (h.noTools || (typeof bareModeActive === 'function' && bareModeActive()))
+      // Mode bare (setBareMode, main.js) ou section retirée par le filtre du
+      // contexte : aucune définition d'outil envoyée.
+      tools: (h.noTools || toolDefsWithheld(toolExecContext))
         ? undefined : toolDefinitions(h.agentTools, toolExecContext),
       onDelta: h.onDelta,
       onReasoning: h.onReasoning ? (full) => h.onReasoning(joinReasoning(reasoningAcc, full)) : undefined,

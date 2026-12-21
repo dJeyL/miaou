@@ -447,6 +447,9 @@ function applySyncedSettings(keys) {
     syncModelUI();
     syncReasoningUI();
   }
+  // Filtre du contexte basculé chez un pair : la sélection s'endort ou se
+  // réveille, pilule et inspecteur suivent.
+  if (set.has('contextFilter')) syncContextAfterFilterChange();
   // Réglages généraux : ré-appliquer thème + surlignage + sélecteurs, sans
   // toucher au draft ni au thread. On relit l'état persisté à la source.
   const s = loadSettings();

@@ -23,7 +23,7 @@ except ImportError:
 ROOT = Path(__file__).parent
 SRC_JS = ROOT.parent / 'src' / 'js'
 
-JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'modes.js', 'usage-stats.js', 'agents.js', 'resources.js', 'library.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
+JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'modes.js', 'usage-stats.js', 'agents.js', 'resources.js', 'library.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'context-filter.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
 
 # ── Stubs navigateur ──────────────────────────────────────────────────────────
 # On simule juste ce qu'il faut pour que le code source charge sans exploser.

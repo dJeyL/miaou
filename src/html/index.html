@@ -389,6 +389,9 @@ if (window.requestAnimationFrame) {
                    (warn 80 %, over 100 %). Deux grammaires distinctes pour deux
                    questions distinctes — cf. docs/compaction.md. -->
               <svg class="ctx-counter-compact" id="ctx-counter-compact" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" hidden><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 12h18"/></svg>
+              <!-- Entonnoir : au moins une section retirée par le filtre du contexte
+                   (syncContextFilterGlyph, ui.js). -->
+              <svg class="ctx-counter-filter" id="ctx-counter-filter" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" stroke-width="2" stroke-linejoin="round" hidden><path d="M3 4h18l-7 9v7l-4-2v-5z"/></svg>
               <span id="ctx-counter-label" class="pill-wide-2">≈ 0 tok</span><span id="ctx-counter-label-short" class="pill-short-2"></span>
               <span class="ctx-counter-cache" id="ctx-counter-cache" hidden></span>
             </button>
@@ -1161,6 +1164,15 @@ if (window.requestAnimationFrame) {
       </button>
     </div>
     <div class="drawer-body">
+      <!-- Filtre du contexte (context-filter.js) : affiché mode actif seulement. -->
+      <div class="ctx-filter-warn" id="ctx-filter-warn" role="note" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+        <div>
+          <strong>Filtre du contexte actif, aux risques et périls de l'utilisateur</strong>
+          <p>Décocher une section la retire de tout ce qui est envoyé au modèle. L'application compte sur ces textes : sans eux, le modèle peut mal utiliser ses outils, ignorer des consignes ou inventer. Le réglage ne vaut que pour cette conversation.</p>
+          <p class="ctx-filter-note" id="ctx-filter-note" hidden></p>
+        </div>
+      </div>
       <span class="hint" id="ctx-source-hint"></span>
       <div class="ctx-bar" id="ctx-bar"></div>
       <div class="ctx-bar ctx-bar-cache" id="ctx-bar-cache" hidden></div>

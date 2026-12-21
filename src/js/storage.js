@@ -256,6 +256,10 @@ const DEFAULT_SETTINGS = {
   // serveur ne le voit jamais ; le montrer dès qu'un serveur existe évite
   // d'enfouir la fonctionnalité dans les réglages.
   showMcpSelector: true,
+  // Filtre du contexte (context-filter.js) : cases à cocher dans l'inspecteur.
+  // Aucune surface dans les Paramètres, bascule par la palette seulement. La
+  // sélection vit sur la conversation (`contextExcluded`) et dort mode éteint.
+  contextFilter: false,
   showConvModel: false,     // modèle à droite de l'horodatage dans la liste des conversations
   sidebarWidth: 264,       // largeur de la sidebar (px), redimensionnable 264 → 528
   colWidth: 0,             // largeur de la colonne centrale : index dans COL_WIDTH_STEPS (ui.js), 0 = la plus étroite

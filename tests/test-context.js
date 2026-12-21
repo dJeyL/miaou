@@ -465,7 +465,8 @@ describe('systemMessageParts / buildSystemMessage (brief B, refactor)', function
   it('toute part non vide est présente dans le message, jointe par le séparateur', function() {
     var sp = systemMessageParts();
     var content = buildSystemMessage().content;
-    var present = Object.keys(sp).map(function(k) { return sp[k]; }).filter(Boolean);
+    // `withheld` (parts retirées) n'est pas une part du message.
+    var present = Object.keys(sp).map(function(k) { return sp[k]; }).filter(function(v) { return v && typeof v === 'string'; });
     expect(present.length > 0).toBe(true);
     present.forEach(function(part, i) {
       var at = content.indexOf(part);
@@ -1015,8 +1016,8 @@ describe('contextBlockParts / buildAgentApiMessages : modèle de la génération
   // préfixe (manifeste et payload) reçoivent le modèle de la génération.
   it('dispatchSend passe gen.model aux deux producteurs du préfixe', function() {
     var src = String(dispatchSend);
-    expect(src).toContain('contextBlockParts(matches, gen.model, gen.localNotes)');
-    expect(src).toContain('buildContextBlock(matches, gen.model, gen.localNotes)');
+    expect(src).toContain('contextBlockParts(matches, gen.model, gen.localNotes, genCtx)');
+    expect(src).toContain('buildContextBlock(matches, gen.model, gen.localNotes, genCtx)');
   });
   // Lignes « l'utilisateur a défait … » (mcp-local-restore.js) : dans le bloc,
   // après les résumés ; absentes, rien.
@@ -1095,9 +1096,170 @@ describe('mode bare (setBareMode)', function() {
     try {
       expect(payloadToolDefsJson()).toBe('');
       // La boucle vit dans runConversationLoop (runConversation l'enveloppe, AZ-0a).
-      expect(String(runConversationLoop)).toContain('bareModeActive()');
+      expect(String(runConversationLoop)).toContain('toolDefsWithheld(toolExecContext)');
     } finally { setBareMode(false); }
     expect(payloadToolDefsJson().length > 0).toBe(true);
+  });
+});
+
+// Filtre du contexte (context-filter.js) : sections retirées par conversation.
+describe('filtre du contexte — fonctions pures', function() {
+  it('seules les sections injectées par MIAOU sont filtrables', function() {
+    ['thread_history', 'thread_last_user', 'attachment_images', 'toString', ''].forEach(function(s) {
+      expect(contextSourceFilterable(s)).toBe(false);
+    });
+    ['tool_definitions', 'summaries', 'local_restores', 'space'].forEach(function(s) {
+      expect(contextSourceFilterable(s)).toBe(true);
+    });
+  });
+  it('normalise : inconnues écartées, doublons fondus, ordre stable', function() {
+    expect(normalizeContextExcluded(['summaries', 'zzz', 'root_prompt', 'summaries', 3])).toEqual(['root_prompt', 'summaries']);
+    expect(normalizeContextExcluded(undefined)).toEqual([]);
+  });
+  it('bascule sur plusieurs cycles, et refuse une section non filtrable', function() {
+    var l = [];
+    for (var i = 0; i < 3; i++) {
+      l = toggleContextExcluded(l, 'space'); expect(l).toEqual(['space']);
+      l = toggleContextExcluded(l, 'space'); expect(l).toEqual([]);
+    }
+    expect(toggleContextExcluded(['space'], 'thread_history')).toEqual(['space']);
+  });
+  it('withholdContextParts vide la part, garde son texte, ne mute pas l\'entrée', function() {
+    var src = { root: 'R', calc: 'C', space: '' };
+    var out = withholdContextParts(src, ['root_prompt', 'space', 'summaries']);
+    expect(out.root).toBe('');
+    expect(out.calc).toBe('C');
+    expect(out.withheld).toEqual({ root_prompt: 'R', space: '' });
+    expect(src.root).toBe('R');
+  });
+  it('contextFilterPending : écart entre la sélection et l\'envoi décrit', function() {
+    var entries = [{ source: 'space', excluded: true }, { source: 'root_prompt' }, { source: 'thread_history' },
+      { source: 'user_prompt', blocked: true }];
+    expect(contextFilterPending(entries, ['space'])).toBe(false);
+    expect(contextFilterPending(entries, ['space', 'user_prompt'])).toBe(false);
+    expect(contextFilterPending(entries, [])).toBe(true);
+    expect(contextFilterPending(entries, ['space', 'root_prompt'])).toBe(true);
+  });
+});
+
+describe('filtre du contexte — envoi et manifeste', function() {
+  function withFilter(excluded, fn) {
+    localStorage.clear();
+    saveSettings({ contextFilter: true, systemPrompt: 'PROMPT-FILTRE', model: 'M', summaryInjectionMode: 'propose' });
+    currentConvContextExcluded = excluded;
+    try { return fn(); } finally { currentConvContextExcluded = null; saveSettings({ contextFilter: false }); }
+  }
+  function manifest() {
+    var dyn = withholdContextParts({ contextDateModel: 'D', summaries: '', localRestores: '' }, contextExcludedFor());
+    return contextManifestFrom(systemMessageParts(), dyn, [{ role: 'user', content: 'salut' }]);
+  }
+  function entry(m, source) { return m.entries.filter(function(e) { return e.source === source; }); }
+
+  it('CHAQUE part système exclue quitte le message envoyé', function() {
+    var all = withFilter([], function() { return systemMessageParts(); });
+    var seen = 0;
+    Object.keys(CONTEXT_FILTER_PARTS).forEach(function(source) {
+      var text = all[CONTEXT_FILTER_PARTS[source]];
+      if (typeof text !== 'string' || !text) return;
+      seen++;
+      withFilter([source], function() {
+        var parts = systemMessageParts();
+        expect(parts[CONTEXT_FILTER_PARTS[source]]).toBe('');
+        expect(buildSystemMessage(parts).content.indexOf(text)).toBe(-1);
+      });
+    });
+    expect(seen >= 5).toBe(true);
+  });
+  it('mode éteint : la sélection dort, puis revient intacte', function() {
+    withFilter(['user_prompt'], function() {
+      for (var i = 0; i < 2; i++) {
+        saveSettings({ contextFilter: false });
+        expect(buildSystemMessage().content).toContain('PROMPT-FILTRE');
+        expect(contextExcludedOnScreen()).toEqual([]);
+        saveSettings({ contextFilter: true });
+        expect(buildSystemMessage().content.indexOf('PROMPT-FILTRE')).toBe(-1);
+      }
+    });
+  });
+  it('la ligne retirée reste au manifeste, hors total, avec son poids évité', function() {
+    var before = withFilter([], manifest);
+    var after = withFilter(['root_prompt'], manifest);
+    var e = entry(after, 'root_prompt');
+    expect(e.length).toBe(1);
+    expect(e[0].excluded).toBe(true);
+    expect(e[0].tokens).toBe(0);
+    expect(e[0].withheldTokens).toBe(entry(before, 'root_prompt')[0].tokens);
+    expect(after.totalTokens).toBe(before.totalTokens - e[0].withheldTokens);
+    expect(after.entries.map(function(x) { return x.source; })).toEqual(before.entries.map(function(x) { return x.source; }));
+  });
+  it('définitions d\'outils : retirées du payload, ligne gardée', function() {
+    withFilter(['tool_definitions'], function() {
+      expect(toolDefsWithheld()).toBe(true);
+      expect(payloadToolDefsJson()).toBe('');
+      expect(entry(manifest(), 'tool_definitions')[0].withheldChars > 0).toBe(true);
+    });
+    expect(toolDefsWithheld()).toBe(false);
+  });
+  it('résumés : ligne offerte d\'avance, sauf injection réglée sur jamais', function() {
+    withFilter([], function() {
+      expect(entry(manifest(), 'summaries').length).toBe(1);
+      saveSettings({ summaryInjectionMode: 'never' });
+      expect(entry(manifest(), 'summaries').length).toBe(0);
+    });
+    // Exclue et vide : la ligne reste, sans quoi plus rien ne la rétablirait.
+    withFilter(['summaries'], function() { expect(entry(manifest(), 'summaries')[0].excluded).toBe(true); });
+  });
+  it('mode inactif : manifeste sans ligne de filtre', function() {
+    localStorage.clear();
+    var m = manifest();
+    expect(m.entries.some(function(e) { return e.excluded; })).toBe(false);
+    expect(entry(m, 'summaries').length).toBe(0);
+  });
+  it('la génération en vol garde sa liste, même mode éteint', function() {
+    withFilter(['space'], function() {
+      var gen = createGeneration('c-filtre', [], {});
+      expect(gen.contextExcluded).toEqual([]);   // autre conversation : rien
+      gen.contextExcluded = ['calc_doctrine'];
+      _activeGenerations.set('c-filtre', gen);
+      try {
+        saveSettings({ contextFilter: false });
+        expect(contextExcludedFor({ convId: 'c-filtre', spaceId: 'x' })).toEqual(['calc_doctrine']);
+        expect(contextExcludedFor()).toEqual([]);
+      } finally { _activeGenerations.delete('c-filtre'); }
+    });
+  });
+  it('mode bare : cases vides et verrouillées, puis sélection rendue', function() {
+    withFilter(['space'], function() {
+      setBareMode(true);
+      try {
+        var lock = contextFilterLockReason();
+        expect(lock).toContain('Mode bare');
+        var e = entry(manifest(), 'root_prompt')[0];
+        expect(e.excluded).toBe(true);
+        var html = contextFilterCheckbox(e, contextExcludedOnScreen(), lock);
+        expect(html).toContain(' disabled');
+        expect(html.indexOf(' checked')).toBe(-1);
+        onToggleContextSource('root_prompt');
+      } finally { setBareMode(false); }
+      expect(contextFilterLockReason()).toBe('');
+      expect(contextExcludedOnScreen()).toEqual(['space']);
+      expect(contextFilterCheckbox(entry(manifest(), 'root_prompt')[0], ['space'], '')).toContain(' checked');
+    });
+  });
+  it('cases : historique coché et verrouillé, prompt exclu par l\'Espace vide et verrouillé', function() {
+    var h = contextFilterCheckbox({ source: 'thread_history', label: 'H' }, [], '');
+    expect(h).toContain(' checked disabled');
+    var u = contextFilterCheckbox({ source: 'user_prompt', label: 'U', blocked: true }, [], '');
+    expect(u.indexOf(' checked')).toBe(-1);
+    expect(u).toContain(' disabled');
+  });
+  it('un geste enregistre la sélection à l\'écran', function() {
+    withFilter(null, function() {
+      onToggleContextSource('calc_doctrine');
+      expect(currentConvContextExcluded).toEqual(['calc_doctrine']);
+      onToggleContextSource('calc_doctrine');
+      expect(currentConvContextExcluded).toEqual([]);
+    });
   });
 });
 

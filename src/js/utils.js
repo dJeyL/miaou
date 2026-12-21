@@ -5192,6 +5192,10 @@ function lastAuthenticUserIndex(msgs) {
 //   SANS le préfixe éphémère (déjà ventilé par `dynParts`).
 // `toolDefsJson` : string = JSON.stringify(toolDefinitions()), ou '' si aucun outil.
 // `apiUsage` : {prompt_tokens, completion_tokens, total_tokens} ou null.
+// `filter` : null hors du mode « filtre du contexte », sinon { withheld,
+//   offerSummaries } (contextManifestFilter, main.js). Une section retirée garde
+//   sa ligne, à sa place : chars/tokens à 0 — donc hors total, hors calibrage —
+//   et son poids évité dans `withheldChars`/`withheldTokens`.
 //
 // ORDRE DES ENTRÉES = ordre réel du PROMPT ASSEMBLÉ PAR LE BACKEND, donc
 // cachabilité décroissante (campagne cache, axe 2). C'est ce qui donne son sens
@@ -5252,7 +5256,7 @@ const SKILLS_CONTEXT_LABELS = {
   both: 'Contexte skills (autotrigger, MCP approuvées)',
 };
 
-function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiUsage, promptOrder) {
+function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiUsage, promptOrder, filter) {
   const sp = sysParts || {};
   const dp = dynParts || {};
   const entries = [];
@@ -5261,9 +5265,19 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   // tests antérieurs au réglage. Une valeur inconnue vaut 'tools-first'.
   const toolsLast = promptOrder === 'tools-last';
 
+  const withheld = (filter && filter.withheld) || {};
+  const pushWithheld = (source, label) => {
+    if (typeof withheld[source] !== 'string') return false;
+    entries.push({
+      source, label, chars: 0, tokens: 0, excluded: true,
+      withheldChars: withheld[source].length, withheldTokens: estimateTokens(withheld[source]),
+    });
+    return true;
+  };
+
   const pushEntry = (source, label, str) => {
     const s = str || '';
-    if (!s) return;
+    if (!s) { pushWithheld(source, label); return; }
     entries.push({ source, label, chars: s.length, tokens: estimateTokens(s) });
   };
 
@@ -5273,9 +5287,10 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   // pour les deux cas — deux `entries.push` recopiés divergeraient dès qu'on
   // touche au libellé ou au calcul.
   const pushToolDefs = () => {
-    if (!toolDefsJson) return;
+    const label = 'Définitions d\'outils (JSON)';
+    if (!toolDefsJson) { pushWithheld('tool_definitions', label); return; }
     entries.push({
-      source: 'tool_definitions', label: 'Définitions d\'outils (JSON)',
+      source: 'tool_definitions', label,
       chars: toolDefsJson.length, tokens: estimateTokens(toolDefsJson),
     });
   };
@@ -5302,14 +5317,15 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   // Le « (+ Espace) » du libellé d'origine est tombé avec la campagne cache :
   // la description de l'Espace a migré dans `sp.space` (bloc unifié), elle
   // n'est plus concaténée ici. Le libellé la promettait encore.
-  pushEntry('user_prompt', 'Prompt utilisateur', sp.user);
+  // Exclu par l'Espace : la ligne dédiée juste en dessous, jamais celle du filtre.
+  if (sp.userPromptForm !== 'excluded') pushEntry('user_prompt', 'Prompt utilisateur', sp.user);
   // Prompt utilisateur non vide mais exclu par l'Espace actif : ligne à ZÉRO,
   // à sa place dans l'ordre, plutôt qu'une absence. Une entrée qui disparaît
   // se lit comme un prompt vide ; celle-ci dit que le texte existe et n'est
   // pas envoyé ici. Seule entrée poussée à vide, d'où le contournement de
   // `pushEntry` (qui tait les parts vides).
   if (sp.userPromptForm === 'excluded') {
-    entries.push({ source: 'user_prompt', label: 'Prompt utilisateur (exclu par l\'Espace)', chars: 0, tokens: 0 });
+    entries.push({ source: 'user_prompt', label: 'Prompt utilisateur (exclu par l\'Espace)', chars: 0, tokens: 0, blocked: true });
   }
   // `space` EN DERNIER, après `user` : le prompt utilisateur est général, la
   // description d'Espace en est un complément — même ordre de lecture que quand
@@ -5389,7 +5405,9 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   // 4. Parts du préfixe ÉPHÉMÈRE, dans l'ordre de buildContextBlock() — elles
   // vivent EN TÊTE du dernier message user, donc après l'historique.
   pushEntry('context_date_model', 'Date et modèle', dp.contextDateModel);
-  pushEntry('summaries', 'Résumés injectés', dp.summaries);
+  if (filter && filter.offerSummaries && !dp.summaries && typeof withheld.summaries !== 'string') {
+    entries.push({ source: 'summaries', label: 'Résumés injectés', chars: 0, tokens: 0 });
+  } else pushEntry('summaries', 'Résumés injectés', dp.summaries);
   pushEntry('local_restores', 'Restaurations de fichiers', dp.localRestores);
 
   // 5. Le dernier message user lui-même, après son préfixe.

@@ -5823,6 +5823,10 @@ const COMMANDS = [
     run: () => { closeCommandPalette(); openMcpServers(); } },
   { id: 'context', key: 'c', label: 'Inspecteur de contexte', keywords: ['context', 'contexte', 'tokens'],
     run: () => { closeCommandPalette(); openContextInspector(); } },
+  // Sans touche à dessein : mode avancé, atteint en le cherchant.
+  { id: 'context-filter', label: 'Filtrer les sections du contexte (avancé)', keywords: ['context', 'contexte', 'filtre', 'filter', 'sections', 'prompt', 'système'],
+    hint: () => contextFilterActive() ? 'activé' : '',
+    run: () => { closeCommandPalette(); toggleContextFilterMode(); } },
   { id: 'usage', key: 'u', label: 'Statistiques d’usage', keywords: ['usage', 'statistiques', 'stats', 'consommation', 'tokens', 'quota'],
     run: () => { closeCommandPalette(); openUsageStats(); } },
   { id: 'theme', key: 't', label: 'Basculer clair / sombre', keywords: ['theme', 'thème', 'dark', 'light', 'sombre', 'clair'],
@@ -5876,7 +5880,7 @@ function cmdkModeItems(query) {
   if (_cmdkMode === 'root') {
     const avail = COMMANDS.filter(c => !c.enabled || c.enabled());
     return filterCommands(avail, query).map(c => ({
-      label: c.label, hint: c.hint || '', keyLabel: c.key ? c.key.toUpperCase() : '', run: c.run,
+      label: c.label, hint: (typeof c.hint === 'function' ? c.hint() : c.hint) || '', keyLabel: c.key ? c.key.toUpperCase() : '', run: c.run,
     }));
   }
   if (_cmdkMode === 'model') return cmdkModelItems(query);
@@ -8054,6 +8058,22 @@ function syncContextCounter() {
   // Glyphe de compaction sur la pilule : même point de synchro que le reste du
   // compteur, donc même cadence (points send-relevant, jamais de polling).
   syncCompactionHintGlyph(m, win);
+  syncContextFilterGlyph();
+}
+
+// Sections retirées de la conversation affichée (context-filter.js) : un glyphe
+// sur la pilule, par la FORME comme la compaction. C'est le seul signal hors de
+// l'inspecteur, donc celui qui relie un comportement étrange à sa cause.
+function syncContextFilterGlyph() {
+  const el = $('ctx-counter-filter');
+  if (!el) return;
+  const n = bareModeActive() ? 0 : contextExcludedOnScreen().length;
+  // Attribut et non propriété : cible SVG, cf. syncCompactionHintGlyph.
+  if (n) el.removeAttribute('hidden');
+  else el.setAttribute('hidden', '');
+  const tip = 'Inspecteur de contexte' + (n ? ' — ' + n + (n > 1 ? ' sections retirées' : ' section retirée') : '');
+  const counter = $('ctx-counter');
+  if (counter && getTip(counter) !== tip) setTip(counter, tip);
 }
 
 // ── Affordance de compaction (lot AE, étape 3) ──────────────────────────────
@@ -8369,6 +8389,17 @@ function formatModelCapsLine(caps, vision, efforts, learned) {
     (c.tools === false ? ' Les outils sont envoyés quand même.' : '') + manual;
 }
 
+// Case d'une ligne. L'état vient de la SÉLECTION (`excluded`), pas du manifeste,
+// qui peut décrire un envoi antérieur au geste. Verrouillée (mode bare, agent,
+// lecture seule) ou non filtrable, elle dit ce que l'envoi porte. En mode bare
+// les cases sont donc vides, sauf pour ce qu'il envoie encore.
+function contextFilterCheckbox(e, excluded, lock) {
+  const free = contextSourceFilterable(e.source) && !e.blocked && !lock;
+  const checked = free ? excluded.indexOf(e.source) < 0 : !(e.excluded || e.blocked);
+  return `<input type="checkbox" class="ctx-check" data-source="${e.source}"${checked ? ' checked' : ''}${free ? '' : ' disabled'}` +
+    ` aria-label="${escHtml('Envoyer : ' + e.label)}" onchange="onToggleContextSource(this.dataset.source)">`;
+}
+
 function renderContextInspector() {
   const m = effectiveContextManifest();
   const winInfo = contextWindowInfo(activeModel());
@@ -8404,7 +8435,7 @@ function renderContextInspector() {
 
   const bar = $('ctx-bar');
   if (bar) {
-    bar.innerHTML = m.entries.map(e => {
+    bar.innerHTML = m.entries.filter(e => !e.excluded).map(e => {
       const pct = Math.max(0, Math.min(100, (e.tokens / scale) * 100));
       const color = CTX_PALETTE[e.source] || '#888';
       return `<span class="ctx-bar-seg" style="width:${pct}%;background:${color}"${tipAttrs(e.label)}></span>`;
@@ -8456,6 +8487,19 @@ function renderContextInspector() {
     }
   }
 
+  // Filtre du contexte : l'avertissement et les cases n'existent que mode actif.
+  const filterOn = contextFilterActive();
+  const filterLock = filterOn ? contextFilterLockReason() : '';
+  const excludedNow = filterOn ? contextExcludedOnScreen() : [];
+  const filterWarn = $('ctx-filter-warn');
+  if (filterWarn) filterWarn.hidden = !filterOn;
+  const filterNote = $('ctx-filter-note');
+  if (filterNote) {
+    filterNote.textContent = filterLock || (contextFilterPending(m.entries, excludedNow)
+      ? 'Sélection modifiée depuis l\'envoi décrit ci-dessous : elle s\'appliquera au prochain.' : '');
+    filterNote.hidden = !filterNote.textContent;
+  }
+
   const body = $('ctx-table-body');
   if (body) {
     // Lignes toujours `≈` (ventilation par bloc jamais mesurée par l'API,
@@ -8481,9 +8525,13 @@ function renderContextInspector() {
       const why = contextExplainFor(e.source, libraryForm, skillsContextForm, userPromptForm, identityForm);
       const tipAttr = why ? tipAttrs(why, { text: e.label }) : '';
       const labelCls = why ? ' class="ctx-label-explained"' : '';
-      return `<tr><td><span class="ctx-swatch" style="background:${color}"></span>` +
-        `<span${labelCls}${tipAttr}>${escHtml(e.label)}</span>${note}</td>` +
-        `<td>${e.chars}</td><td>≈${e.tokens}</td><td>${pct}%</td></tr>`;
+      const check = filterOn ? contextFilterCheckbox(e, excludedNow, filterLock) : '';
+      // Section retirée : poids ÉVITÉ, grisé, sans part du total.
+      const cells = e.excluded
+        ? `<td>${e.withheldChars}</td><td>≈${e.withheldTokens}</td><td>—</td>`
+        : `<td>${e.chars}</td><td>≈${e.tokens}</td><td>${pct}%</td>`;
+      return `<tr${e.excluded ? ' class="ctx-row-excluded"' : ''}><td>${check}<span class="ctx-swatch" style="background:${color}"></span>` +
+        `<span${labelCls}${tipAttr}>${escHtml(e.label)}</span>${note}</td>${cells}</tr>`;
     });
     const totalTokLabel = (m.real ? '' : '≈') + m.totalTokens;
     rows.push(`<tr class="ctx-total"><td>Total</td><td>${m.totalChars}</td><td>${totalTokLabel}</td><td>100%</td></tr>`);

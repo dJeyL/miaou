@@ -147,6 +147,11 @@ let currentConvLocal = null;
 // l'ouverture et à chaque geste, seule à exister avant le premier envoi, lue
 // par `libraryModeFor` (modes.js), jamais figée par une génération.
 let currentConvLibraryMode = null;
+// Sections du contexte retirées pour la conversation affichée
+// (context-filter.js) : `null` = rien de propre. Posée à l'ouverture et à chaque
+// geste, seule à exister avant le premier envoi. La génération en vol a la
+// sienne, figée (`gen.contextExcluded`).
+let currentConvContextExcluded = null;
 let pendingAttachments = [];   // pièces jointes du composer, en attente d'envoi (cf. §Pièces jointes)
 let attachIngestInFlight = 0;  // ingestions en cours (garde anti-course : envoi refusé tant que ≠ 0)
 let _sendResolving = false;    // verrou anti double-envoi pendant l'await resolveSend — cf. sendMessage
@@ -222,6 +227,9 @@ function createGeneration(convId, thread, opts) {
     // affichée ou le record au moment de la création (aucune génération n'existe
     // pour ce convId — enregistrement APRÈS construction).
     mcpDisabled: Array.isArray(o.mcpDisabled) ? normalizeMcpDisabled(o.mcpDisabled) : mcpDisabledFor({ convId: convId }),
+    // Sections du contexte retirées, FIGÉES pour la même raison : le message
+    // système part une fois, les définitions d'outils à chaque tour.
+    contextExcluded: contextExcludedFor({ convId: convId }),
     needTitle: needTitle,                           // besoin de titrage figé au démarrage (piège 9 : ne pas lire l'écran à la fin)
     abort: null,                                    // AbortController du stream courant (posé par streamCompletion)
     stopRequested: false,                           // Stop cliqué pendant un tour d'outils (gen.abort momentanément null) : honoré à la frontière de tour suivante (runConversation)
@@ -1632,9 +1640,30 @@ function bareModeActive() {
 }
 
 // Définitions d'outils telles que le payload les porte, pour le manifeste :
-// '' quand le mode bare les retire (convention de buildContextManifest).
-function payloadToolDefsJson() {
-  return bareModeActive() ? '' : JSON.stringify(toolDefinitions());
+// '' quand le mode bare ou le filtre les retire (convention de buildContextManifest).
+function payloadToolDefsJson(ctx) {
+  return toolDefsWithheld(ctx) ? '' : JSON.stringify(toolDefinitions());
+}
+
+// Manifeste d'un envoi, réel ou simulé : point unique des trois appelants, pour
+// que les sections retirées y soient décrites de la même façon.
+function contextManifestFrom(sysParts, dynParts, threadMsgs, ctx) {
+  return buildContextManifest(sysParts, dynParts, threadMsgs, payloadToolDefsJson(ctx), null,
+    activePromptOrder(), contextManifestFilter(sysParts, dynParts, ctx));
+}
+
+// Ce que l'inspecteur montre en plus quand le filtre est actif : les sections
+// retirées (texte mesuré, hors total) et, d'avance, la ligne des résumés —
+// calculés à l'envoi seulement, la simulation ne peut pas les prévoir, et on
+// n'aurait pu les retirer qu'après une première injection. `null` : rien.
+function contextManifestFilter(sysParts, dynParts, ctx) {
+  if (!contextFilterActive()) return null;
+  const withheld = Object.assign({}, sysParts.withheld, dynParts.withheld);
+  if (toolDefsWithheld(ctx)) withheld.tool_definitions = JSON.stringify(toolDefinitions());
+  return {
+    withheld,
+    offerSummaries: !bareModeActive() && loadSettings().summaryInjectionMode !== 'never',
+  };
 }
 
 // Sous-blocs du contexte dynamique, AVANT concaténation (brief B) — même
@@ -1648,7 +1677,10 @@ function payloadToolDefsJson() {
 // propre override, et la ligne « Modèle : » lui annonçait sinon le modèle de
 // l'écran. Omis (simulation et rejeu du manifeste, qui décrivent l'écran) :
 // repli sur `activeModel()`.
-function contextBlockParts(matches, model, localNotes) {
+//
+// `ctx` : la conversation pour laquelle le bloc est construit, dont le filtre
+// du contexte s'applique (context-filter.js). Omis : l'écran.
+function contextBlockParts(matches, model, localNotes, ctx) {
   const now = new Date();
   const dateStr = now.toLocaleString('fr-FR', { dateStyle: 'full', timeStyle: 'short' });
   const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -1664,14 +1696,17 @@ function contextBlockParts(matches, model, localNotes) {
   // précédent (mcp-local-restore.js) : un état du disque, pas un décor — le
   // mode bare les garde.
   const localRestores = typeof localRestoreNotesBlock === 'function' ? localRestoreNotesBlock(localNotes) : '';
-  if (bareModeActive()) {
-    return { contextDateModel: _bareMode.dateModel ? lines.join('\n') : '', summaries: '', localRestores: localRestores };
-  }
-  return {
+  const full = {
     contextDateModel: lines.join('\n'),
     summaries: buildSummaryBlock(matches || []),
     localRestores: localRestores,
   };
+  if (bareModeActive()) {
+    const bare = { contextDateModel: _bareMode.dateModel ? full.contextDateModel : '', summaries: '', localRestores: localRestores };
+    bare.withheld = withheldByBareMode(full, bare);
+    return bare;
+  }
+  return withholdContextParts(full, contextExcludedFor(ctx));
 }
 
 // Contenu dynamique par tour : date/heure, modèle actif, résumés injectés.
@@ -1685,10 +1720,10 @@ function contextBlockParts(matches, model, localNotes) {
 // garder ici le faisait repayer à chaque envoi. Ce bloc-ci ne garde que ce qui
 // change d'un TOUR à l'autre — l'heure, et les résumés, qui dépendent du
 // message envoyé.
-function buildContextBlock(matches, model, localNotes) {
-  const dp = contextBlockParts(matches, model, localNotes);
+function buildContextBlock(matches, model, localNotes, ctx) {
+  const dp = contextBlockParts(matches, model, localNotes, ctx);
   const parts = [dp.contextDateModel, dp.summaries, dp.localRestores].filter(Boolean);
-  // Vide seulement en mode bare sans date/modèle : pas de bloc du tout.
+  // Vide en mode bare sans date/modèle, ou toutes parts filtrées : pas de bloc du tout.
   if (!parts.length) return '';
   const inner = parts.join('\n\n');
   return '<miaou_context>\nCe bloc est injecté automatiquement par l\'application.' +
@@ -1856,7 +1891,25 @@ function buildSpaceBlock(space, libraryNote, memories) {
 // libellé et sa tooltip décrivent ce que le bloc porte dans l'état courant,
 // jamais ce qu'il peut porter. D'où les métadonnées de forme `libraryForm` et
 // `skillsContextForm` ci-dessous. Cf. docs/context-inspector.md.
+//
+// Parts ENVOYÉES : le contexte complet (`fullSystemMessageParts`), réduit par le
+// mode bare ou par le filtre de la conversation (context-filter.js). `withheld`
+// garde le texte des parts retirées, pour l'inspecteur seul.
 function systemMessageParts(ctx) {
+  const full = fullSystemMessageParts(ctx);
+  if (!bareModeActive()) return withholdContextParts(full, contextExcludedFor(ctx));
+  // Mode bare (setBareMode) : la description BRUTE de l'Espace de la
+  // génération, sans l'en-tête de buildSpaceBlock, tient lieu de prompt
+  // système ; toutes les autres parts et formes restent ''.
+  const out = {};
+  Object.keys(full).forEach(k => { out[k] = ''; });
+  const bareSpace = getSpace(toolCtx(ctx).spaceId);
+  out.space = (bareSpace && bareSpace.description || '').trim();
+  out.withheld = withheldByBareMode(full, out);
+  return out;
+}
+
+function fullSystemMessageParts(ctx) {
   const settings = loadSettings();
   // Sélection MCP de la conversation POUR LAQUELLE ce message est construit
   // (`ctx` transmis par dispatchSend). Un seul calcul, réutilisé par les trois
@@ -1882,14 +1935,6 @@ function systemMessageParts(ctx) {
     // (`identity_addendum`), '' sinon.
     identityForm: '',
   };
-  // Mode bare (setBareMode) : la description BRUTE de l'Espace de la
-  // génération, sans l'en-tête de buildSpaceBlock, tient lieu de prompt
-  // système ; toutes les autres parts restent ''. Avant toute affectation.
-  if (bareModeActive()) {
-    const bareSpace = getSpace(toolCtx(ctx).spaceId);
-    out.space = (bareSpace && bareSpace.description || '').trim();
-    return out;
-  }
   // identity, root, codeblock, calc : INCONDITIONNELLES (TOOLS est une const build-time
   // non vide — l'ancien gate `if (TOOLS.length)` était une branche morte, retirée).
   // Les gardes RÉELLES restent internes à chaque helper : intentTracing (intent),
@@ -2044,7 +2089,7 @@ function computeContextManifestNow() {
   const sysParts = systemMessageParts();
   const dynParts = contextBlockParts([]);
   const threadMsgs = expandThread(resolveRecallImages(resolveResourceRefs(currentThread)));
-  return buildContextManifest(sysParts, dynParts, threadMsgs, payloadToolDefsJson(), null, activePromptOrder());
+  return contextManifestFrom(sysParts, dynParts, threadMsgs);
 }
 
 // Rejoue le manifeste du DERNIER ENVOI RÉEL, à la fin du tour (onFinal,
@@ -2065,7 +2110,7 @@ function recomputeLastContextManifest(matches, midTurn, localNotes) {
   const sysParts = systemMessageParts();
   const dynParts = contextBlockParts(matches, undefined, localNotes);
   const threadMsgs = expandThread(resolveRecallImages(resolveResourceRefs(currentThread)));
-  _lastContextManifest = buildContextManifest(sysParts, dynParts, threadMsgs, payloadToolDefsJson(), null, activePromptOrder());
+  _lastContextManifest = contextManifestFrom(sysParts, dynParts, threadMsgs);
   _lastContextManifestMidTurn = !!midTurn;
 }
 
@@ -2213,6 +2258,7 @@ async function openConversation(id, reveal) {
   // `localStateFor` : la variable d'écran ne vaut que pour une racine).
   currentConvLocal = isRootConversation(conv) ? localStateOfConv(conv) : null;
   currentConvLibraryMode = isRootConversation(conv) ? normalizeLibraryMode(conv.libraryMode) : null;
+  currentConvContextExcluded = isRootConversation(conv) ? normalizeContextExcluded(conv.contextExcluded) : null;
   needTitle = !conv.title;   // conversation rouverte sans titre (streaming arrêté, etc.) : retitrer à la reprise
   // convLabel, pas `conv.title` nu (lot X-1) : un agent n'est jamais titré, son
   // libellé EST son agentIntent. Prédicat unique, partagé avec le bandeau.
@@ -2316,6 +2362,7 @@ function resetToEmpty() {
   currentConvReasoningEffort = '';   // nouvelle conversation → reasoning_effort par défaut
   currentConvMcpDisabled = null;     // nouvelle conversation → suit les défauts globaux du sélecteur MCP
   currentConvLocal = null;           // nouvelle conversation → « Demander », sans mémoire d'une conversation à l'autre
+  currentConvContextExcluded = null; // nouvelle conversation → contexte complet
   currentConvLibraryMode = null;     // nouvelle conversation → hérite du mode de bibliothèque de son Espace
   needTitle = false;
   // Titre du welcome courant AVANT vidage : Nouvelle conversation répétée depuis
@@ -2615,6 +2662,8 @@ function ensureConversation() {
   }
   // Mode de la bibliothèque choisi avant le premier message, de même.
   if (currentConvLibraryMode) conv.libraryMode = currentConvLibraryMode;
+  // Sections retirées du contexte avant le premier message, de même.
+  if (currentConvContextExcluded && currentConvContextExcluded.length) conv.contextExcluded = currentConvContextExcluded.slice();
   saveConversation(conv);
   currentConvId = id;
   currentThread = [];
@@ -4419,8 +4468,9 @@ function runGenerationFromCurrentThread() {
 
   const settings = loadSettings();
   let matches = [];
-  // Mode bare : aucune recherche, donc ni injection ni bandeau de proposition.
-  if (settings.summaryInjectionMode !== 'never' && !bareModeActive()) matches = searchSummaries(text, currentConvId, activeSpaceId);
+  // Mode bare, ou résumés retirés par le filtre du contexte : aucune recherche,
+  // donc ni injection ni bandeau de proposition.
+  if (settings.summaryInjectionMode !== 'never' && !bareModeActive() && !contextExcludes('summaries')) matches = searchSummaries(text, currentConvId, activeSpaceId);
 
   if (settings.summaryInjectionMode === 'propose' && matches.length) {
     showSummaryBanner(matches, {
@@ -4652,7 +4702,10 @@ async function dispatchSend(matches, continuation) {
   registerGeneration(gen);
   // Lignes « l'utilisateur a défait … » en attente (mcp-local-restore.js) :
   // prises par CETTE génération, portées par toutes ses requêtes du tour.
-  gen.localNotes = typeof takeLocalRestoreNotes === 'function' ? takeLocalRestoreNotes(gen.convId) : [];
+  // Section retirée par le filtre : elles RESTENT en attente, les prendre les
+  // effacerait du record sans que le modèle les ait jamais reçues.
+  gen.localNotes = typeof takeLocalRestoreNotes === 'function' && gen.contextExcluded.indexOf('local_restores') < 0
+    ? takeLocalRestoreNotes(gen.convId) : [];
   // Titrage précoce (lot AA, niveau 2). Émis ICI, sans être attendu : c'est le
   // seul point où le modèle est résolu, où `gen` existe, et où le fetch de
   // titrage peut partir AVANT celui de la génération — un await l'inverserait.
@@ -4667,7 +4720,8 @@ async function dispatchSend(matches, continuation) {
   // descriptions dynamiques sont celles figées par `gen` (créé juste au-dessus),
   // donc `mcpDisabledFor` lit son champ plutôt que l'état d'écran qui a pu
   // changer depuis.
-  const sysParts = systemMessageParts({ convId: gen.convId, spaceId: gen.spaceId });
+  const genCtx = { convId: gen.convId, spaceId: gen.spaceId };
+  const sysParts = systemMessageParts(genCtx);
   const sys = buildSystemMessage(sysParts);
   // Résout les références de ressources ([resource_ref:…]) dans les entry.result
   // des tool-acks avant d'appeler expandThread. Inline → contenu UTF-8 décodé
@@ -4686,7 +4740,7 @@ async function dispatchSend(matches, continuation) {
   // même endroit pour l'inspecteur de contexte : le réécrire ici ferait décrire
   // à la barre un découpage que le payload ne suit pas.
   const lastUserIdx = lastAuthenticUserIndex(threadMsgs);
-  const dynParts = contextBlockParts(matches, gen.model, gen.localNotes);
+  const dynParts = contextBlockParts(matches, gen.model, gen.localNotes, genCtx);
   // Photo du thread AVANT injection du préfixe dynamique, pour le manifeste de
   // contexte (plus bas) : buildContextManifest compte déjà `dynParts` en entrées
   // séparées — lui passer le thread préfixé recompterait les blocs dynamiques
@@ -4695,8 +4749,8 @@ async function dispatchSend(matches, continuation) {
   // autres call-sites (computeContextManifestNow, recomputeLastContextManifest)
   // passent naturellement un thread sans préfixe : même convention ici.
   const manifestThreadMsgs = threadMsgs.slice();
-  // Bloc vide en mode bare sans date/modèle : rien à préfixer.
-  const ctxBlock = buildContextBlock(matches, gen.model, gen.localNotes);
+  // Bloc vide (mode bare sans date/modèle, parts filtrées) : rien à préfixer.
+  const ctxBlock = buildContextBlock(matches, gen.model, gen.localNotes, genCtx);
   if (lastUserIdx >= 0 && ctxBlock) {
     // Le préfixe éphémère ne porte plus que ce qui bouge VRAIMENT d'un tour à
     // l'autre : date/heure, résumés injectés (fonction du message envoyé),
@@ -4739,7 +4793,7 @@ async function dispatchSend(matches, continuation) {
   // sans ce syncContextCounter(), la pilule restait au total du tour précédent
   // tant que le tour en cours n'était pas terminé, alors que le drawer (ouvert
   // au clic, recalculé à l'instant) affichait déjà le nouveau total.
-  _lastContextManifest = buildContextManifest(sysParts, dynParts, manifestThreadMsgs, payloadToolDefsJson(), null, activePromptOrder());
+  _lastContextManifest = contextManifestFrom(sysParts, dynParts, manifestThreadMsgs, genCtx);
   syncContextCounter();
 
   // Descripteurs byte-stables des images du TOUR COURANT (brief A lot 2) :

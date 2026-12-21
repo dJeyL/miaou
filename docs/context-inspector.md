@@ -630,6 +630,45 @@ Deux conditions d'affichage, et non plus une :
   `cachedTokens` est dans l'unité de l'API : superposer deux barres d'unités
   différentes produirait une comparaison muette et fausse. On masque plutôt.
 
+## Filtre du contexte (mode avancé)
+
+La commande de palette « Filtrer les sections du contexte (avancé) » — seul
+accès, sans touche ni réglage dans les Paramètres — ajoute une case à chaque
+ligne du tableau. Décocher retire la section de ce qui part. Module :
+`context-filter.js`.
+
+- **Deux états.** Le mode (`settings.contextFilter`) est global et persisté. La
+  liste (`conv.contextExcluded`, des `source` du manifeste) est propre à une
+  conversation. Mode éteint, la liste dort : rien n'est effacé ni retiré.
+- **Filtrable** = une clé de `CONTEXT_FILTER_PARTS`, qui associe la source à sa
+  part. L'historique, le dernier message et les images n'y sont pas. **Une
+  nouvelle part système ou éphémère s'y ajoute**, sinon sa case reste
+  verrouillée.
+- **Une lecture : `contextExcludedFor(ctx)`** — génération en vol
+  (`gen.contextExcluded`, figée), sinon variable d'écran, sinon record. La
+  génération passe AVANT le mode, à l'inverse de `mcpDisabledFor` : son message
+  système est déjà parti, éteindre le mode ne doit pas rendre des outils au tour
+  suivant. L'interface lit `contextExcludedOnScreen()`, le prochain envoi.
+- **Application** : `systemMessageParts` et `contextBlockParts` passent leurs
+  parts complètes à `withholdContextParts` ; `toolDefsWithheld(ctx)` décide des
+  définitions d'outils pour le payload ET le manifeste.
+- **Manifeste** : une section retirée garde sa ligne (`excluded: true`, chars et
+  tokens à 0, donc hors total, barre et calibrage) avec son poids évité dans
+  `withheldChars`/`withheldTokens`. Sans ligne, plus de case pour la rétablir :
+  une section exclue ET vide en garde donc une aussi. « Résumés injectés » est
+  offerte d'avance, la simulation ne pouvant pas la prévoir.
+- **Résumés retirés** : aucune recherche, donc pas de bandeau. **Restaurations
+  retirées** : les lignes en attente ne sont pas consommées, elles partiront une
+  fois la section rétablie.
+- **Agents** : rien n'est hérité. Le préfixe système d'un agent diffère alors de
+  celui de son parent (cache non partagé).
+- **Mode bare** : il prime. Les cases sont verrouillées et vides, sauf pour ce
+  qu'il envoie encore ; la sélection revient à sa désactivation.
+- **Signal hors du drawer** : entonnoir sur la pilule (`#ctx-counter-filter`) et
+  infobulle, dès qu'une section est retirée de la conversation affichée.
+- **Vérification** : `verify-context-filter.mjs` (corps réellement envoyé,
+  persistance, geste en plein échange, mode bare).
+
 ## Mode bare (instrument console)
 
 `setBareMode(true)` dans la console retire tout ce que MIAOU injecte : définitions
@@ -644,7 +683,7 @@ reload le perd. Usage visé : question/réponse sur un modèle local, sans lui
 faire relire le contexte fixe à chaque envoi.
 
 La garde est posée aux points de composition (`systemMessageParts`,
-`contextBlockParts`, `runConversation`, `payloadToolDefsJson` pour le
+`contextBlockParts`, et `toolDefsWithheld` pour le payload et le
 manifeste), pas dans `dispatchSend` seul : l'inspecteur décrit donc le payload
 réduit, et le basculement jette le manifeste du dernier envoi pour que la
 pilule et le drawer suivent sans attendre le prochain envoi.

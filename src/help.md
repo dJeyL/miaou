@@ -1199,6 +1199,16 @@ Les **vrais leviers** pour alléger ce qui part à chaque tour :
   outils au contexte, et éventuellement ses consignes d'usage (sujet `mcp`). En
   débrancher un, ou le décocher pour la seule conversation en cours avec la
   pilule « n MCP » du composer, allège la liste d'outils envoyée.
+- **Filtre du contexte (mode avancé)** : la commande « Filtrer les sections du
+  contexte (avancé) » de la palette de commandes, seul endroit où l'activer,
+  ajoute des cases à cocher dans l'inspecteur de contexte. Décocher une ligne
+  retire cette section de ce qui part au modèle : consignes de MIAOU,
+  définitions d'outils, souvenirs, résumés, bloc de l'Espace… L'historique de la
+  conversation, ton dernier message et ses images ne se retirent pas. Le choix
+  ne vaut que pour la conversation en cours, et un entonnoir sur le compteur le
+  rappelle. C'est à tes risques et périls : sans ces textes, le modèle peut mal
+  se servir de ses outils ou ignorer des consignes. Relancer la commande éteint
+  le mode : tout repart, et la sélection revient si tu le rallumes.
 
 Note sur le **cache KV** : MIAOU est conçu pour que la partie stable du contexte
 reste **identique octet pour octet** d'un tour à l'autre, et place en préfixe
@@ -1225,7 +1235,8 @@ serveur.
 
 Certains gestes cassent volontairement ce préfixe stable, parce que le contexte
 change réellement : changer d'Espace actif, modifier tes instructions système,
-brancher, débrancher, cocher ou décocher un serveur compagnon, activer une skill ou approuver
+brancher, débrancher, cocher ou décocher un serveur compagnon, retirer ou
+rétablir une section avec le filtre du contexte, activer une skill ou approuver
 celle d'un serveur, déposer un
 fichier dans la bibliothèque. C'est attendu, et sans conséquence durable — le
 préfixe se re-stabilise dès le tour suivant.
@@ -1621,7 +1632,8 @@ Quelques repères pour te déplacer dans MIAOU :
   ouvrir une palette : tape pour filtrer, ↑/↓ pour naviguer, Entrée pour lancer,
   Échap pour fermer. Elle donne accès aux actions courantes sans la souris —
   nouvelle conversation, réglages, souvenirs, résumés, skills, serveurs MCP,
-  inspecteur de contexte, statistiques d'usage, bascule de thème et de
+  inspecteur de contexte et filtre de ses sections (sujet `contexte`),
+  statistiques d'usage, bascule de thème et de
   coloration, export de la conversation. Certaines entrées ouvrent un **sous-mode** où la palette filtre
   une liste dédiée : choisir un modèle (seulement quand le sélecteur de modèle
   du composer est affiché), invoquer une skill, changer d'espace, ou
@@ -1629,7 +1641,8 @@ Quelques repères pour te déplacer dans MIAOU :
   (sujet `espaces`), cette recherche porte sur tous tes espaces (Échap revient en
   arrière).
   - **Raccourcis directs** : la palette une fois ouverte (champ vide), une seule
-    touche lance la commande — la lettre est affichée à gauche de chaque ligne.
+    touche lance la commande — la lettre, quand il y en a une, est affichée à
+    gauche de la ligne.
     En résumé, `Ctrl/Cmd+K` puis : `N` nouvelle conversation, `F` rechercher une
     conversation, `M` changer de modèle, `K` invoquer une skill, `E` changer
     d'espace, `,` réglages, `P` souvenirs (profil), `R` résumés, `G` gérer les
