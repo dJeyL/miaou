@@ -588,6 +588,16 @@ entrée ordinaire depuis le lot AZ (exposé `miaou__ask_confirmation`), marquée
   cette doctrine, la plus grosse des sept de `ROOT_SYSTEM_PROMPT`, jugée plus
   coûteuse à garder entière sur chaque tour qu'à payer une fois l'invalidation.
 
+- **Consigne contre le calcul de tête (`CALC_DOCTRINE`, tools.js)** : part `calc` du
+  message système, inconditionnelle, juste après `CODEBLOCK_DOCTRINE`. Elle n'est PAS
+  dans `JS_EVAL_DOCTRINE`, et nomme `miaou__js__eval` : les deux sont mesurés
+  (2026-12-21, Mistral Medium 3.5, somme d'une vingtaine de montants, totaux justes
+  sur 10) — sans consigne 0, dans `JS_EVAL_DOCTRINE` sans nommer l'outil 2, au même
+  endroit en le nommant 7, en fin de message système 10. Prix : la lecture de la
+  skill et un calcul de plus, soit environ le double du coût et de la durée sur ce
+  cas. Un agent la reçoit comme son parent (préfixe KV partagé), même si
+  `js__eval` ne lui est pas délégué, comme `JS_EVAL_DOCTRINE`.
+
 **Matérialisation de ressource model-side (lot O, étendue au lot Y) :**
 - `resource__create(content, name?, mime?)` — le modèle range un texte qu'il
   fournit **directement dans l'appel** en ressource `res_…` classe `'inline'`,

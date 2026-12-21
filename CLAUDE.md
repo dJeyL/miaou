@@ -376,8 +376,8 @@ raison le prédicat et l'interdit, pas seulement l'intitulé — de quoi arrête
 geste ; le développement est dans la doc pointée.
 
 1. **Un seul message `role: 'system'`.** `buildSystemMessage()` concatène tout
-   dans l'ordre (`IDENTITY_BLURB` en tête, … `CODEBLOCK_DOCTRINE`, prompt
-   utilisateur, description du Space) ; jamais empiler plusieurs `system`.
+   dans l'ordre (`IDENTITY_BLURB` en tête, … `CODEBLOCK_DOCTRINE`, `CALC_DOCTRINE`,
+   prompt utilisateur, description du Space) ; jamais empiler plusieurs `system`.
 2. **Injection ≠ appel d'outil.** L'injection de résumés est du texte ajouté par
    MIAOU ; les `tool_calls` viennent du **modèle** uniquement.
 3. **Résultat d'outil jamais affiché avant `finish_reason: 'stop'`.** Borne

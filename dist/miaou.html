@@ -6726,7 +6726,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-12-20 19:01 UTC */
+/* miaou — built: 2026-12-21 20:00 UTC */
 
 /* ── utils.js ── */
 
@@ -9631,6 +9631,7 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   pushEntry('skills_context', SKILLS_CONTEXT_LABELS[sp.skillsContextForm] || 'Contexte skills', sp.skillsContext);
   pushEntry('skills_doctrine', 'Doctrine skills', sp.skills);
   pushEntry('codeblock_doctrine', 'Doctrine codeblock', sp.codeblock);
+  pushEntry('calc_doctrine', 'Doctrine calcul', sp.calc);
 
   pushEntry('user_prompt', 'Prompt utilisateur', sp.user);
 
@@ -13102,7 +13103,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1797793294}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1797883258}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -13122,7 +13123,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "fbc655bf8ececd2a"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "e946c6a1e84762b6"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -20737,6 +20738,12 @@ const CODEBLOCK_DOCTRINE =
   "en encadré coloré titré (remarque, conseil, important, avertissement, attention) ; " +
   "le texte suit sur les lignes `>` suivantes. Réserve-le à ce qui doit ressortir " +
   "de la réponse, un ou deux au plus.";
+
+const CALC_DOCTRINE =
+  "N'additionne jamais de tête plus de quelques nombres, et ne calcule jamais de " +
+  "tête un pourcentage, une moyenne ou un total sur une liste : recopie les valeurs " +
+  "dans le code de miaou__js__eval et fais-lui faire le calcul, même quand les " +
+  "nombres sont petits. Un calcul à deux ou trois termes se fait sans outil.";
 
 const IDENTITY_BLURB =
   "Tu opères dans MIAOU, un client de chat web pour dialoguer avec un modèle de " +
@@ -30671,7 +30678,7 @@ function closeSummaryDrawer() {
 const CTX_PALETTE = {
   identity_blurb: '#e0d45a', root_prompt: '#7c8cf8', tool_definitions: '#4fc3a1',
   intent_doctrine: '#f2a65a', skills_doctrine: '#f2c85a',
-  codeblock_doctrine: '#e05ac9', user_prompt: '#e07a9e', context_date_model: '#9aa5b1',
+  codeblock_doctrine: '#e05ac9', calc_doctrine: '#a3b84f', user_prompt: '#e07a9e', context_date_model: '#9aa5b1',
   summaries: '#e0955a', skills_context: '#8bc98b', mcp_instructions: '#5ec9c0',
   memories_profile: '#c94a6e', space: '#6ab8e0',
   thread_history: '#4a90d9', thread_last_user: '#a8c9ef',
@@ -30684,6 +30691,7 @@ const CTX_EXPLAIN = {
   intent_doctrine: 'La consigne qui demande au modèle d\'annoncer son intention avant chaque appel d\'outil.',
   skills_doctrine: 'La consigne qui explique au modèle ce qu\'est une skill et quand en déclencher une.',
   codeblock_doctrine: 'La consigne de mise en forme des réponses : blocs de code et encadrés.',
+  calc_doctrine: 'La consigne qui demande au modèle de confier ses calculs au bac à sable plutôt que de les faire de tête.',
   user_prompt: 'Les instructions système saisies dans les Paramètres. La description de l\'Espace actif est comptée à part, avec le bloc Espace.',
   context_date_model: 'La date et l\'heure courantes, et le modèle utilisé.',
   memories_profile: 'Les souvenirs de portée générale, valables dans tous les Espaces.',
@@ -44187,7 +44195,7 @@ function systemMessageParts(ctx) {
   const out = {
     identity: '', root: '', intent: '',
     mcpInstructions: '', memoriesProfile: '', space: '', skillsContext: '',
-    skills: '', codeblock: '', user: '',
+    skills: '', codeblock: '', calc: '', user: '',
 
     libraryForm: '',
 
@@ -44230,6 +44238,7 @@ function systemMessageParts(ctx) {
   out.skillsContextForm = skillsContextFormFor(localSkills.length, servedSkills.length);
   out.skills = skillDoctrinePrompt(servedSkills);
   out.codeblock = CODEBLOCK_DOCTRINE;
+  out.calc = CALC_DOCTRINE;
 
   const userPrompt = resolveUserSystemPrompt(settings.systemPrompt);
   const includeUser = spaceIncludesUserPrompt(space);
@@ -44244,13 +44253,13 @@ function buildSystemMessage(sp) {
   const parts = [
     sp.identity, sp.root, sp.intent,
     sp.mcpInstructions, sp.memoriesProfile, sp.skillsContext,
-    sp.skills, sp.codeblock, sp.user, sp.space,
+    sp.skills, sp.codeblock, sp.calc, sp.user, sp.space,
   ].filter(Boolean);
   return { role: 'system', content: parts.join('\n\n---\n\n') };
 }
 
 function rootSystemPromptDisplay() {
-  return [identityPrompt(), ROOT_SYSTEM_PROMPT, CODEBLOCK_DOCTRINE].join('\n\n---\n\n');
+  return [identityPrompt(), ROOT_SYSTEM_PROMPT, CODEBLOCK_DOCTRINE, CALC_DOCTRINE].join('\n\n---\n\n');
 }
 
 function computeContextManifestNow() {

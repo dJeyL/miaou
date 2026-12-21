@@ -7863,7 +7863,7 @@ function closeSummaryDrawer() {
 const CTX_PALETTE = {
   identity_blurb: '#e0d45a', root_prompt: '#7c8cf8', tool_definitions: '#4fc3a1',
   intent_doctrine: '#f2a65a', skills_doctrine: '#f2c85a',
-  codeblock_doctrine: '#e05ac9', user_prompt: '#e07a9e', context_date_model: '#9aa5b1',
+  codeblock_doctrine: '#e05ac9', calc_doctrine: '#a3b84f', user_prompt: '#e07a9e', context_date_model: '#9aa5b1',
   summaries: '#e0955a', skills_context: '#8bc98b', mcp_instructions: '#5ec9c0',
   memories_profile: '#c94a6e', space: '#6ab8e0',
   thread_history: '#4a90d9', thread_last_user: '#a8c9ef',
@@ -7891,6 +7891,7 @@ const CTX_EXPLAIN = {
   intent_doctrine: 'La consigne qui demande au modèle d\'annoncer son intention avant chaque appel d\'outil.',
   skills_doctrine: 'La consigne qui explique au modèle ce qu\'est une skill et quand en déclencher une.',
   codeblock_doctrine: 'La consigne de mise en forme des réponses : blocs de code et encadrés.',
+  calc_doctrine: 'La consigne qui demande au modèle de confier ses calculs au bac à sable plutôt que de les faire de tête.',
   user_prompt: 'Les instructions système saisies dans les Paramètres. La description de l\'Espace actif est comptée à part, avec le bloc Espace.',
   context_date_model: 'La date et l\'heure courantes, et le modèle utilisé.',
   memories_profile: 'Les souvenirs de portée générale, valables dans tous les Espaces.',

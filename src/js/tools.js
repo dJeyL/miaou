@@ -682,6 +682,21 @@ const CODEBLOCK_DOCTRINE =
   "le texte suit sur les lignes `>` suivantes. Réserve-le à ce qui doit ressortir " +
   "de la réponse, un ou deux au plus.";
 
+// Consigne contre le calcul de tête, INCONDITIONNELLE (miaou__js__eval est
+// natif). Mesurée le 2026-12-21 sur Mistral Medium 3.5, somme d'une vingtaine de
+// montants, 10 conversations par cas : 0 total juste sans elle ; 2 dans
+// JS_EVAL_DOCTRINE sans nommer l'outil ; 7 au même endroit en le nommant ; 10 en
+// FIN de message système. D'où un bloc à part, placé après CODEBLOCK_DOCTRINE
+// (buildSystemMessage, main.js), et le nom de l'outil en toutes lettres : ne
+// pas le fondre dans JS_EVAL_DOCTRINE. La dernière phrase retient l'outil sur
+// une addition de deux nombres, où lire la skill js-eval coûterait plus que le
+// calcul. Constante statique, KV-safe (piège 16).
+const CALC_DOCTRINE =
+  "N'additionne jamais de tête plus de quelques nombres, et ne calcule jamais de " +
+  "tête un pourcentage, une moyenne ou un total sur une liste : recopie les valeurs " +
+  "dans le code de miaou__js__eval et fais-lui faire le calcul, même quand les " +
+  "nombres sont petits. Un calcul à deux ou trois termes se fait sans outil.";
+
 // Blurb d'identité — constante build-time, INCONDITIONNELLE (même statut que
 // CODEBLOCK_DOCTRINE) : quelques phrases situant l'application et renvoyant vers
 // l'outil miaou__about pour les détails. STATIQUE : aucun contenu dynamique

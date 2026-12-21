@@ -5179,7 +5179,7 @@ function lastAuthenticUserIndex(msgs) {
 // ne jamais dupliquer la logique d'assemblage (audit §0/§6).
 //
 // `sysParts` : { identity, root, intent, mcpInstructions, memoriesProfile,
-//   space, skillsContext, skills, codeblock, user } (systemMessageParts()),
+//   space, skillsContext, skills, codeblock, calc, user } (systemMessageParts()),
 //   plus `libraryForm` et `skillsContextForm` — métadonnées, pas des
 //   sous-blocs : jamais mesurées, juste reportées sur le manifeste pour que le
 //   rendu sache quelle tooltip servir (et, pour la seconde, quel libellé).
@@ -5298,6 +5298,7 @@ function buildContextManifest(sysParts, dynParts, threadMsgs, toolDefsJson, apiU
   pushEntry('skills_context', SKILLS_CONTEXT_LABELS[sp.skillsContextForm] || 'Contexte skills', sp.skillsContext);
   pushEntry('skills_doctrine', 'Doctrine skills', sp.skills);
   pushEntry('codeblock_doctrine', 'Doctrine codeblock', sp.codeblock);
+  pushEntry('calc_doctrine', 'Doctrine calcul', sp.calc);
   // Le « (+ Espace) » du libellé d'origine est tombé avec la campagne cache :
   // la description de l'Espace a migré dans `sp.space` (bloc unifié), elle
   // n'est plus concaténée ici. Le libellé la promettait encore.

@@ -591,6 +591,21 @@ describe('systemMessageParts / buildSystemMessage (brief B, refactor)', function
     expect(sp.root).toBe(ROOT_SYSTEM_PROMPT);
     expect(sp.codeblock).toBe(CODEBLOCK_DOCTRINE);
   });
+  // La place et le nom de l'outil sont ce qui fait obéir le modèle (mesure citée
+  // sur CALC_DOCTRINE) : lus dans le join RÉEL, pas dans le manifeste.
+  it('consigne de calcul : inconditionnelle, nomme js__eval, juste après codeblock', function() {
+    var sp = systemMessageParts();
+    expect(sp.calc).toBe(CALC_DOCTRINE);
+    expect(CALC_DOCTRINE.indexOf('miaou__js__eval') >= 0).toBe(true);
+    sp.user = 'PROMPT-U'; sp.space = 'ESPACE-S';
+    var tail = [CODEBLOCK_DOCTRINE, CALC_DOCTRINE, 'PROMPT-U', 'ESPACE-S'].join('\n\n---\n\n');
+    var content = buildSystemMessage(sp).content;
+    expect(content.slice(-tail.length)).toBe(tail);
+    expect(rootSystemPromptDisplay().slice(-CALC_DOCTRINE.length)).toBe(CALC_DOCTRINE);
+    var rows = buildContextManifest(sp, {}, [], '', null).entries.map(function(e) { return e.source; });
+    expect(rows.indexOf('calc_doctrine')).toBe(rows.indexOf('codeblock_doctrine') + 1);
+    expect(rows.indexOf('user_prompt')).toBe(rows.indexOf('calc_doctrine') + 1);
+  });
   // Les fixtures de `buildContextManifest` plus haut passent `root: 'ROOT'` : elles
   // prouvent que la LIGNE root_prompt somme au total, jamais que les doctrines
   // réelles y sont. Assertion de bout en bout sur les vraies constantes — chaque

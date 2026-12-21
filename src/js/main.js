@@ -1867,7 +1867,7 @@ function systemMessageParts(ctx) {
   const out = {
     identity: '', root: '', intent: '',
     mcpInstructions: '', memoriesProfile: '', space: '', skillsContext: '',
-    skills: '', codeblock: '', user: '',
+    skills: '', codeblock: '', calc: '', user: '',
     // PAS un sous-bloc : métadonnée sur le contenu de `space` (voir plus bas).
     // Le manifeste l'utilise pour libeller, jamais pour mesurer.
     libraryForm: '',
@@ -1890,7 +1890,7 @@ function systemMessageParts(ctx) {
     out.space = (bareSpace && bareSpace.description || '').trim();
     return out;
   }
-  // identity, root, codeblock : INCONDITIONNELLES (TOOLS est une const build-time
+  // identity, root, codeblock, calc : INCONDITIONNELLES (TOOLS est une const build-time
   // non vide — l'ancien gate `if (TOOLS.length)` était une branche morte, retirée).
   // Les gardes RÉELLES restent internes à chaque helper : intentTracing (intent),
   // skills autotrigger (skills). Zéro changement de comportement (gate toujours
@@ -1952,6 +1952,7 @@ function systemMessageParts(ctx) {
   out.skillsContextForm = skillsContextFormFor(localSkills.length, servedSkills.length);
   out.skills = skillDoctrinePrompt(servedSkills);
   out.codeblock = CODEBLOCK_DOCTRINE;
+  out.calc = CALC_DOCTRINE;
   // `null` en second argument, PAS `space` : la description de l'Espace vit
   // désormais dans `out.space` (bloc unifié ci-dessus). La lui repasser ici
   // l'écrirait deux fois dans le même message système. `resolveUserSystemPrompt`
@@ -1978,6 +1979,7 @@ function systemMessageParts(ctx) {
 // bloc Espace (description + bibliothèque + souvenirs de l'Espace) →
 // contexte skills autotrigger →
 // doctrine skills (si skills autotrigger) → doctrine codeblock (toujours) →
+// consigne de calcul (toujours, sa place en fin est mesurée, cf. CALC_DOCTRINE) →
 // utilisateur → description du Space actif (concaténée, jamais substituée —
 // description de Space corrigée). Piège 18 (CLAUDE.md) : cette dernière part varie d'un Space à
 // l'autre — changer de Space change donc le system message (assumé, documenté),
@@ -2010,26 +2012,26 @@ function buildSystemMessage(sp) {
   // quand elle lui était concaténée (`resolveUserSystemPrompt`, avant la
   // campagne cache). C'est aussi la bonne place par cachabilité : un switch
   // d'Espace ou un dépôt de fichier invalide ce bloc, là où `skills`,
-  // `codeblock` et `user` sont bien plus stables — le placer avant eux faisait
+  // `codeblock`, `calc` et `user` sont bien plus stables — le placer avant eux faisait
   // repayer leur recalcul à chaque geste sur l'Espace.
   const parts = [
     sp.identity, sp.root, sp.intent,
     sp.mcpInstructions, sp.memoriesProfile, sp.skillsContext,
-    sp.skills, sp.codeblock, sp.user, sp.space,
+    sp.skills, sp.codeblock, sp.calc, sp.user, sp.space,
   ].filter(Boolean);
   return { role: 'system', content: parts.join('\n\n---\n\n') };
 }
 
 // Texte affiché sous « Prompt système racine (non modifiable) » dans les réglages
 // (openSettings, ui.js). Reconstitue les SEULES parts INCONDITIONNELLES du message
-// système — identity, root, codeblock — dans l'ordre exact du join de
-// buildSystemMessage() (identity EN TÊTE, codeblock juste avant la part user).
+// système — identity, root, codeblock, calc — dans l'ordre exact du join de
+// buildSystemMessage() (identity EN TÊTE, codeblock puis calc juste avant la part user).
 // PAS les parts conditionnelles (intent/skills) : elles dépendent de
 // réglages runtime, donc ni « racine » ni « non modifiable ». Même séparateur
 // que le message réel : ce que voit l'utilisateur est byte-identique au préfixe
 // statique effectivement envoyé au modèle. Constante build-time, jamais mutée.
 function rootSystemPromptDisplay() {
-  return [identityPrompt(), ROOT_SYSTEM_PROMPT, CODEBLOCK_DOCTRINE].join('\n\n---\n\n');
+  return [identityPrompt(), ROOT_SYSTEM_PROMPT, CODEBLOCK_DOCTRINE, CALC_DOCTRINE].join('\n\n---\n\n');
 }
 
 // Simulation « prochain envoi » au repos (brief B) : mêmes fonctions pures
