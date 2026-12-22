@@ -1,8 +1,11 @@
 #!/usr/bin/env node
-// Vérification ponctuelle : à faible hauteur de viewport (715px, cas remonté
-// laptop pro), .cmdk-box ne doit plus être plafonnée à 60vh fixe (fix
-// max-height: min(60vh, calc(100vh - 12vh))) — la palette doit utiliser
-// l'espace réellement disponible plutôt que couper artificiellement.
+// La palette de commandes n'est plafonnée que par la place à l'écran
+// (.cmdk-box, max-height: calc(100vh - 16vh)), jamais par une hauteur fixe.
+//   A. écran bas (715px, laptop pro), liste de l'accueil : pas de coupe à 60vh ;
+//   B. grand écran, TOUTES les commandes visibles : pas de scrollbar tant que
+//      la liste tient. C'est le cas qui a cassé deux fois (plafonds de 540 puis
+//      620px), que A ne voit pas : sans conversation, les commandes
+//      conditionnelles y sont absentes.
 // Usage : node verify-palette-viewport-height.mjs <dossier-captures> [--headed]
 import { launchIsolated } from './stub-backend.js';
 import fs from 'node:fs';
@@ -59,6 +62,49 @@ check('pas de scroll interne nécessaire pour la liste racine (tous les items ti
 
 await page.screenshot({ path: path.join(outDir, 'palette-715.png') });
 console.log('  shot  palette-715.png');
+
+// ── B. Grand écran, toutes les commandes visibles ──────────────────────────
+const big = await browser.newPage({ viewport: { width: 1512, height: 1160 } });
+big.on('console', (m) => { if (m.type() === 'error') consoleErrors.push(m.text()); });
+big.on('pageerror', (e) => consoleErrors.push(String(e)));
+await big.goto('file://' + distPath);
+await big.waitForSelector('#composer-text', { timeout: 10000 });
+await big.waitForFunction(() => document.querySelector('.boot-done') !== null, null, { timeout: 10000 });
+
+// Prédicats neutralisés plutôt qu'état réel construit (conversation, agent au
+// travail, plusieurs Espaces) : la hauteur est la même, et une commande
+// conditionnelle ajoutée plus tard est couverte sans toucher au script.
+const total = await big.evaluate(() => {
+  COMMANDS.forEach((c) => { if (c.enabled) c.enabled = () => true; });
+  return COMMANDS.length;
+});
+await big.keyboard.press(MOD + '+KeyK');
+await big.waitForFunction(() => document.querySelectorAll('#cmdk-list .cmdk-item').length > 0);
+
+const full = await big.evaluate(() => {
+  const r = document.querySelector('.cmdk-box').getBoundingClientRect();
+  const list = document.getElementById('cmdk-list');
+  return {
+    boxTop: r.top,
+    boxHeight: r.height,
+    boxBottom: r.bottom,
+    available: window.innerHeight * 0.84,
+    // Hauteur qu'aurait la boîte sans aucun plafond.
+    needed: r.height - list.clientHeight + list.scrollHeight,
+    listScrollHeight: list.scrollHeight,
+    listClientHeight: list.clientHeight,
+    itemCount: list.querySelectorAll('.cmdk-item').length,
+  };
+});
+console.log(JSON.stringify(full, null, 2));
+
+check(`prémisse : les ${total} commandes sont affichées`, full.itemCount === total);
+check('prémisse : la liste complète tient dans la place disponible (sinon agrandir le viewport du test)',
+  full.needed <= full.available);
+check('grand écran : la liste complète s\'affiche sans scroll',
+  full.listScrollHeight <= full.listClientHeight + 1);
+check('grand écran : boîte dans le viewport',
+  full.boxTop >= 0 && full.boxBottom <= 1160);
 
 await browser.close();
 

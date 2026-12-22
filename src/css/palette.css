@@ -37,22 +37,12 @@
 .cmdk-box {
   position: relative;
   width: min(600px, 92vw);
-  /* Plafond en pixels absolus, pas en vh : 60vh d'un viewport de 900px (540px)
-     est confortable, mais 60vh d'un viewport de 715px (429px, cas remonté —
-     laptop pro) coupe la liste alors que l'espace réel sous le padding-top
-     (8vh) de l'overlay reste largement disponible. 540px fixe se comporte
-     comme 60vh sur les résolutions courantes (device-height ≥ 900px, où le
-     problème ne se posait pas) mais laisse la boîte grandir davantage sur les
-     petits viewports au lieu de couper à un pourcentage qui, lui, rétrécit
-     avec l'écran. calc(100vh - 16vh) reste le garde-fou bas (8vh de marge
-     haute + 8vh de marge basse) pour ne jamais toucher les bords.
-     620px et non 540 : mesuré, le mode racine au complet (17 commandes, dont
-     six conditionnelles — « Agents » n'apparaît que si un agent travaille)
-     demande 592px. À 540 la liste scrollait alors que l'espace disponible
-     dépassait 950px : le plafond, pas la place, était le facteur limitant.
-     La marge restante absorbe une commande de plus ; en ajouter deux demande
-     de re-mesurer plutôt que d'ajuster à vue. */
-  max-height: min(620px, calc(100vh - 16vh));
+  /* La place disponible est le SEUL plafond : 8vh de marge haute (padding-top
+     de l'overlay) + 8vh de marge basse. Pas de plafond en pixels en plus : il
+     serait calé sur le nombre de commandes du jour, et chaque commande ajoutée
+     ferait défiler la liste sur un écran où elle tient (payé à 540 puis à
+     620px). Une liste courte ne s'étire pas, la boîte suit son contenu. */
+  max-height: calc(100vh - 16vh);
   display: flex;
   flex-direction: column;
   background: var(--surface-2);
