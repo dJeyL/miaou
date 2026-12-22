@@ -58,6 +58,9 @@ s'ouvre directement, et Échap la ferme sans passer par la liste.
 nécessaire pour décider va sous « Précisions » (`details.set-more`). Le clic sur la
 colonne de texte bascule l'interrupteur (`onCheckRowLabelClick`), sauf dans les
 précisions. La date et l'heure du build sont sur la page Application.
+Celle-ci renvoie aussi vers la mise à jour et le redémarrage du proxy MCP
+(`syncProxyUpdatePointer`, mcp-update.js), sans répéter l'état ni les boutons, qui
+vivent sur la carte du serveur (page Serveurs MCP).
 
 ## Application immédiate
 

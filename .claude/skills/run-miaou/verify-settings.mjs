@@ -76,6 +76,13 @@ for (const k of nav) {
 }
 check('page Application : date et heure du build', await page.evaluate(() => /^Build du .*\d{1,2}:\d{2}:\d{2}/.test(document.getElementById('set-version').textContent)));
 
+await page.evaluate(() => { openSettings('application'); });
+check('page Application : renvoi vers les cartes MCP renseigné', await page.evaluate(() => {
+  syncProxyUpdatePointer();
+  return document.getElementById('proxy-update-pointer-hint').textContent === proxyUpdatePointerText(proxyUpdateCardNames()); }));
+await page.click('[onclick="onProxyUpdatePointerClick()"]');
+check('le renvoi mène à la page Serveurs MCP', await page.evaluate(() => settingsPageShown('mcp')));
+
 console.log('C. Sous-page');
 await page.evaluate(() => { openMcpServers(); openMcpSkillViewer('absent', 'essai'); });
 check('la sous-page est montrée, titrée, entrée parente active', await page.evaluate(() => settingsPageShown('mcp-skill') && document.getElementById('settings-title').textContent === 'essai'

@@ -272,7 +272,7 @@ function proxyLifecycleStateText(status, error, startedLabel, updateRestarts) {
 // lecture. Le proxy ne publie pas l'empreinte de sa config, seulement les
 // chemins changés : la signature les reprend, avec l'état, la cause et le
 // processus. Limite : une seconde édition des MÊMES chemins, après fermeture du
-// toast, ne le fait pas revenir (la ligne d'Application, elle, reste juste).
+// toast, ne le fait pas revenir (la ligne de la carte, elle, reste juste).
 function proxyLifecycleSignature(status) {
   if (!status) return '';
   const c = status.config;
@@ -739,7 +739,36 @@ function appendProxyUpdateSlot(parent, name) {
   fillProxyUpdateSlot(slot, name);
 }
 
+// Réglages › Application : simple renvoi vers les cartes. Ni état ni bouton
+// d'action ici, pour ne pas tenir deux exemplaires du même bloc.
+function proxyUpdatePointerText(names) {
+  if (!names.length) return 'Aucun serveur MCP connecté ne les propose.';
+  const quoted = names.map(n => '«\u00a0' + n + '\u00a0»').join(', ');
+  return (names.length > 1 ? 'Sur les cartes des serveurs ' : 'Sur la carte du serveur ') + quoted + '.';
+}
+
+// Les serveurs dont la carte porte un bloc (même condition que
+// `fillProxyUpdateSlot`), dans l'ordre des cartes.
+function proxyUpdateCardNames() {
+  return loadMcpServers().map(s => s.name).filter(name => {
+    const st = getMcpStatus(name);
+    return !!(_proxyUpdates[name] || _proxyLifecycle[name] || (st && (st.updateDeclared || st.lifecycleDeclared)));
+  });
+}
+
+function syncProxyUpdatePointer() {
+  const hint = typeof document !== 'undefined' && document.getElementById('proxy-update-pointer-hint');
+  if (hint) hint.textContent = proxyUpdatePointerText(proxyUpdateCardNames());
+}
+
+function onProxyUpdatePointerClick() {
+  const names = proxyUpdateCardNames();
+  openMcpServers();
+  if (names.length) revealServerCard(function () { return mcpCardEls(names); });
+}
+
 function syncProxyUpdateSurface() {
+  syncProxyUpdatePointer();
   const list = typeof document !== 'undefined' && document.getElementById('mcp-list');
   if (!list) return;
   list.querySelectorAll('.proxy-update-slot').forEach(slot => fillProxyUpdateSlot(slot, slot.dataset.server));

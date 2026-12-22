@@ -1372,7 +1372,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       publie pas l'empreinte de sa config, seulement les chemins ; la
       signature (`proxyLifecycleSignature`) reprend `instance`, état, chemins,
       compte et cause d'`invalid`. Une seconde édition des MÊMES chemins, après
-      fermeture du toast, ne le fait donc pas revenir (la ligne d'Application,
+      fermeture du toast, ne le fait donc pas revenir (la ligne de la carte,
       elle, reste juste). Une lecture en échec ne retire rien ; une config
       revenue à l'identique ou un redémarrage déjà en cours retirent le toast.
     - **Redémarrage** (`restartProxy`). Garde locale d'abord
@@ -1435,8 +1435,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       inerte dans le harnais) : seul son verdict pur l'est.
     - **Vérifié** : `verify-proxy-update.mjs`, phases E à J, sur le même
       proxy de test que le point 22, en éditant le `config.json` de son clone
-      jetable : commentaire seul modifié (inchangée), boutons d'Application et
-      de la carte, toast une fois par modification (fermé, il ne revient pas ;
+      jetable : commentaire seul modifié (inchangée), boutons de la carte,
+      toast une fois par modification (fermé, il ne revient pas ;
       une autre modification le ramène), port changé (avertissement, rien
       demandé au proxy sans confirmation), JSON tronqué (toast d'erreur avec
       la cause, `RESTART_CONFIG_INVALID`, proxy en marche), appel `sleep` du

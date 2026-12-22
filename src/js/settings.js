@@ -146,6 +146,7 @@ function syncSettingsForm() {
     pre.innerHTML = renderMd(rootSystemPromptDisplay(), { refs: false });
     pre.dataset.loaded = '1';
   }
+  syncProxyUpdatePointer();
   // Date ET heure du build, page Application.
   const built = BUILD_TS
     ? new Date(BUILD_TS * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' }) : '';

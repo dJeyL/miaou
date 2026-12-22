@@ -1053,6 +1053,16 @@ if (window.requestAnimationFrame) {
             <button type="button" class="btn-ghost" id="install-btn" onclick="onInstallClick()" hidden>Installer MIAOU</button>
             <button type="button" class="btn-ghost" id="served-app-btn" onclick="openServedApp()" hidden>Ouvrir la version servie</button>
           </div>
+          <!-- Simple renvoi : l'état et les boutons vivent sur la carte du serveur
+               (syncProxyUpdatePointer, mcp-update.js). -->
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Proxy MCP&nbsp;: mise à jour et redémarrage</label>
+              <span class="hint" id="proxy-update-pointer-hint"></span>
+              <details class="set-more"><summary>Précisions</summary><p>Proposés par le proxy de miaou-mcp-servers. La mise à jour demande son option <code>self_update</code>, le redémarrage son option <code>lifecycle</code>, active par défaut.</p></details>
+            </div>
+            <button type="button" class="btn-ghost" onclick="onProxyUpdatePointerClick()">Serveurs MCP</button>
+          </div>
           <div class="set-row check-row">
             <div class="label-col">
               <label>Version</label>

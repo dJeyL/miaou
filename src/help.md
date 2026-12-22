@@ -1016,8 +1016,8 @@ qu'elle apporte : une nouvelle version de MIAOU, une mise à jour des serveurs
 MCP, ou les deux. Fermée, elle ne revient que pour une version plus récente
 encore.
 
-L'état détaillé est dans Réglages › Application, « Serveurs MCP : mise à jour
-et redémarrage » : ce que la mise à jour apporte, les titres des modifications, un bouton
+L'état détaillé est sur la carte du proxy, dans Réglages › Serveurs MCP (la page
+Application y renvoie) : ce que la mise à jour apporte, les titres des modifications, un bouton
 **Mettre à jour** et un bouton **Vérifier maintenant**. Quand la mise à jour ne
 peut pas se faire d'ici, la raison y est écrite en clair : fichiers modifiés à
 la main dans le dossier du proxy, proxy démarré sans son script de relance
@@ -1051,12 +1051,11 @@ configuration, typiquement quand il tourne en conteneur) : MIAOU n'en dit
 alors rien, ni notification, ni ligne dans les réglages, ni bouton
 **Redémarrer**.
 
-Réglages › Application dit, pour chaque proxy, si sa configuration est
+La carte du proxy (Réglages › Serveurs MCP) dit aussi si sa configuration est
 inchangée depuis son démarrage, ce qui a changé (les serveurs ou réglages
 concernés, jamais leurs valeurs) ou pourquoi elle est invalide, avec un bouton
-**Redémarrer** et un bouton **Vérifier maintenant**. Le même bouton
-**Redémarrer** figure sur la carte du serveur (Réglages › Serveurs MCP), à côté
-du glyphe de rafraîchissement : rafraîchir relit la liste des outils,
+**Redémarrer** et un bouton **Vérifier maintenant**. Le glyphe de
+rafraîchissement de la carte est un autre geste : il relit la liste des outils,
 redémarrer relit aussi la configuration du proxy. Le redémarrage reste possible
 sans aucune modification, par exemple pour débloquer un service qui ne répond
 plus. Il n'est proposé que si le proxy a été lancé par son script de relance

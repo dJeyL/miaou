@@ -14,7 +14,7 @@
 //
 // Scénarios :
 //   A. page servie par ce proxy, mise à jour `both` : toast, Réglages ›
-//      Application (libellé, sujets), « Mettre à jour » du toast → redémarrage
+//      Serveurs MCP (libellé, sujets), « Mettre à jour » du toast → redémarrage
 //      suivi → rechargement AUTOMATIQUE sur B2 ;
 //   B. mise à jour `miaou` avec un brouillon : pas de redémarrage, pas de
 //      rechargement (brouillon gardé), repli sur le toast « Recharger », qui
@@ -36,7 +36,7 @@
 //   I. appel d'outil en vol : refus, confirmation avec le compte du refus,
 //      « Couper et redémarrer » (force) depuis la carte → retour reconnu à
 //      l'instance, config relue inchangée, toast retiré ;
-//   J. redémarrage volontaire sans aucune modification, depuis Application ;
+//   J. redémarrage volontaire sans aucune modification, depuis la carte ;
 //   K. port changé, « Redémarrer quand même » : le proxy relancé ailleurs n'est
 //      jamais revu, l'attente va à son terme (PROXY_RESTART_WAIT_MS, trois
 //      minutes réelles), toast « pas revenu » avec l'action « Serveurs MCP ».
@@ -411,7 +411,7 @@ try {
     await p.evaluate(() => openMcpServers());
     await p.evaluate(() => {
       const b = [...document.querySelectorAll('.proxy-update-slot button')].find(x => x.textContent === 'Redémarrer');
-      if (!b) throw new Error('pas de bouton Redémarrer dans Application');
+      if (!b) throw new Error('pas de bouton Redémarrer sur la carte');
       b.click();
     });
   }

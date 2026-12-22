@@ -1,6 +1,6 @@
 // tests/test-mcp-update.js
 // Mise à jour à la demande du proxy MCP (mcp-update.js). Purs seulement : les
-// appels réseau, les toasts et la surface Réglages › Application se vérifient
+// appels réseau, les toasts et la carte du serveur se vérifient
 // contre un vrai proxy (cf. docs/mcp.md, « Mise à jour du proxy »).
 
 var SHA_A = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
@@ -588,5 +588,13 @@ describe('proxyRestartTimeoutText', function() {
     expect(proxyRestartTimeoutText(3, ['port']).indexOf('modifier sa carte') > 0).toBe(true);
     expect(proxyRestartTimeoutText(3, []).indexOf('modifier sa carte') < 0).toBe(true);
     expect(proxyRestartTimeoutText(3, []).indexOf('après 3 minutes') > 0).toBe(true);
+  });
+});
+
+describe('proxyUpdatePointerText (renvoi de Réglages › Application)', function() {
+  it('aucun serveur, un seul, plusieurs', function() {
+    expect(proxyUpdatePointerText([])).toBe('Aucun serveur MCP connecté ne les propose.');
+    expect(proxyUpdatePointerText(['proxy'])).toBe('Sur la carte du serveur «\u00a0proxy\u00a0».');
+    expect(proxyUpdatePointerText(['a', 'b'])).toBe('Sur les cartes des serveurs «\u00a0a\u00a0», «\u00a0b\u00a0».');
   });
 });
