@@ -97,8 +97,8 @@ fermer. `cmdkModeItems(query)` route selon `_cmdkMode` et renvoie des items
   est en sommeil (`convModelInEffect`, cf. piège 15), un choix posé d'ici ne
   s'appliquerait pas. Le nom du
   serveur apparaît en `note` dès qu'il y a plus d'un serveur sélectionnable.
-  Pick → `pickComposerModel(m, serverId)` (bascule le serveur actif si besoin
-  puis override conversation, même chemin que le sélecteur composer). `current`
+  Pick → `pickComposerModel(m, serverId)` (serveur et modèle de
+  cette conversation, même chemin que le sélecteur composer). `current`
   (coche orange à gauche) sur le **couple** (serveur actif, `activeModel()`).
 - **skill** : `matchSkillCompletions(query)`. Pick → `insertSkillIntoComposer`
   (insère `/slug ` dans le composer + focus + `onComposerInput`). **N'invoque

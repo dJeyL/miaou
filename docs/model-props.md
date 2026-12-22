@@ -435,9 +435,10 @@ filtre sur le nom du modèle (`modelFilterMatches`, le serveur étant celui de l
 fiche). La liste vient du cache de session (`_modelsById`) ; en erreur, le
 tableau reste affiché avec les modèles ajoutés à la main et un « Réessayer ».
 
-**Modèle actif.** Sur la fiche du serveur actif seulement, la ligne du modèle
+**Modèle actif.** Sur la fiche du serveur de la conversation
+affichée seulement, la ligne du modèle
 de la conversation affichée (`activeModel`, override du composer compris) porte
-la marque « ● actif », dans l'accent du « ● Actif » de la fiche, et son nom
+la marque « ● actif », dans l'accent du « ● Par défaut » de la fiche, et son nom
 passe en gras (`apiCatalogueActiveModelFor`). Distincte du bouton rond : le
 défaut dit ce que prend une nouvelle conversation, la marque ce qu'utilise
 celle qu'on regarde. Le catalogue note le modèle marqué sur son conteneur

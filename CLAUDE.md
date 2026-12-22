@@ -424,8 +424,10 @@ geste ; le développement est dans la doc pointée.
 14. **Affichage du raisonnement.** Détection par observation directe du delta
     (`reasoningDelta`), jamais via `reasoning_effort` ; champ séparé `reasoning`.
 15. **Sélecteur de modèle (composer).** `settings.model` (défaut global) vs
-    `conv.model`/`currentConvModel` (override) séparés ; résolus par
-    `activeModel()`.
+    `conv.model`/`currentConvModel` (override) séparés. Le modèle va avec son
+    **serveur** (`conv.serverId`) : la paire sort entière de `targetForConv`
+    (`activeTarget` pour l'écran, `targetOfConv` pour un record, `gen.server`
+    pour une génération), jamais recomposée, et se fige au premier envoi.
 16. **Préservation du KV cache (Ollama).** `buildSystemMessage()` reste
     **statique** ; tout contenu dynamique (date, mémoire) est injecté en préfixe
     éphémère du dernier message user via `buildContextBlock()`, jamais dans le

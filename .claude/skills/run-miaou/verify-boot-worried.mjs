@@ -93,11 +93,16 @@ function check(label, cond, detail) {
 // côté navigateur c'est un échec réseau, arrivé au moment voulu.
 let slowServer = null;
 let slowHits = 0;
+let slowOther = [];   // requêtes hors `/mcp`, comptées à part
 function startSlowFailServer() {
   return new Promise((resolve) => {
     slowHits = 0;
+    slowOther = [];
     slowServer = http.createServer((req, res) => {
-      slowHits++;
+      // Seul `/mcp` porte la sonde et son repli. En `file://`, `probeServedApp`
+      // (pwa.js) demande aussi `/app/version.json` au même hôte : elle ne dit
+      // rien du handshake et faussait le compte.
+      if (req.url === '/mcp') slowHits++; else slowOther.push(req.method + ' ' + req.url);
       setTimeout(() => { res.socket && res.socket.destroy(); }, SLOW_FAIL_MS);
     });
     slowServer.listen(SLOW_PORT, '127.0.0.1', resolve);
@@ -192,7 +197,7 @@ async function bootAndMeasure(browser, mcpUrl) {
   {
     const r = await bootAndMeasure(browser, `http://127.0.0.1:${SLOW_PORT}/mcp`);
     check('le serveur a bien été sollicité, sonde puis repli',
-          slowHits === SLOW_FAIL_ATTEMPTS, slowHits + ' requête(s), attendu ' + SLOW_FAIL_ATTEMPTS);
+          slowHits === SLOW_FAIL_ATTEMPTS, slowHits + ' requête(s), attendu ' + SLOW_FAIL_ATTEMPTS + ' ; hors /mcp : ' + (slowOther.join(', ') || 'aucune'));
     // Prémisse : sans elle, les deux assertions suivantes seraient vraies sur
     // un scénario où rien n'a été tenté.
     check('le serveur MCP est bien en erreur', r.mcpState === 'error',

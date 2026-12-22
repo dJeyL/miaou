@@ -2261,10 +2261,13 @@ describe('createAgentGeneration : modèle hérité sans génération parente', f
   it('repli sur le record du parent, pas sur l\'override de l\'écran', function() {
     localStorage.clear();
     saveSettings({ model: 'MODELE-DEFAUT', showModelSelector: true });
-    saveConversation({ id: 'p-agent-model', title: 'P', timestamp: 1, messages: [], model: 'MODELE-PARENT' });
+    saveConversation({ id: 'p-agent-model', title: 'P', timestamp: 1, messages: [], model: 'MODELE-PARENT', serverId: 'srv-parent' });
+    upsertApiServer({ id: 'srv-ecran', name: 'Ecran', url: 'http://e/v1' });
+    upsertApiServer({ id: 'srv-parent', name: 'Parent', url: 'http://p/v1' });
     currentConvModel = 'MODELE-ECRAN';
     var gen = createAgentGeneration('a-agent-model', [], { parentConvId: 'p-agent-model' });
     expect(gen.model).toBe('MODELE-PARENT');
+    expect([gen.serverId, gen.serverName, gen.convServerId]).toEqual(['srv-parent', 'Parent', 'srv-parent']);
     currentConvModel = '';
   });
 });

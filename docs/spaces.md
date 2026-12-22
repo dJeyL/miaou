@@ -465,7 +465,7 @@ aide à la décision de lecture).
     pour la dégradation proactive.
   - **Le modèle est `activeModel()`, override du composer inclus**, passé
     explicitement via `o.model` (paramètre ajouté à `silentCompletion` pour ça ;
-    titrage et résumé ne le passent pas et restent sur le modèle du serveur).
+    le serveur de la même paire voyage à côté, `o.server`).
     Première version : `activeApiConfig().model`, au motif qu'une ingestion n'a
     pas de conversation — **corrigé après retour utilisateur**. L'override du
     composer est reflété dans la pilule en haut à droite : c'est le modèle que

@@ -5150,6 +5150,10 @@ function setStopping(on) {
 // `null` = rien d'observé depuis le démarrage (cf. resolveBackendHealth : on ne
 // présume pas la panne d'un backend qu'on n'a pas encore essayé).
 let _backendProbe = null;
+// Dernier verdict de CHAQUE serveur : naviguer d'une conversation à l'autre
+// change le serveur de l'écran, et `_backendProbe` doit alors redevenir le sien.
+const _backendProbeById = Object.create(null);
+let _screenServerId;   // serveur de l'écran au dernier passage (undefined = démarrage)
 let _backendLastProbe = 0;      // horodatage de la dernière SONDE (pas des échanges) — throttle
 
 // Enregistre un verdict sur le backend, d'où qu'il vienne : fin d'échange
@@ -5165,9 +5169,30 @@ let _backendLastProbe = 0;      // horodatage de la dernière SONDE (pas des éc
 // n'a jamais touché (cf. backendVerdictApplies). Omis = appliqué tel quel.
 function noteBackendProbe(ok, serverId) {
   const active = activeApiServer();
+  const judged = serverId != null ? serverId : (active ? active.id : null);
+  if (judged) _backendProbeById[judged] = { ok: !!ok };
   if (!backendVerdictApplies(serverId, active ? active.id : null)) return;
   _backendProbe = { ok: !!ok };
   syncConnDot();
+}
+
+// Le serveur de l'écran a-t-il changé (conversation ouverte ou quittée, modèle
+// choisi, sélecteur masqué) ? Appelée par `syncModelUI`, par où passent tous ces
+// gestes. Rend à la pastille le verdict de CE serveur. Inconnu : sa liste de
+// modèles, qui vaut verdict (`prefetchModels`). Connu en panne : resondé, il a
+// pu revenir depuis qu'on l'a quitté.
+function syncScreenServer() {
+  const id = (activeApiServer() || {}).id || '';
+  if (id === _screenServerId) return;
+  const boot = _screenServerId === undefined;
+  _screenServerId = id;
+  if (boot) return;   // init lance sa propre lecture
+  _backendProbe = _backendProbeById[id] || null;
+  syncConfigured();
+  syncConnDot();
+  if (_backendProbe && !_backendProbe.ok) probeBackend();
+  else if (_backendProbe) loadModelsCached().then(syncModelUI);
+  else prefetchModels();
 }
 
 // Horodatage de la dernière SONDE (pas des échanges) : porté ici avec l'état
@@ -6493,9 +6518,8 @@ function ensureActiveModelShown() {
 // AF-2 révisée) : le moteur vient de charger ce modèle, sa fenêtre servie est
 // lisible. Au plus une lecture par (serveur, modèle) et par session, jamais
 // hors d'un Ollama reconnu — surtout pas une sonde de dialecte à chaque appel.
-function noteModelCalled(url, model) {
-  const server = activeApiServer();
-  if (!server || String(server.url || '').trim() !== String(url || '').trim()) return;
+function noteModelCalled(server, model) {
+  if (!server) return;
   const st = _ollamaNative[server.id];
   const m = String(model || '').trim();
   if (!st || st.stamp !== _serverStamp(server) || !st.root || !m || st.psDone.has(m) || st.psBusy) return;
@@ -6688,6 +6712,7 @@ function initComposerModelLabelFit() {
 }
 
 function syncModelUI() {
+  syncScreenServer();
   const m = activeModel() || 'modèle';
   // Pilule topbar : même abréviation que le bouton composer (auteur retiré,
   // puis fin tronquée), avec le nom complet en infobulle pour rester récupérable.
@@ -6961,19 +6986,12 @@ function buildModelGroupNote(server, label) {
   return d;
 }
 
-// Sélection d'un modèle dans le composer. Si le modèle appartient à un autre
-// serveur, on bascule le serveur ACTIF (décision Julien 2026-08-21 : pas
-// d'override de serveur par conversation) — l'ordre compte, le serveur d'abord
-// puis le modèle, sinon setConvModel persisterait un modèle sur l'ancien
-// endpoint le temps d'un rendu.
+// Sélection d'un modèle dans le composer : le modèle ET son serveur, pour cette
+// conversation seulement. Le serveur par défaut ne bouge pas (décision du
+// 2026-12-22, qui remplace celle du 2026-08-21 : sans serveur par conversation,
+// rouvrir une conversation envoyait son modèle au serveur d'une autre).
 function pickComposerModel(m, serverId) {
-  const activeId = (activeApiServer() || {}).id;
-  if (serverId && serverId !== activeId) {
-    setActiveApiServerId(serverId);
-    renderApiServersIfOpen();
-    syncConfigured();
-  }
-  setConvModel(m);   // override conv + persistance + syncModelUI
+  setConvModel(m, serverId);   // paire de la conv + persistance + syncModelUI
   $('composer-model-menu').classList.remove('show');
 }
 
@@ -8539,7 +8557,7 @@ async function restoreSummaryItem(id) {
   const item = $('summary-list').querySelector('.mem-item[data-id="' + id + '"]');
   if (item) setMemItemLoading(item, 'régénération…');
 
-  const s = await runBackgroundTask('résumé…', () => generateSummary(conv.messages));
+  const s = await runBackgroundTask('résumé…', () => generateSummary(conv.messages, targetOfConv(conv)));
   if (s && loadConversation(id)) {   // supprimée pendant la génération : ne pas ressusciter l'entrée
     saveSummary(id, {
       title: conv.title, timestamp: conv.timestamp,
@@ -9852,7 +9870,7 @@ function renderApiServers() {
     empty.textContent = 'Aucun serveur API. Ajouter un backend pour activer MIAOU.';
     wrap.appendChild(empty);
   } else {
-    const activeId = (activeApiServer() || {}).id;
+    const activeId = (defaultApiServer() || {}).id;   // la pastille dit le DÉFAUT, pas le serveur de la conversation ouverte
     for (const s of servers) wrap.appendChild(buildApiCard(s, false, s.id === activeId));
   }
   if (scroller) scroller.scrollTop = scrollTop;
@@ -10063,15 +10081,16 @@ function apiCatalogueActiveModelFor(server) {
 // Suit un changement de modèle actif pendant que le drawer est ouvert (palette,
 // changement de conversation). Appelée par `syncModelUI`, qui passe souvent
 // sans que le modèle ait changé : ne re-rend que si le marquage peint est
-// périmé. Un changement de SERVEUR actif re-rend déjà toutes les fiches
-// (`renderApiServersIfOpen`).
+// périmé.
 function syncApiCatalogueActiveModel() {
-  const server = activeApiServer();
-  if (!settingsPageShown('modeles') || !server) return;
-  const card = apiCardEl(server.id);
-  const cat = card && card.querySelector('.api-catalogue');
-  if (!cat || cat.dataset.activeModel === apiCatalogueActiveModelFor(server)) return;
-  refreshApiCatalogue(server.id);
+  if (!settingsPageShown('modeles')) return;
+  // Toutes les fiches : changer de serveur périme aussi la marque de l'ancien.
+  for (const server of loadApiServers()) {
+    const card = apiCardEl(server.id);
+    const cat = card && card.querySelector('.api-catalogue');
+    if (!cat || cat.dataset.activeModel === apiCatalogueActiveModelFor(server)) continue;
+    refreshApiCatalogue(server.id);
+  }
 }
 
 // Position verticale de chaque ligne (et de son panneau déplié), par modèle.
@@ -10650,7 +10669,8 @@ function buildApiCard(server, isNew, isActive) {
   if (isActive) {
     const viewStatus = document.createElement('div');
     viewStatus.className = 'api-status active';
-    viewStatus.textContent = '● Actif';
+    viewStatus.textContent = '● Par défaut';
+    setTip(viewStatus, 'Serveur des nouvelles conversations');
     viewRow.appendChild(viewStatus);
   } else if (server.disabled) {
     // Mis de côté : on dit l'état ET on garde la transition (c'est la seule voie

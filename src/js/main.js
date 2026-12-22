@@ -128,6 +128,7 @@ let currentThread = [];   // [{ role, content }] — fil visible courant
 let needTitle = false;    // titrage auto en attente (conversation neuve)
 let titleBefore = '';
 let currentConvModel = '';  // override de modèle de la conversation courante ('' = modèle par défaut)
+let currentConvServerId = '';  // id du serveur de ce modèle ('' = serveur par défaut) : les deux forment une paire, jamais l'un sans l'autre
 let currentConvReasoningEffort = '';  // override de reasoning_effort de la conversation courante ('' = défaut, pas de paramètre)
 // Sélection de serveurs MCP de la conversation courante : liste de clés
 // DÉSACTIVÉES (mcp-select.js), `null` quand la conversation ne porte rien de
@@ -206,6 +207,7 @@ const _activeGenerations = new Map();   // Map<convId, gen>
 // `abortStream` (il n'y a pas de stream à interrompre).
 function createGeneration(convId, thread, opts) {
   const o = opts || {};
+  const server = o.server || null;
   return {
     id: 'g' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
     kind: o.kind || 'stream',
@@ -213,10 +215,15 @@ function createGeneration(convId, thread, opts) {
     spaceId: activeSpaceId,
     thread,
     model: o.model || '',
-    serverName: o.serverName || '',
-    serverId: o.serverId || '',                     // cible du toast de refus (noms non uniques)
+    // Serveur de la génération, figé avec le modèle : tous ses appels partent
+    // vers lui (serverForCall), tours d'outils, titrage et étiquetage compris,
+    // quel que soit le serveur de la conversation affichée entre-temps.
+    server: server,
+    serverName: (server && server.name) || '',
+    serverId: (server && server.id) || '',          // cible du toast de refus (noms non uniques)
     reasoningEffort: o.reasoningEffort || '',
-    convModel: currentConvModel,                    // override de conv, figé (persistGeneration ne lit pas l'écran)
+    convModel: currentConvModel,                    // paire de la conv, figée (persistGeneration ne lit pas l'écran)
+    convServerId: currentConvServerId,
     convReasoningEffort: currentConvReasoningEffort,
     // Sélection de serveurs MCP FIGÉE au démarrage, comme le modèle et le
     // niveau de raisonnement : c'est elle qui filtre les outils de CET échange
@@ -425,7 +432,7 @@ function noteToolTourForSteps(gen, toolCalls, group) {
     const plan = stepLabelPlan(acks, calls, group);
     if (!plan) return;
     let labels;
-    try { labels = await generateStepLabels(request, plan, gen.model); }
+    try { labels = await generateStepLabels(request, plan, gen.model, gen.server); }
     catch (e) { return; }   // étiquetage raté : le tour hérite de l'étape courante (ackGoalSegments)
     if (gen.stepsClosed) return;
     gen.stepLabels = Object.assign(gen.stepLabels || {}, labels);
@@ -482,11 +489,11 @@ async function maybeBackfillStepLabels(id) {
   const bubbles = stepBackfillBubbles(id === currentConvId ? currentThread : conv0.messages);
   if (!bubbles.length) return;
   _stepBackfillTried.add(id);
-  const model = activeModel();
+  const target = targetOfConv(conv0);   // la paire de CETTE conversation
   await runBackgroundTask('buts des appels…', async () => {
     for (const b of bubbles) {
       let labels;
-      try { labels = await generateStepLabels(b.request, b.plan, model); }
+      try { labels = await generateStepLabels(b.request, b.plan, target.model, target.server); }
       catch (e) { continue; }   // réseau, délai : la bulle reste sans étape
       if (!Object.keys(labels).length || isGenerating(id)) continue;
       await warmConversation(id);
@@ -1318,7 +1325,14 @@ function persistGeneration(gen) {
   conv.messages = projected;
   if (!conv.timestamp) conv.timestamp = Date.now();
   conv.updatedAt = Date.now();
-  if (gen.convModel) conv.model = gen.convModel; else delete conv.model;
+  // Paire (serveur, modèle) : même règle que la sélection MCP ci-dessous, posée
+  // seulement si le record n'en porte pas. L'envoi l'y a déjà écrite
+  // (pinScreenTarget) ; recopier le gel écraserait un choix fait pendant la
+  // génération.
+  if (!conv.model && !conv.serverId) {
+    if (gen.convModel) conv.model = gen.convModel;
+    if (gen.convServerId) conv.serverId = gen.convServerId;
+  }
   if (gen.convReasoningEffort) conv.reasoningEffort = gen.convReasoningEffort; else delete conv.reasoningEffort;
   // Sélection MCP : recopiée sur la conversation UNIQUEMENT si elle n'en porte
   // pas encore (premier enregistrement). Une conversation qui a déjà la sienne
@@ -1478,12 +1492,51 @@ function convReasoningEffortInEffect(v) {
   return (e && loadSettings().showReasoningSelector) ? e : '';
 }
 
-// Modèle effectif d'une conversation dont on tient l'override (`''` = aucun) :
-// l'override s'il s'applique, sinon le modèle par défaut.
-// activeApiConfig() (storage.js) résout : modèle du serveur actif, sinon
-// settings.model legacy — même chaîne que silentCompletion/streamCompletion.
-function modelForConv(convModel) {
-  return convModelInEffect(convModel) || activeApiConfig().model;
+// Paire (serveur, modèle) en vigueur pour une conversation dont on tient les
+// deux champs. RÉSOLVEUR UNIQUE : le modèle et le serveur en sortent ensemble,
+// jamais recomposés par un appelant. `lost` : le serveur enregistré n'existe
+// plus ; la conversation retombe alors sur la paire par défaut ENTIÈRE, son
+// modèle n'ayant de sens que sur le serveur perdu.
+// Sélecteur masqué : la paire est en sommeil, tout suit le défaut.
+// apiConfigOf() (storage.js) résout le modèle d'un serveur : le sien, sinon
+// settings.model legacy.
+function targetForConv(convModel, convServerId) {
+  const awake = !!loadSettings().showModelSelector;
+  const own = (awake && convServerId) ? getApiServer(convServerId) : null;
+  const lost = !!(awake && convServerId && !own);
+  const server = own || defaultApiServer();
+  return { server, model: (!lost && convModelInEffect(convModel)) || apiConfigOf(server).model, lost };
+}
+
+// Même chose depuis un RECORD : toute tâche de fond qui travaille sur une
+// conversation (résumé, buts d'appels, agent, réveil) passe par ici, jamais par
+// l'écran, qui peut en afficher une autre.
+function targetOfConv(conv) {
+  return targetForConv(conv && conv.model, convServerIdOf(conv));
+}
+
+// Paire de l'écran : `activeApiServer()` et `activeModel()` en sont les moitiés.
+function activeTarget() {
+  return targetForConv(currentConvModel, currentConvServerId);
+}
+
+function modelForConv(convModel, convServerId) {
+  return targetForConv(convModel, convServerId).model;
+}
+
+// Fige la paire de l'écran sur la conversation affichée, à l'envoi : une
+// conversation commencée ne suit plus le serveur par défaut, donc ni
+// « Utiliser ce serveur » ni un choix fait ailleurs ne la déplacent, résumés
+// compris. Rien sous sélecteur masqué : la paire enregistrée dort, l'écraser la
+// perdrait.
+function pinScreenTarget(target) {
+  if (!loadSettings().showModelSelector) return;
+  const model = target.model || '', serverId = (target.server || {}).id || '';
+  currentConvModel = model;
+  currentConvServerId = serverId;
+  const conv = currentConvId ? loadConversation(currentConvId) : null;
+  if (!conv || ((conv.model || '') === model && (conv.serverId || '') === serverId)) return;
+  persistConversationField(currentConvId, { model: model || undefined, serverId: serverId || undefined });
 }
 
 // Même chose pour reasoning_effort ; '' = défaut = pas de paramètre envoyé.
@@ -1495,19 +1548,23 @@ function reasoningEffortForConv(convLevel) {
 // (et s'applique), sinon le modèle par défaut des réglages. Ne JAMAIS mélanger
 // les deux dans une même variable d'état (override conv vs défaut global).
 function activeModel() {
-  return modelForConv(currentConvModel);
+  return activeTarget().model;
 }
 
 // Fixe l'override de modèle de la conversation courante (choix dans le composer).
 // Persiste sur l'objet conversation si elle existe déjà ; n'efface ni ne tronque
 // jamais l'historique.
-function setConvModel(m) {
+// `serverId` : le serveur de ce modèle ; omis, celui de l'écran. '' pour `m`
+// lève la paire entière.
+function setConvModel(m, serverId) {
+  const sid = m ? (serverId || (activeApiServer() || {}).id || '') : '';
   currentConvModel = m || '';
+  currentConvServerId = sid;
   if (currentConvId) {
     // Métadonnée seule → écriture ciblée (ne jamais réécrire `messages` depuis
     // le cache : une conversation froide les a vides).
     if (loadConversation(currentConvId)) {
-      persistConversationField(currentConvId, { model: currentConvModel || undefined });
+      persistConversationField(currentConvId, { model: currentConvModel || undefined, serverId: sid || undefined });
     }
   }
   syncModelUI();
@@ -2250,6 +2307,8 @@ async function openConversation(id, reveal) {
   const gen = streamGenerationFor(id);
   currentThread = gen ? gen.thread : projectConvMessages(conv);
   currentConvModel = conv.model || '';
+  currentConvServerId = convServerIdOf(conv);
+  if (switching && activeTarget().lost) toastConvServerMissing(id);
   currentConvReasoningEffort = conv.reasoningEffort || '';
   // Sélection MCP de la conversation affichée : sa liste propre, ou `null` pour
   // « suit les défauts globaux » quand elle n'en porte pas. Copie défensive
@@ -2359,7 +2418,8 @@ function resetToEmpty() {
   // pilule prend le relais et l'indicateur de fond s'efface.
   syncCompactionActivitySurface();
   currentThread = [];
-  currentConvModel = '';   // nouvelle conversation → modèle par défaut
+  currentConvModel = '';   // nouvelle conversation → serveur et modèle par défaut
+  currentConvServerId = '';
   currentConvReasoningEffort = '';   // nouvelle conversation → reasoning_effort par défaut
   currentConvMcpDisabled = null;     // nouvelle conversation → suit les défauts globaux du sélecteur MCP
   currentConvLocal = null;           // nouvelle conversation → « Demander », sans mémoire d'une conversation à l'autre
@@ -2738,6 +2798,7 @@ function persistCurrent() {
   if (!conv.timestamp) conv.timestamp = Date.now();
   conv.updatedAt = Date.now();
   if (currentConvModel) conv.model = currentConvModel; else delete conv.model;
+  if (currentConvServerId) conv.serverId = currentConvServerId; else delete conv.serverId;
   if (currentConvReasoningEffort) conv.reasoningEffort = currentConvReasoningEffort; else delete conv.reasoningEffort;
   // Sélection MCP : même règle que persistGeneration — on ne pose la copie
   // d'écran que sur une conversation qui n'en porte pas encore. Une sélection
@@ -3069,7 +3130,7 @@ function onSaveApiCard(cardEl, originalId) {
 function onDeleteApiCard(cardEl, id) {
   const arr = loadApiServers();
   if (arr.length <= 1) { showCardError(cardEl, 'Impossible de supprimer le dernier serveur.'); return; }
-  const wasActive = (activeApiServer() || {}).id === id;
+  const wasActive = (defaultApiServer() || {}).id === id;
   deleteApiServer(id);
   if (wasActive) {
     const remaining = loadApiServers();
@@ -3083,10 +3144,10 @@ function onDeleteApiCard(cardEl, id) {
 
 function onUseApiServer(id) {
   setActiveApiServerId(id);
-  // L'override de modèle de la conversation courante pointait sur un modèle de
-  // l'ANCIEN serveur : on le lève, sinon tout l'échange suivant (y compris les
-  // tours tool_calls) partirait avec un modèle inconnu du nouvel endpoint.
-  setConvModel('');
+  // Le défaut ne vaut que pour les conversations à venir : celle qui est
+  // ouverte garde sa paire (serveur, modèle). Sur l'accueil, un choix du
+  // composer pas encore envoyé cède à ce geste, plus récent.
+  if (!currentConvId) setConvModel('');
   renderApiServers();
   syncConfigured();
   syncModelUI();
@@ -4647,11 +4708,15 @@ async function dispatchSend(matches, continuation) {
   // base64. Le dernier message user (tour courant) n'est jamais concerné ici :
   // s'il porte des attachments fraîchement attachés, c'est lui qui doit partir
   // en parts CE tour-ci.
-  const model = activeModel();   // modèle qui va produire cette réponse (override conv ou défaut)
-  const serverName = (activeApiServer() || {}).name || '';   // provenance, persistée sur chaque message assistant
-  // Serveur interrogé, capturé ici : les verdicts de santé posés en fin
-  // d'échange le jugent LUI, pas le serveur devenu actif entre-temps.
-  const serverId = (activeApiServer() || {}).id || null;
+  // Paire (serveur, modèle) qui va produire cette réponse, capturée ici pour
+  // tout l'échange et figée sur la conversation.
+  const target = activeTarget();
+  pinScreenTarget(target);
+  const model = target.model;
+  const serverName = (target.server || {}).name || '';   // provenance, persistée sur chaque message assistant
+  // Les verdicts de santé posés en fin d'échange jugent le serveur interrogé,
+  // pas celui de la conversation affichée entre-temps.
+  const serverId = (target.server || {}).id || null;
   const reasoningEffort = activeReasoningEffort();
 
   // Génération de cet échange (lot T-1a). À partir d'ici, TOUS les hooks mutent
@@ -4665,7 +4730,7 @@ async function dispatchSend(matches, continuation) {
   // Déclarée AVANT le filet de collapse ci-dessous, qui opère déjà sur
   // `gen.thread` : l'ordre inverse touchait une TDZ (« Cannot access 'gen'
   // before initialization ») qui avortait tout envoi.
-  const gen = createGeneration(currentConvId, currentThread, { model, serverName, serverId, reasoningEffort });
+  const gen = createGeneration(currentConvId, currentThread, { model, server: target.server, reasoningEffort });
   registerGeneration(gen);
   // Lignes « l'utilisateur a défait … » en attente (mcp-local-restore.js) :
   // prises par CETTE génération, portées par toutes ses requêtes du tour.
@@ -4786,7 +4851,7 @@ async function dispatchSend(matches, continuation) {
   // (`model` = activeModel(), override conv inclus) est-il marqué « sans vision »
   // sur le serveur actif ? Si oui, streamCompletion dégrade proactivement les
   // parts image en descripteur, sans attendre un 400 qu'Ollama ne renvoie pas.
-  const visionDisabled = !serverModelVisionEnabled(activeApiServer(), model);
+  const visionDisabled = !serverModelVisionEnabled(target.server, model);
 
   // Mode continuation (feature C) : reprise d'une réponse assistant tronquée
   // (finish_reason: 'length'). Le thread ci-dessus se termine déjà par ce
@@ -5455,7 +5520,7 @@ async function maybeEarlyTitle(gen) {
   const text = messageTextForSummary(lastUser);
   if (!text.trim()) return;   // image seule : rien à titrer, le niveau 3 fera le travail
   const convId = gen.convId;  // figé avant l'async (piège 9), comme maybeTitle
-  const title = await runBackgroundTask('titrage…', () => generateEarlyTitle(text, gen.model));
+  const title = await runBackgroundTask('titrage…', () => generateEarlyTitle(text, gen.model, gen.server));
   if (!title) return;         // échec : gen.needTitle reste armé, le niveau 3 sert de filet
   // Désarmer le niveau 3 sur les DEUX porteurs, ou sur AUCUN. `gen.needTitle`
   // est une COPIE figée au démarrage de la génération (createGeneration,
@@ -5491,7 +5556,7 @@ async function maybeTitle(gen) {
   const convId = gen.convId;                        // figé : l'utilisateur peut naviguer
   const thread = gen.thread.slice();
   setTitleEditable(convId, false);
-  const title = await runBackgroundTask('titrage…', () => generateTitle(thread, gen.model));
+  const title = await runBackgroundTask('titrage…', () => generateTitle(thread, gen.model, gen.server));
   if (title) applyGeneratedTitle(convId, title);    // sinon on garde le titre provisoire
   setTitleEditable(convId, true);
 }
@@ -5505,7 +5570,8 @@ async function regenerateTitle() {
   const convId = currentConvId;
   const thread = currentThread.slice();
   setTitleEditable(convId, false);
-  const title = await runBackgroundTask('titrage…', () => generateTitle(thread, activeModel()));
+  const target = activeTarget();
+  const title = await runBackgroundTask('titrage…', () => generateTitle(thread, target.model, target.server));
   if (title) applyGeneratedTitle(convId, title, true);   // renommage DEMANDÉ : écrase même un titre manuel
   setTitleEditable(convId, true);
 }
@@ -5539,7 +5605,7 @@ async function summarizeIfNeeded(id) {
   if (entry && entry.suppressed) return;                  // tombstone : exclu
   if (entry && entry.messageCount === conv.messages.length) return;  // inchangé
 
-  const s = await runBackgroundTask('résumé…', () => generateSummary(conv.messages));
+  const s = await runBackgroundTask('résumé…', () => generateSummary(conv.messages, targetOfConv(conv)));
   // Échec : réseau tombé (avalé par runBackgroundTask), timeout, ou JSON non
   // parsable rendu par le modèle (generateSummary rend null, cf. piège 7). Rien
   // n'est écrit, et sans ce réarmement plus RIEN ne réessaierait avant un
@@ -5665,7 +5731,7 @@ async function compactCurrentConversation() {
 async function runCompaction(gen, convId) {
   // Indicateur d'activité (piège 8) : try/finally porté par runBackgroundTask.
   const summary = await runBackgroundTask('compaction…',
-    () => generateCompactionSummary(currentThread));
+    () => generateCompactionSummary(currentThread, activeTarget()));
   // Échec de rédaction (réseau, timeout, JSON non parsable — piège 7) : on ne
   // pose AUCUNE frontière. Une frontière sans résumé élaguerait l'historique en
   // ne le remplaçant par rien, soit une perte de contexte pure.
@@ -6065,7 +6131,7 @@ async function describeFileIfNeeded(fileId, onStatus, force) {
     ? [{ type: 'text', text }, { type: 'image_url', image_url: { url: image.dataUrl } }]
     : text;
 
-  const descModel = activeModel();
+  const descTarget = activeTarget();   // paire figée au lancement : la pilule peut changer pendant l'appel
   const description = await runBackgroundTask('description de fichier…', () => silentCompletion([
     { role: 'system', content: FILE_DESCRIPTION_PROMPT },
     { role: 'user', content },
@@ -6078,14 +6144,15 @@ async function describeFileIfNeeded(fileId, onStatus, force) {
     // actif, et l'utilisateur attend que ce soit lui qui décrive (retour
     // utilisateur, lot V-9). Il faut donc le passer explicitement —
     // silentCompletion retomberait sinon sur activeApiConfig().model.
-    model: descModel,
+    model: descTarget.model,
+    server: descTarget.server,
     // Dégradation vision-less : le descripteur remplace la part image sur le
     // rejeu. Volatile — `visionDisabled` vient du réglage manuel du serveur
     // actif (serverModelVisionEnabled), jamais réécrit par ce chemin. Interrogé
     // sur le MÊME modèle que celui qui répondra : un flag vision lu sur une
     // autre ligne que le modèle appelé dégraderait sur la mauvaise base.
     imageDescriptors: image ? [image.descriptor] : null,
-    visionDisabled: !serverModelVisionEnabled(activeApiServer(), descModel),
+    visionDisabled: !serverModelVisionEnabled(descTarget.server, descTarget.model),
   }));
   if (!description) { if (onStatus) onStatus('failed'); return; }
 
@@ -6142,7 +6209,7 @@ async function backfillMessageModels() {
   // Modèle du serveur actif (activeApiConfig, filet legacy inclus) : sur une
   // install configurée uniquement via les cartes serveurs, loadSettings().model
   // est vide et le backfill serait inerte.
-  const model = activeApiConfig().model;
+  const model = apiConfigOf(defaultApiServer()).model;
   if (!model) return;
   // Lecture FROIDE en masse : les `messages` de toutes les conversations, dont
   // la plupart ne sont pas en RAM (étage 2 borné). Passe par IDB, jamais par
@@ -6173,7 +6240,7 @@ async function runBackfill() {
       setLabel('résumés ' + n + '/' + N);            // maj du libellé de CETTE tâche
       if (!isSummaryCandidate(c.id)) continue;        // re-vérif (suppression entre-temps)
       try {
-        const s = await generateSummary(c.messages);
+        const s = await generateSummary(c.messages, targetOfConv(c));
         if (s && loadConversation(c.id)) saveSummary(c.id, {
           title: c.title,
           timestamp: c.updatedAt || c.timestamp,

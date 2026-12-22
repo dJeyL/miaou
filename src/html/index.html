@@ -761,7 +761,7 @@ if (window.requestAnimationFrame) {
             <div class="label-col">
               <label id="set-modelselector-label">Choix du modèle</label>
               <span class="hint">Changer de modèle, ou de serveur API, par conversation.</span>
-              <details class="set-more"><summary>Précisions</summary><p>Masqué, chaque conversation suit le modèle par défaut du serveur actif. Les choix faits reprennent effet quand on le réaffiche.</p></details>
+              <details class="set-more"><summary>Précisions</summary><p>Masqué, chaque conversation suit le serveur par défaut et son modèle. Les choix faits reprennent effet quand on le réaffiche.</p></details>
             </div>
             <label class="toggle">
               <input type="checkbox" id="set-modelselector" aria-labelledby="set-modelselector-label">
@@ -875,7 +875,7 @@ if (window.requestAnimationFrame) {
       <div class="set-page drawer-body" id="set-page-modeles" data-page="modeles" data-words="serveur API clef url backend connexion fenêtre de contexte vision température" data-heading="Modèles" hidden>
         <div class="set-page-top">
           <div class="set-page-lead"><span class="hint">Chaque serveur API a son adresse, sa clef et son modèle par défaut.</span>
-              <details class="set-more"><summary>Précisions</summary><p>MIAOU se reconnecte au dernier serveur actif utilisé.</p></details></div>
+              <details class="set-more"><summary>Précisions</summary><p>Le serveur par défaut est celui des nouvelles conversations. Une conversation commencée garde le sien.</p></details></div>
           <button type="button" class="btn-ghost cfg-add-btn" onclick="addApiServerCard()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Ajouter un serveur</button>
         </div>
         <div class="cfg-list" id="api-list"></div>

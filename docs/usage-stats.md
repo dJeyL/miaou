@@ -69,10 +69,11 @@ La nature est enregistrée mais pas encore exploitée à l'écran.
 
 ## Serveur crédité
 
-`activeApiConfig()` ne porte pas l'id du serveur. Les deux points réseau lisent
-donc `activeApiServer()` **au début de l'appel, au même instant que sa config** :
-lu en fin d'appel (comme le fait `noteModelCalled`), un changement de serveur
-actif pendant une génération attribuerait la consommation au mauvais serveur.
+`activeApiConfig()` ne porte pas l'id du serveur. Les deux points réseau résolvent
+donc le serveur **au début de l'appel** (`serverForCall` : celui de la génération
+ou de la tâche), en tirent leur config (`apiConfigOf`) et créditent ce même
+objet : lu à l'écran, il attribuerait la consommation au serveur de la
+conversation affichée.
 
 Le nom du serveur est gardé à chaque enregistrement (`serverName`, réécrit à
 chaque fusion, donc toujours le dernier connu). Il ne sert qu'une fois le serveur

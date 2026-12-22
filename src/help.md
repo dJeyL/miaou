@@ -1538,7 +1538,7 @@ Quelques repères pour te déplacer dans MIAOU :
   reverdit sans que tu aies besoin d'envoyer quoi que ce soit.
 - **Le chat fronce les sourcils** quand quelque chose ne va pas : le logo, en
   haut à gauche comme dans la barre latérale, prend un air soucieux dès que le
-  serveur actif ne répond plus ou qu'un serveur MCP est injoignable. C'est le
+  serveur de la conversation affichée ne répond plus ou qu'un serveur MCP est injoignable. C'est le
   même diagnostic que les pastilles, en plus visible du coin de l'œil ; les
   pastilles disent où regarder, le chat dit qu'il y a quelque chose à regarder.
   Il redevient normal tout seul dès que le service répond de nouveau. Une
@@ -1585,7 +1585,13 @@ Quelques repères pour te déplacer dans MIAOU :
   Réglages › Conversation) : change le modèle de la conversation courante sans
   toucher à ton défaut. Si plusieurs serveurs API sont configurés, il liste les
   modèles de chacun, regroupés par serveur ; choisir un modèle d'un autre
-  serveur bascule aussi le serveur actif. Le modèle par défaut de chaque
+  serveur fait passer cette conversation, et elle seule, sur ce serveur. Dès le
+  premier message, une conversation garde son serveur et son modèle : tu la
+  retrouves sur le dernier modèle que tu y as choisi, et ses titres et résumés sont faits par ce
+  même serveur. « Utiliser ce serveur » (Réglages › Modèles) choisit le serveur
+  par défaut, donc celui des nouvelles conversations, sans déplacer celles déjà
+  commencées. Si le serveur d'une conversation a été supprimé, elle passe au
+  serveur par défaut et MIAOU le signale. Le modèle par défaut de chaque
   serveur vient en tête de son groupe, marqué « défaut », et un modèle que tu
   as ajouté à la main est marqué « à la main ». Pour masquer un modèle de cette
   liste, décoche sa case **Menu** dans le tableau des modèles de son serveur
@@ -1621,7 +1627,7 @@ Quelques repères pour te déplacer dans MIAOU :
   comme « appris d'un refus ». Les niveaux déclarés apparaissent aussi dans
   l'inspecteur de contexte, sur la ligne des capacités. Masquer l'un de ces
   deux sélecteurs met en sommeil le choix fait pour chaque conversation : tant
-  qu'il est masqué, toutes suivent le modèle par défaut du serveur actif, ou le
+  qu'il est masqué, toutes suivent le serveur par défaut et son modèle, ou le
   niveau par défaut des Réglages ; les choix reprennent effet quand on le
   réaffiche.
 - **Sélecteur de serveurs MCP** (affiché dès qu'un serveur compagnon est
@@ -1659,7 +1665,8 @@ Quelques repères pour te déplacer dans MIAOU :
   par défaut : il faut d'abord en choisir un autre. Un serveur ajouté sans
   modèle par défaut prend le premier modèle de sa liste dès qu'elle est lue, à
   changer ensuite dans ce tableau. Un modèle par défaut que le serveur ne liste
-  plus est marqué « absent de la liste ». Sur la fiche du serveur actif, le
+  plus est marqué « absent de la liste ». Sur la fiche du serveur de la
+  conversation affichée, le
   modèle de la conversation affichée est marqué « actif » — le défaut, ou celui
   choisi dans le composer pour cette conversation. Le chevron d'une ligne ouvre
   ses réglages : lecture des images (« Sans vision » quand le serveur ne dit

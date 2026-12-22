@@ -222,7 +222,9 @@ check('9. glyphe de la fiche : liste, tags, ps et show relus une fois chacun',
 await page.evaluate(() => closeSettings());
 
 // ── 10 ───────────────────────────────────────────────────────────────────────
-await page.evaluate(() => onUseApiServer('srvM'));
+// Conversation NEUVE : depuis que chacune porte son serveur, « Utiliser ce
+// serveur » ne déplace plus celle qui est ouverte.
+await page.evaluate(() => { newConversation(); onUseApiServer('srvM'); });
 await settle(() => count('M /api/tags') > 0);
 await send('Message au backend Mistral');
 const m10 = calls.filter(c => c.startsWith('M '));

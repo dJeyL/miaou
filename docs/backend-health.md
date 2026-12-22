@@ -51,6 +51,12 @@ capture donc l'id du serveur AVANT l'appel et le passe en second argument
 `backendVerdictApplies` écarte le verdict si ce n'est plus le serveur actif. Un
 id omis garde l'ancien comportement.
 
+**Le serveur « actif » est celui de la conversation affichée**, et change donc en
+naviguant. `_backendProbeById` garde le dernier verdict de chaque serveur, même
+écarté de la pastille ; `syncScreenServer` (ui.js, appelée par `syncModelUI`) le
+remet en place au changement : inconnu, la liste de modèles vaut verdict ; en
+panne, le serveur est resondé.
+
 **Seul un échec DU SERVEUR passe au rouge.** `failureMeansBackendDown` (pur,
 api.js) tranche pour le `catch` de `dispatchSend` : oui pour une panne de
 transport (fetch rejeté ou flux coupé en lecture, marqués `network` par

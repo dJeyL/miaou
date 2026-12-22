@@ -860,10 +860,13 @@ function setActiveApiServerId(id) {
   syncPost('settings-updated', { keys: ['active-api-server'] });   // post-commit (piège 24)
 }
 
-// Serveur actif effectif : l'id persisté s'il pointe encore sur un serveur
+// Serveur PAR DÉFAUT (« Utiliser ce serveur ») : le point de départ des
+// nouvelles conversations, et le repli de tout ce qui n'a pas de conversation.
+// Une conversation commencée porte le sien (`targetForConv`, main.js).
+// L'id persisté s'il pointe encore sur un serveur
 // existant, sinon le premier du tableau (jamais d'état "configuré=true sans
 // serveur" tant qu'au moins une carte existe), sinon null.
-function activeApiServer() {
+function defaultApiServer() {
   const servers = loadApiServers();
   if (!servers.length) return null;
   const byId = getApiServer(getActiveApiServerId());
@@ -873,6 +876,23 @@ function activeApiServer() {
   return byId || servers.find(s => !s.disabled) || servers[0];
 }
 
+// Serveur en vigueur À L'ÉCRAN : celui de la conversation affichée, sinon le
+// défaut. Toujours la moitié « serveur » de la paire dont `activeModel()` est la
+// moitié « modèle » : les deux sortent du même résolveur, sans quoi un modèle
+// partirait vers un serveur qui ne le connaît pas. Un travail qui survit à
+// l'écran (génération, tâche de fond) ne lit pas ceci : il porte son serveur.
+function activeApiServer() {
+  return typeof activeTarget === 'function' ? activeTarget().server : defaultApiServer();
+}
+
+// Serveur d'un appel : l'enregistrement FRAIS du serveur capturé par
+// l'appelant (clef ou URL corrigée entre-temps), l'objet capturé s'il a été
+// supprimé depuis, le serveur de l'écran si l'appelant n'en a pas.
+function serverForCall(server) {
+  if (!server) return activeApiServer();
+  return getApiServer(server.id) || server;
+}
+
 // Config url/key/model résolue pour les appels API (api.js). Seule source
 // légitime depuis la migration — loadSettings().url/.key/.model restent en
 // lecture pour la migration elle-même et comme filet historique (serveur sans
@@ -880,7 +900,11 @@ function activeApiServer() {
 // non de loadSettings() : sinon titrage/résumé (silentCompletion) enverraient
 // le modèle legacy du serveur migré à l'endpoint du serveur actif.
 function activeApiConfig() {
-  const s = activeApiServer();
+  return apiConfigOf(activeApiServer());
+}
+
+// Même résolution pour un serveur donné (`null` = aucun serveur configuré).
+function apiConfigOf(s) {
   return {
     url: (s && s.url) || '',
     key: (s && s.key) || '',
@@ -1511,6 +1535,26 @@ function convDisplayModel(c) {
   if (c.lastModel) return { model: c.lastModel, server: c.lastServer || '' };
   if (c.model) return { model: c.model, server: '' };
   return null;
+}
+
+// Id du serveur d'une conversation, ou ''. `serverId` est écrit depuis que la
+// conversation porte sa paire (serveur, modèle) ; avant, seul `model` l'était,
+// et le serveur se déduit de la dernière réponse : même modèle, et un nom porté
+// par UN seul serveur. Dans le doute, '' (le serveur par défaut).
+function convServerIdOf(conv) {
+  if (!conv) return '';
+  if (conv.serverId) return conv.serverId;
+  if (!conv.model) return '';
+  const meta = _convMetaCache.get(conv.id) || {};
+  const last = lastAnsweringModel(conv.messages) || { model: meta._lastModel, server: meta._lastServer };
+  return inferServerId(conv.model, last, loadApiServers());
+}
+
+// Pure : cf. ci-dessus.
+function inferServerId(model, last, servers) {
+  if (!model || !last || last.model !== model || !last.server) return '';
+  const named = (servers || []).filter(s => s.name === last.server);
+  return named.length === 1 ? named[0].id : '';
 }
 
 // Compte de messages d'une conversation, CHAUDE OU FROIDE. Lit l'étage 1, seul

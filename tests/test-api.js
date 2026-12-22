@@ -1566,13 +1566,13 @@ describe('température refusée : rejeu sans elle, pour ce modèle seul', functi
   // `respond(body)` rend null (servi) ou le texte d'un 400.
   function withBackend(url, respond, fn) {
     var g = globalThis;
-    var names = ['fetch', 'activeApiConfig', 'activeApiServer', 'loadSettings', 'AbortController',
+    var names = ['fetch', 'apiConfigOf', 'activeApiServer', 'loadSettings', 'AbortController',
       'TextDecoder', 'setTimeout', 'clearTimeout', 'noteModelUsage', 'noteModelCalled', 'noteBackendProbe'];
     var saved = {};
     names.forEach(function(n) { saved[n] = g[n]; });
     var sent = [];
     g.loadSettings = function() { return {}; };
-    g.activeApiConfig = function() { return { url: url, key: 'k', model: 'm' }; };
+    g.apiConfigOf = function() { return { url: url, key: 'k', model: 'm' }; };
     g.activeApiServer = function() { return null; };
     g.AbortController = function() { this.signal = { aborted: false }; this.abort = function() {}; };
     g.TextDecoder = function() { this.decode = function(v) { return v; }; };

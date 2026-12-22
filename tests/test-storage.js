@@ -2259,3 +2259,157 @@ describe('lastAnsweringModel / convDisplayModel (modèle de la ligne de sidebar)
     expect('_lastServer' in joined).toBe(false);
   });
 });
+
+
+// Paire (serveur, modèle) d'une conversation (piège 15).
+describe('paire (serveur, modèle) d\'une conversation', function() {
+  function withServers(fn) {
+    var m = currentConvModel, s = currentConvServerId, id = currentConvId;
+    localStorage.clear();
+    try {
+      saveSettings({ showModelSelector: true });
+      upsertApiServer({ id: 'sA', name: 'Alpha', url: 'http://a/v1', model: 'a-defaut' });
+      upsertApiServer({ id: 'sB', name: 'Beta', url: 'http://b/v1', model: 'b-defaut' });
+      setActiveApiServerId('sB');
+      fn();
+    } finally {
+      currentConvModel = m; currentConvServerId = s; currentConvId = id;
+      localStorage.clear();
+    }
+  }
+  function pair(t) { return [t.server && t.server.id, t.model, t.lost]; }
+
+  it('le serveur enregistré l\'emporte sur le serveur par défaut', function() {
+    withServers(function() {
+      expect(pair(targetForConv('a-1', 'sA'))).toEqual(['sA', 'a-1', false]);
+      expect(pair(targetForConv('', 'sA'))).toEqual(['sA', 'a-defaut', false]);
+      expect(pair(targetForConv('', ''))).toEqual(['sB', 'b-defaut', false]);
+    });
+  });
+  it('sélecteur masqué : la paire dort ENTIÈRE, pas seulement le modèle', function() {
+    withServers(function() {
+      saveSettings({ showModelSelector: false });
+      expect(pair(targetForConv('a-1', 'sA'))).toEqual(['sB', 'b-defaut', false]);
+    });
+  });
+  it('serveur supprimé : défaut entier, jamais son modèle sur un autre serveur', function() {
+    withServers(function() {
+      expect(pair(targetForConv('x-1', 'parti'))).toEqual(['sB', 'b-defaut', true]);
+    });
+  });
+  it('activeApiServer et activeModel sont les moitiés de la même paire', function() {
+    withServers(function() {
+      currentConvModel = 'a-1'; currentConvServerId = 'sA';
+      expect([activeApiServer().id, activeModel(), activeApiConfig().url]).toEqual(['sA', 'a-1', 'http://a/v1']);
+      expect(defaultApiServer().id).toBe('sB');
+      setActiveApiServerId('sA'); setActiveApiServerId('sB');
+      expect(activeApiServer().id).toBe('sA');
+    });
+  });
+  it('conversation d\'avant : serveur déduit de la dernière réponse, ou rien', function() {
+    var srv = [{ id: '1', name: 'Alpha' }, { id: '2', name: 'Beta' }, { id: '3', name: 'Beta' }];
+    expect(inferServerId('m', { model: 'm', server: 'Alpha' }, srv)).toBe('1');
+    expect(inferServerId('m', { model: 'autre', server: 'Alpha' }, srv)).toBe('');
+    expect(inferServerId('m', { model: 'm', server: 'Beta' }, srv)).toBe('');
+    expect(inferServerId('m', { model: 'm', server: 'Parti' }, srv)).toBe('');
+    expect(inferServerId('m', null, srv)).toBe('');
+    withServers(function() {
+      var msgs = [{ role: 'assistant', content: 'x', model: 'a-1', server: 'Alpha' }];
+      expect(pair(targetOfConv({ id: 'v', model: 'a-1', messages: msgs }))).toEqual(['sA', 'a-1', false]);
+      expect(pair(targetOfConv({ id: 'v', messages: msgs }))).toEqual(['sB', 'b-defaut', false]);
+      expect(pair(targetOfConv(null))).toEqual(['sB', 'b-defaut', false]);
+    });
+  });
+  it('l\'envoi fige la paire sur le record, puis le défaut ne la déplace plus', function() {
+    withServers(function() {
+      saveConversation({ id: 'c-pin', title: 'P', timestamp: 1, messages: [] });
+      currentConvId = 'c-pin'; currentConvModel = ''; currentConvServerId = '';
+      pinScreenTarget(activeTarget());
+      setActiveApiServerId('sA');
+      var rec = loadConversation('c-pin');
+      expect([rec.model, rec.serverId]).toEqual(['b-defaut', 'sB']);
+      expect(pair(targetOfConv(rec))).toEqual(['sB', 'b-defaut', false]);
+    });
+  });
+  it('sélecteur masqué : l\'envoi n\'écrase pas la paire endormie', function() {
+    withServers(function() {
+      saveSettings({ showModelSelector: false });
+      saveConversation({ id: 'c-dort', title: 'D', timestamp: 1, messages: [], model: 'a-1', serverId: 'sA' });
+      currentConvId = 'c-dort'; currentConvModel = 'a-1'; currentConvServerId = 'sA';
+      pinScreenTarget(activeTarget());
+      var rec = loadConversation('c-dort');
+      expect([rec.model, rec.serverId]).toEqual(['a-1', 'sA']);
+    });
+  });
+  it('un choix fait pendant la génération survit à son écriture', function() {
+    withServers(function() {
+      saveConversation({ id: 'c-choix', title: 'C', timestamp: 1, messages: [], model: 'a-1', serverId: 'sA' });
+      persistGeneration({ convId: 'c-choix', thread: [{ role: 'user', content: 'x' }],
+        convModel: 'b-1', convServerId: 'sB', convReasoningEffort: '' });
+      var rec = loadConversation('c-choix');
+      expect([rec.model, rec.serverId]).toEqual(['a-1', 'sA']);
+    });
+  });
+  it('changer de serveur en cours de conversation : on revient sur le dernier couple choisi', function() {
+    withServers(function() {
+      var g = (0, eval)('this'), sync = g.syncModelUI;
+      g.syncModelUI = function() {};
+      try {
+        saveConversation({ id: 'c-change', title: 'C', timestamp: 1, messages: [] });
+        currentConvId = 'c-change'; currentConvModel = ''; currentConvServerId = '';
+        pinScreenTarget(activeTarget());            // premier envoi : Beta
+        setConvModel('a-1', 'sA');                  // puis choix d'Alpha
+        expect(pair(targetOfConv(loadConversation('c-change')))).toEqual(['sA', 'a-1', false]);
+        pinScreenTarget(activeTarget());            // envoi suivant : Alpha reste
+        currentConvId = null; currentConvModel = ''; currentConvServerId = '';
+        expect(pair(targetOfConv(loadConversation('c-change')))).toEqual(['sA', 'a-1', false]);
+        expect(defaultApiServer().id).toBe('sB');   // le défaut n'a pas bougé
+      } finally { g.syncModelUI = sync; }
+    });
+  });
+  it('un appel garde son serveur : relu par id, gardé tel quel s\'il est supprimé', function() {
+    withServers(function() {
+      var a = getApiServer('sA');
+      upsertApiServer(Object.assign({}, a, { key: 'neuve' }));
+      expect(serverForCall(a).key).toBe('neuve');
+      deleteApiServer('sA');
+      expect(serverForCall(a).url).toBe('http://a/v1');
+      expect(serverForCall(null).id).toBe('sB');
+    });
+  });
+});
+
+// Destination RÉELLE des appels : l'URL lue au fetch, l'écran étant sur Beta.
+describe('appels réseau : le serveur de l\'objet, pas celui de l\'écran', function() {
+  it('résumé, titrage et tour de génération partent vers Alpha', function() {
+    var g = (0, eval)('this');
+    var names = ['fetch', 'AbortController', 'setTimeout', 'clearTimeout', 'noteModelUsage', 'noteModelCalled', 'noteBackendProbe'];
+    var saved = {}, sent = [];
+    names.forEach(function(n) { saved[n] = g[n]; });
+    var m = currentConvModel, s = currentConvServerId;
+    localStorage.clear();
+    try {
+      saveSettings({ showModelSelector: true });
+      upsertApiServer({ id: 'sA', name: 'Alpha', url: 'http://a/v1', model: 'a-defaut' });
+      upsertApiServer({ id: 'sB', name: 'Beta', url: 'http://b/v1', model: 'b-defaut' });
+      setActiveApiServerId('sB');
+      currentConvModel = 'b-1'; currentConvServerId = 'sB';
+      g.AbortController = function() { this.signal = { aborted: false }; this.abort = function() {}; };
+      g.setTimeout = function() { return 1; };
+      g.clearTimeout = function() {};
+      g.noteModelUsage = g.noteModelCalled = g.noteBackendProbe = function() {};
+      g.fetch = function(u, init) { sent.push(u + ' ' + JSON.parse(init.body).model); return new Promise(function() {}); };
+      var conv = { id: 'x', model: 'a-1', serverId: 'sA', messages: [{ role: 'user', content: 'bonjour' }] };
+      generateSummary(conv.messages, targetOfConv(conv));
+      var gen = createGeneration('x', conv.messages, targetOfConv(conv));
+      generateTitle(gen.thread, gen.model, gen.server);
+      generateEarlyTitle('bonjour', gen.model, gen.server);
+      streamCompletion([{ role: 'user', content: 'x' }], { gen: gen, model: gen.model });
+      expect(sent).toEqual(['a', 'a', 'a', 'a'].map(function() { return 'http://a/v1/chat/completions a-1'; }));
+    } finally {
+      names.forEach(function(n) { g[n] = saved[n]; });
+      currentConvModel = m; currentConvServerId = s;
+      localStorage.clear();
+    }
+  });
+});

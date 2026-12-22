@@ -1764,8 +1764,10 @@ const TOOLS = [
       if (!record || record.kind !== 'library' || record.spaceId !== spaceId) return toolFail('files__read', 'Fichier introuvable.');
       toolAcks().push({ kind: 'files_read', id: args.id, resourceName: record.name, mime: record.mime });
       if (record.mime && record.mime.startsWith('image/')) {
-        const model = typeof activeModel === 'function' ? activeModel() : '';
-        const server = typeof activeApiServer === 'function' ? activeApiServer() : null;
+        // La paire de la génération qui appelle, pas celle de l'écran.
+        const gen = typeof generationFor === 'function' ? generationFor(ctx.convId) : null;
+        const model = gen ? gen.model : (typeof activeModel === 'function' ? activeModel() : '');
+        const server = (gen && gen.server) || (typeof activeApiServer === 'function' ? activeApiServer() : null);
         if (!serverModelVisionEnabled(server, model)) {
           // Seul échec de ce fichier qui survient APRÈS le push de l'ack files_read
           // (le fichier a bien été trouvé et lu — c'est sa PRÉSENTATION au modèle qui
@@ -5414,6 +5416,7 @@ async function generateDidYouKnowTip() {
   if (!loadSettings().didYouKnow) return null;
   const content = helpContentResolved();
   const seen = new Set();
+  const target = activeTarget();
   for (let i = 0; i < DID_YOU_KNOW_MAX_TRIES; i++) {
     const src = pickDidYouKnowSource(content, seen);
     if (!src) return null;
@@ -5423,7 +5426,7 @@ async function generateDidYouKnowTip() {
       out = await silentCompletion([
         { role: 'system', content: DID_YOU_KNOW_PROMPT },
         { role: 'user', content: formatDidYouKnowInput(src.topic, src.text) },
-      ], { temperature: 0.8, timeout: 60000, model: activeModel(), purpose: 'did-you-know' });
+      ], { temperature: 0.8, timeout: 60000, model: target.model, server: target.server, purpose: 'did-you-know' });
     } catch (e) {
       return null;
     }

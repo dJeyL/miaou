@@ -785,16 +785,14 @@ function createAgentGeneration(convId, thread, opts) {
   // Modèle et serveur HÉRITÉS du parent (décision 3, X-f) : de la génération
   // parente si elle tourne encore (source la plus fidèle : elle les a figés au
   // même titre), sinon du RECORD du parent, résolu par le même prédicat que
-  // l'écran et que `runDetachedGeneration` (`modelForConv`, override en sommeil
-  // si le sélecteur est masqué). Jamais `activeModel()` : il lit l'override de
-  // la conversation AFFICHÉE, qui n'est pas forcément le parent (piège 28). Le
-  // serveur reste le serveur actif — il n'a pas d'override par conversation.
-  const model = (parentGen && parentGen.model)
-    || (parent ? modelForConv(parent.model) : activeModel());
-  const serverName = (parentGen && parentGen.serverName) || ((activeApiServer() || {}).name || '');
-  const serverId = (parentGen && parentGen.serverName) ? (parentGen.serverId || '') : ((activeApiServer() || {}).id || '');
+  // l'écran et que `runDetachedGeneration` (`targetOfConv`, paire en sommeil
+  // si le sélecteur est masqué). Jamais l'écran : il porte la paire de la
+  // conversation AFFICHÉE, qui n'est pas forcément le parent (piège 28).
+  const target = (parentGen && parentGen.model)
+    ? { model: parentGen.model, server: parentGen.server }
+    : (parent ? targetOfConv(parent) : activeTarget());
   const gen = createGeneration(convId, thread, {
-    model: model, serverName: serverName, serverId: serverId, reasoningEffort: o.reasoningEffort || '',
+    model: target.model, server: target.server, reasoningEffort: o.reasoningEffort || '',
     // Sélection MCP HÉRITÉE du parent, au même titre que le modèle et le serveur :
     // l'agent reçoit la trousse d'outils du parent, donc sa sélection. `mcpDisabledFor`
     // lit la génération PARENTE encore en vol (le spawn a lieu dans sa boucle
@@ -802,7 +800,11 @@ function createAgentGeneration(convId, thread, opts) {
     mcpDisabled: o.parentConvId ? mcpDisabledFor({ convId: o.parentConvId }) : undefined,
   });
   gen.spaceId = o.spaceId || (parent && parent.spaceId) || DEFAULT_SPACE_ID;
-  gen.convModel = '';                 // l'agent n'a pas d'override de conversation propre
+  // Paire figée sur la conversation de l'agent aussi : rouverte, elle annonce ce
+  // qui l'a produite. Rien sous sélecteur masqué (cf. pinScreenTarget).
+  const awake = !!loadSettings().showModelSelector;
+  gen.convModel = awake ? target.model : '';
+  gen.convServerId = awake ? gen.serverId : '';
   gen.convReasoningEffort = o.reasoningEffort || '';
   gen.needTitle = false;              // JAMAIS titré (exclusion 3ter, étape 2)
   gen.isAgent = true;                 // discriminant de cycle de vie, jamais de routage
@@ -1244,20 +1246,21 @@ function runDetachedGeneration(convId, thread) {
   const conv = loadConversation(convId);
   if (!conv) return null;
   if (isGenerating(convId)) return null;   // une seule génération par conversation (registre clé par convId)
+  const target = targetOfConv(conv);
   const gen = createGeneration(convId, thread, {
     // Overrides lus sur le RECORD, par les mêmes prédicats que l'écran (en
     // sommeil si le sélecteur est masqué) — jamais `activeModel()` /
     // `activeReasoningEffort()` en repli : ils lisent l'override de la
     // conversation AFFICHÉE, qui n'est pas forcément celle-ci (piège 28).
-    model: modelForConv(conv.model),
-    serverName: (activeApiServer() || {}).name || '',
-    serverId: (activeApiServer() || {}).id || '',
+    model: target.model,
+    server: target.server,
     reasoningEffort: reasoningEffortForConv(conv.reasoningEffort),
   });
   // Champs figés depuis le RECORD, jamais depuis l'écran (piège 28) : l'écran
   // affiche une autre conversation, ses overrides ne sont pas ceux-ci.
   gen.spaceId = conv.spaceId || DEFAULT_SPACE_ID;
   gen.convModel = conv.model || '';
+  gen.convServerId = conv.serverId || '';
   gen.convReasoningEffort = conv.reasoningEffort || '';
   gen.needTitle = !conv.title;
   registerGeneration(gen);

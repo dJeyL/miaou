@@ -1021,6 +1021,11 @@ grep -Lx 0 "$W"/logs/*.rc   # the reds
 - Clear `logs/` between replays, or a stale `.rc` reads as a result.
 - To tell a pre-existing red from a new one, make a second copy from
   `git archive <commit before the change>` and replay only the reds there.
+- Never run the SAME script from two copies at once: several listen on a
+  hard-coded port (`grep -nE "PORT|listen\(" <script>`), so all but the first die
+  on `EADDRINUSE` with exit code 1, which reads as "already red before". Replay
+  the revisions one after the other, and read the FAIL lines, never the exit
+  code alone. Paid on 2026-12-22 (`verify-boot-worried.mjs`, three copies).
 
 ## Replaying the whole suite: scripts rot, and they rot in four ways
 

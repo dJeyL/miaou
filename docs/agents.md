@@ -431,14 +431,15 @@ ne serait pas relisible comme une conversation.
 - `spaceId` vient du **ctx**, jamais d'`activeSpaceId` (piège 28) : un agent
   lancé par une génération détachée naît dans le Space de **sa** génération.
   Herméticité héritée et figée (X-a), sans exception.
-- `model` / `serverName` sont **hérités du parent** (décision 3, X-f) : de la
+- `model` / `server` sont **hérités du parent** (décision 3, X-f) : de la
   génération parente si elle tourne encore, sinon du **record** du parent
-  (`modelForConv(parent.model)`, même prédicat que `runDetachedGeneration`).
+  (`targetOfConv(parent)`, même prédicat que `runDetachedGeneration`).
   **Jamais relus** d'`activeModel()` — un agent lancé pendant que l'utilisateur
   change l'override du composer reproduirait le bug payé le 2026-08-29. Le repli
   le lisait encore jusqu'au 2026-10-30 (l'override de la conversation
-  affichée) ; seul un appel sans parent y retombe désormais. Le serveur reste
-  le serveur actif, faute d'override par conversation.
+  affichée) ; seul un appel sans parent y retombe désormais. La paire
+  est aussi écrite sur la conversation de l'agent (`gen.convServerId`) : rouverte,
+  elle annonce ce qui l'a produite.
 
 ### Prompt système : celui du parent, à la lettre
 

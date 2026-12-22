@@ -35,7 +35,7 @@
   `conv.reasoningEffort` (override, s'il s'applique) sinon
   `settings.reasoningEffort` (défaut). Un lecteur qui tient un RECORD (parent
   réveillé, description d'`agent__spawn`) passe par `reasoningEffortForConv` /
-  `modelForConv`, jamais par le champ nu ni par `activeModel()` en repli (qui
+  `targetOfConv`, jamais par le champ nu ni par `activeModel()` en repli (qui
   lirait l'override de la conversation affichée).
   Si l'API rejette `reasoning_effort` pour un (endpoint, modèle) donné (vLLM
   renvoie 400 sur les paramètres inconnus ; seul un 4xx hors 408/429 vaut
@@ -449,7 +449,7 @@ réchaufferait, et le script ne prouverait plus rien du chemin froid.
 
 ### Schéma d'une conversation (store IDB `conversations`)
 
-Record `{ id, title, timestamp, updatedAt?, messages, model?, reasoningEffort?,
+Record `{ id, title, timestamp, updatedAt?, messages, model?, serverId?, reasoningEffort?,
 pinned?, spaceId?, attSeq?, snippet?, autoTitled? }` (keyPath `id`, index
 `by_space`).
 `spaceId` (feature Spaces, lot C) : id du Space propriétaire ; absent =
@@ -596,7 +596,7 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   handcraftedModels }]`. Remplace les champs plats `url`/`key`/`model` de
   `miaou-settings` (cf. ci-dessus). **`id` est l'identité** (pas `name`, à la
   différence des serveurs MCP) : permet de renommer une carte sans perdre la
-  référence de serveur actif ni casser un override en cours. `key` stocké en
+  référence de serveur par défaut ni casser un override en cours. `key` stocké en
   clair (même posture non-prod que `authorization_token` MCP). `model` est le modèle
   par défaut de ce serveur, résolu par `activeApiConfig()` (avec
   `settings.model` legacy en filet) — c'est cette fonction, et **pas**
@@ -604,13 +604,14 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   (`silentCompletion`, `streamCompletion`, `fetchModels`) : titrage et résumé
   compris, sinon ils enverraient le modèle legacy du serveur migré à
   l'endpoint du serveur actif. `activeModel()` (main.js) = override de
-  conversation sinon `activeApiConfig().model`. Changer de serveur actif
-  (`onUseApiServer`, main.js) **lève l'override de modèle de la conversation
-  courante** (`setConvModel('')`) : il pointait sur un modèle de l'ancien
-  serveur. Depuis le sélecteur serveur/modèle du composer, choisir un modèle
-  appartenant à un AUTRE serveur bascule aussi le serveur actif
-  (`pickComposerModel(m, serverId)`, ui.js) — même effet global qu'« Utiliser ce
-  serveur », sans override de serveur par conversation.
+  conversation sinon `activeApiConfig().model`. `miaou-active-api-server` est
+  le serveur **par défaut** (`defaultApiServer()`), celui des nouvelles
+  conversations ; `activeApiServer()` est celui de l'ÉCRAN : `conv.serverId` de la
+  conversation affichée, sinon le défaut. « Utiliser ce serveur »
+  (`onUseApiServer`, main.js) ne déplace pas une conversation ouverte, et le
+  sélecteur du composer (`pickComposerModel`, ui.js) ne change que la sienne.
+  Appel qui survit à l'écran : `serverForCall(server)`, jamais `activeApiServer()`
+  (cf. `docs/pitfalls-detail.md` §15).
   `disabled` (défaut `false`) : serveur **mis de côté**. Il n'est plus interrogé
   pour peupler le sélecteur (`listSelectableApiServers()`, storage.js — prédicat
   unique `!disabled && url`, à réutiliser plutôt qu'un filtre local) et n'est plus

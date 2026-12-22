@@ -222,22 +222,22 @@ const _reasoningEffortRejected = {};
 function reasoningEffortRejectedKey(url, model) { return url + '::' + (model || ''); }
 function isReasoningEffortRejected(url, model) { return !!_reasoningEffortRejected[reasoningEffortRejectedKey(url, model)]; }
 // Faut-il s'abstenir de `reasoning_effort` pour ce (endpoint, modèle) ? Oui si
-// l'endpoint l'a déjà rejeté cette session (filet réactif), ou si le serveur
-// ACTIF déclare ce modèle sans raisonnement (lot AF). Prédicat unique de l'envoi
+// l'endpoint l'a déjà rejeté cette session (filet réactif), ou si `server`
+// (omis : celui de l'écran) déclare ce modèle sans raisonnement (lot AF). Prédicat unique de l'envoi
 // (streamCompletion) et du sélecteur (syncReasoningUI).
-function reasoningEffortBlocked(url, model) {
+function reasoningEffortBlocked(url, model, server) {
   if (isReasoningEffortRejected(url, model)) return true;
-  const srv = typeof activeApiServer === 'function' ? activeApiServer() : null;
+  const srv = server || (typeof activeApiServer === 'function' ? activeApiServer() : null);
   return !!srv && (srv.url || '').trim() === String(url || '').trim()
     && modelThinkingDeclared(srv, model) === false;
 }
-// Niveaux connus du modèle : ceux que DÉCLARE le serveur ACTIF (même
+// Niveaux connus du modèle : ceux que DÉCLARE `server`, omis celui de l'écran (même
 // rattachement que `reasoningEffortBlocked` : une autre URL ne lit rien), à
 // défaut ceux appris d'un refus cette session (`reasoningEffortsFromRefusal`).
 // Rend `{efforts, learned}` ou null. Point unique de l'envoi, du menu et de
 // l'inspecteur : une déclaration passe toujours avant un apprentissage.
-function knownReasoningEfforts(url, model) {
-  const srv = typeof activeApiServer === 'function' ? activeApiServer() : null;
+function knownReasoningEfforts(url, model, server) {
+  const srv = server || (typeof activeApiServer === 'function' ? activeApiServer() : null);
   if (srv && (srv.url || '').trim() === String(url || '').trim()) {
     const declared = modelPropsFor(srv, String(model || '')).efforts;
     if (declared) return { efforts: declared, learned: false };
@@ -595,8 +595,10 @@ const FILE_DESCRIPTION_PROMPT =
 async function silentCompletion(messages, opts) {
   const o = opts || {};
   const temperature = o.temperature == null ? 0.3 : o.temperature;
-  const cfg = Object.assign({}, loadSettings(), activeApiConfig());
-  const server = activeApiServer();   // crédité par les statistiques (cf. streamCompletion)
+  // `o.server` : serveur de la paire de l'appelant, au même titre que `o.model`.
+  // Les deux se passent ensemble ; omis, l'écran.
+  const server = serverForCall(o.server);   // crédité par les statistiques (cf. streamCompletion)
+  const cfg = Object.assign({}, loadSettings(), apiConfigOf(server));
   const url = cfg.url;
   // `o.model` : modèle EXPLICITE choisi par l'appelant, sinon celui du serveur
   // actif. Sert aux appels applicatifs qui doivent suivre le modèle que
@@ -701,7 +703,7 @@ async function silentCompletion(messages, opts) {
       // n'est qu'un filet.
       for (let i = 0; i < REASONING_EFFORT_SCALE.length; i++) {
         const effort = silentReasoningEffort(
-          (knownReasoningEfforts(url, model) || {}).efforts, refusedReasoningEfforts(url, model));
+          (knownReasoningEfforts(url, model, server) || {}).efforts, refusedReasoningEfforts(url, model));
         if (!effort) break;
         try {
           return await _attempt({ reasoning_effort: effort });
@@ -738,7 +740,7 @@ async function silentCompletion(messages, opts) {
   try {
     const out = await _cascade();
     // Le modèle vient de servir : sa fenêtre servie est lisible (AF-2 révisée).
-    if (typeof noteModelCalled === 'function') noteModelCalled(url, model);
+    if (typeof noteModelCalled === 'function') noteModelCalled(server, model);
     // Un résumé ou un titre obtenu prouve que le backend répond, au même titre
     // qu'un échange : sans ce verdict, le « rétabli » attendait le prochain
     // message de l'utilisateur. Le succès SEUL : un échec d'appel d'arrière-
@@ -885,10 +887,11 @@ function activeChatTemperature() {
 // qu'à la fin du stream : { content, toolCalls, finishReason }.
 async function streamCompletion(messages, opts) {
   const o = opts || {};
-  const cfg = Object.assign({}, loadSettings(), activeApiConfig());
-  // Serveur capturé au MÊME instant que sa config : c'est lui que les
-  // statistiques créditent, même si le serveur actif change pendant l'appel.
-  const server = activeApiServer();
+  // Serveur de la GÉNÉRATION, relu à chaque tour par son id : jamais celui de
+  // l'écran, qui peut afficher entre-temps une conversation tenue ailleurs.
+  // C'est aussi lui que les statistiques créditent.
+  const server = serverForCall(o.gen && o.gen.server);
+  const cfg = Object.assign({}, loadSettings(), apiConfigOf(server));
   const model = o.model || cfg.model;
   const body = {
     // Override par conversation (o.model) sinon modèle par défaut des réglages.
@@ -911,8 +914,8 @@ async function streamCompletion(messages, opts) {
   // niveaux que le modèle déclare (défaut global d'un autre modèle, agent) : le
   // backend l'accepterait parfois en silence pour en faire autre chose (mesuré).
   // Ni s'il a déjà été refusé pour ce modèle cette session (rejeu ci-dessous).
-  if (o.reasoningEffort && !reasoningEffortBlocked(cfg.url, model)
-      && reasoningEffortDeclaredOk((knownReasoningEfforts(cfg.url, model) || {}).efforts, o.reasoningEffort)
+  if (o.reasoningEffort && !reasoningEffortBlocked(cfg.url, model, server)
+      && reasoningEffortDeclaredOk((knownReasoningEfforts(cfg.url, model, server) || {}).efforts, o.reasoningEffort)
       && !refusedReasoningEfforts(cfg.url, model).includes(o.reasoningEffort)) {
     body.reasoning_effort = o.reasoningEffort;
   }
@@ -1198,7 +1201,7 @@ async function streamCompletion(messages, opts) {
 
   // Le backend a servi ce modèle, donc l'a chargé : sa fenêtre servie est
   // lisible (AF-2 révisée). Même sur un Stop, le chargement a eu lieu.
-  if (answered && typeof noteModelCalled === 'function') noteModelCalled(cfg.url, model);
+  if (answered && typeof noteModelCalled === 'function') noteModelCalled(server, model);
   // Statistiques : chaque tour est un appel, tours d'outils compris — à
   // l'inverse de l'inspecteur, qui ne garde que le dernier. Un rejeu interne
   // (plus haut) est sorti par son `return` avant ce point : seul le rejeu est
@@ -1776,14 +1779,14 @@ function normalizeTitle(raw) {
 // modèle de LA génération qui vient de finir, piège 28 — un titrage détaché ne
 // doit pas suivre l'écran), regenerateTitle passe `activeModel()` (action
 // d'écran, donc l'écran est le bon référentiel).
-async function generateTitle(thread, model) {
+async function generateTitle(thread, model, server) {
   // projectThreadForRecap : honore la frontière de compaction (le résumé
   // remplace les messages qu'il couvre) au lieu de reprojeter le thread brut.
   const convo = projectThreadForRecap(thread, refMarkerLookups(null));
   const out = await silentCompletion([
     { role: 'system', content: TITLE_PROMPT },
     { role: 'user', content: titleSubjectMessage('conversation', convo) },
-  ], { temperature: 0.2, timeout: 60000, model: model, purpose: 'title' });
+  ], { temperature: 0.2, timeout: 60000, model: model, server: server, purpose: 'title' });
   return normalizeTitle(out);
 }
 
@@ -1793,11 +1796,11 @@ async function generateTitle(thread, model) {
 // n'a plus de sens sans interlocuteur, et que le prompt dédié ne mentionne pas.
 // `model` explicite pour la même raison que generateTitle ci-dessus : le modèle
 // de la génération qui démarre, jamais le défaut du serveur.
-async function generateEarlyTitle(userText, model) {
+async function generateEarlyTitle(userText, model, server) {
   const out = await silentCompletion([
     { role: 'system', content: EARLY_TITLE_PROMPT },
     { role: 'user', content: titleSubjectMessage('demande', String(userText == null ? '' : userText)) },
-  ], { temperature: 0.2, timeout: 60000, model: model, purpose: 'early-title' });
+  ], { temperature: 0.2, timeout: 60000, model: model, server: server, purpose: 'early-title' });
   return normalizeTitle(out);
 }
 
@@ -1831,17 +1834,20 @@ const STEP_LABEL_PROMPT =
 // court (piège 10), un étiquetage en retard ne sert plus à rien. Rend
 // `{ group: étiquette }` (parseStepLabels), `{}` sur toute sortie illisible ;
 // l'échec réseau remonte à l'appelant, qui l'avale.
-async function generateStepLabels(request, plan, model) {
+async function generateStepLabels(request, plan, model, server) {
   const out = await silentCompletion([
     { role: 'system', content: STEP_LABEL_PROMPT },
     { role: 'user', content: stepLabelUserMessage(request, plan) },
-  ], { temperature: 0.2, timeout: STEP_LABEL_TIMEOUT_MS, model: model, purpose: 'step-label' });
+  ], { temperature: 0.2, timeout: STEP_LABEL_TIMEOUT_MS, model: model, server: server, purpose: 'step-label' });
   return parseStepLabels(out, plan);
 }
 const STEP_LABEL_TIMEOUT_MS = 20000;
 
 // ── Génération d'un résumé ──────────────────────────────────────────────────
-async function generateSummary(thread) {
+// `target` : paire de la conversation RÉSUMÉE (`targetOfConv`), jamais l'écran :
+// il est déjà passé à autre chose quand on résume celle qu'on quitte, et ce
+// contenu ne doit pas partir vers un autre serveur que le sien.
+async function generateSummary(thread, target) {
   // projectThreadForRecap : même projection que le titrage, et pour la même
   // raison — après une compaction, le thread brut renvoyait au modèle tout ce
   // que l'utilisateur venait de faire évacuer.
@@ -1849,7 +1855,7 @@ async function generateSummary(thread) {
   const out = await silentCompletion([
     { role: 'system', content: SUMMARY_PROMPT },
     { role: 'user', content: convo },
-  ], { temperature: 0.3, timeout: 60000, model: activeModel(), purpose: 'summary' });
+  ], { temperature: 0.3, timeout: 60000, model: target.model, server: target.server, purpose: 'summary' });
 
   const parsed = parseSummaryJSON(out);
   if (!parsed || typeof parsed.summary !== 'string') {
@@ -1875,16 +1881,15 @@ async function generateSummary(thread) {
 // L'indicateur d'activité (piège 8) appartient à l'appelant, comme pour
 // `generateSummary` : c'est `summarizeIfNeeded` qui enveloppe, pas elle.
 //
-// AE-3 : rédigé par le MODÈLE ACTIF de la conversation. `activeModel()` résout
-// déjà settings.model contre l'override de conversation (piège 15) — c'est
-// exactement « le modèle actif », rien à câbler de plus.
-async function generateCompactionSummary(thread) {
+// AE-3 : rédigé par le MODÈLE ACTIF de la conversation, sur son serveur
+// (`target`, la paire que résout `activeTarget`, piège 15).
+async function generateCompactionSummary(thread, target) {
   const convo = projectThreadForCompaction(thread);
   if (!convo.trim()) return null;
   const out = await silentCompletion([
     { role: 'system', content: COMPACTION_PROMPT },
     { role: 'user', content: convo },
-  ], { temperature: 0.3, timeout: 90000, model: activeModel(), purpose: 'compaction' });
+  ], { temperature: 0.3, timeout: 90000, model: target.model, server: target.server, purpose: 'compaction' });
 
   const parsed = parseSummaryJSON(out);
   if (!parsed || typeof parsed.summary !== 'string' || !parsed.summary.trim()) {

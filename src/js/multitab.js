@@ -404,19 +404,10 @@ function applySyncedSettings(keys) {
     if (typeof renderApiServers === 'function') renderApiServers();
     syncModelUI();
   }
-  // Bascule de serveur actif : reproduire le nettoyage d'`onUseApiServer` que le
-  // simple re-render ci-dessus ne couvre pas. L'override de modèle de la conv
-  // affichée (`currentConvModel`) pointait sur un modèle de l'ANCIEN serveur ;
-  // sans le lever, `activeModel()` resterait collé dessus (piège 15) et le label
-  // ne bougerait pas malgré le changement de serveur. On le lève EN MÉMOIRE
-  // seulement : l'onglet émetteur a déjà fait `setConvModel('')` → saveConversation
-  // → broadcast `conv-updated`, donc pas de re-persistance ni de rebroadcast ici
-  // (évite l'écho). `prefetchModels()` refetch le cache modèles du nouveau serveur
-  // (cache `_modelsById` indexé par id de serveur) et rappelle `syncModelUI()`.
-  if (set.has('active-api-server')) {
-    currentConvModel = '';
-    prefetchModels();
-  }
+  // Serveur par défaut changé dans un autre onglet : la conversation affichée
+  // ici garde sa paire (serveur, modèle) ; seul ce qui suit le défaut bouge, et
+  // `syncModelUI` ci-dessus l'a déjà relu (liste et santé du nouveau serveur
+  // comprises, `syncScreenServer`).
   // Serveurs MCP : re-render cartes (les outils distants se rebranchent à la
   // prochaine reconnexion manuelle ; pas de reconnexion auto imposée ici).
   if (set.has('mcp-servers') && typeof renderMcpServers === 'function') renderMcpServers();

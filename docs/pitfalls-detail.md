@@ -414,8 +414,34 @@ HTML, ou à la synchro multi-onglets.
     `currentConvModel`). `activeModel()` (main.js) résout l'un **ou** l'autre,
     jamais les deux mélangés ; c'est lui qui alimente `dispatchSend` (modèle
     propagé par `runConversation({ model })` → `streamCompletion` `o.model ||
-    cfg.model`) et le champ `model` du message assistant produit. Le titrage et
-    le résumé (`silentCompletion`) restent sur le **modèle par défaut**.
+    cfg.model`) et le champ `model` du message assistant produit. Le modèle ne voyage
+    jamais sans son **serveur** : `conv.serverId` / `currentConvServerId`,
+    résolus avec lui par `targetForConv(convModel, convServerId)`, qui rend
+    `{server, model, lost}`. `activeTarget()` en est la version d'écran
+    (`activeApiServer()` et `activeModel()` en sont les moitiés),
+    `targetOfConv(conv)` la version d'un record, et `gen.server` celle d'une
+    génération. Le serveur PAR DÉFAUT est `defaultApiServer()` : point de départ
+    des nouvelles conversations, et rien d'autre.
+    **Une tâche de fond suit son objet**, serveur compris : titrage automatique
+    et étiquetage d'étapes, la génération ; résumé, rattrapage des étapes,
+    agent, réveil, le record de la conversation ; retitrage manuel, compaction,
+    description de fichier, « le saviez-vous », l'écran, capturé au lancement.
+    Avant le 2026-12-22, `conv.model` n'était qu'un nom et le serveur un réglage
+    global : rouvrir une conversation envoyait son modèle au serveur d'une
+    autre, un changement de serveur détournait les tours suivants d'une
+    génération en cours, et le résumé d'une conversation quittée partait vers le
+    serveur du moment (donc, d'un serveur local, vers un hébergeur).
+    **La paire se fige à l'envoi** (`pinScreenTarget`), même sans choix
+    explicite. Figée contre le DÉFAUT, pas contre l'utilisateur : un choix dans
+    le composer la remplace aussitôt sur le record (`setConvModel`), et `persistGeneration` ne la recopie que si le record n'en porte
+    pas, pour ne pas écraser un choix fait pendant la génération. Une
+    conversation d'avant, à `model` sans `serverId`, retrouve son serveur par sa
+    dernière réponse (`inferServerId` : même modèle, nom porté par un seul
+    serveur), sinon le défaut ; sans `model`, elle suit le défaut jusqu'au
+    prochain envoi. Serveur supprimé (`lost`) : paire par défaut ENTIÈRE, et
+    `toastConvServerMissing` à l'ouverture. Non-régression :
+    `verify-conv-server.mjs` (deux serveurs factices, destination de chaque
+    appel lue au réseau ; 14 rouges sur le code d'avant).
     `currentConvModel` est remis à `''` par `resetToEmpty` (nouvelle conv →
     défaut), restauré par `openConversation`, persisté par `setConvModel` et
     `persistCurrent`. Liste des modèles **mise en cache pour la session**
@@ -442,10 +468,9 @@ HTML, ou à la synchro multi-onglets.
     serveur actif est prefetché au démarrage (`prefetchModels`) ; les AUTRES sont
     interrogés **à l'ouverture du menu** (`loadAllServerModels`, en parallèle,
     re-rendu à l'arrivée) — pas N requêtes au boot si le menu n'est jamais ouvert.
-    Choisir un modèle d'un autre serveur **bascule le serveur actif**
-    (`pickComposerModel(m, serverId)` : `setActiveApiServerId` PUIS `setConvModel`,
-    l'ordre compte) — décision Julien 2026-08-21, pas d'override de serveur par
-    conversation (`conv.model` reste un simple nom de modèle). Le `✓` porte sur le
+    Choisir un modèle d'un autre serveur ne change que **cette conversation**
+    (`pickComposerModel(m, serverId)` → `setConvModel(m, serverId)`) — décision du
+    2026-12-22, qui remplace celle du 2026-08-21 (bascule du serveur global). Le `✓` porte sur le
     **couple** (serveur actif, modèle courant) : un même nom de modèle exposé par
     deux serveurs ne coche que celui en usage. Un serveur dont `/models` échoue
     reste visible avec une ligne d'état `.model-group-note.is-error` cliquable
@@ -479,7 +504,7 @@ HTML, ou à la synchro multi-onglets.
     faux, l'override reste persisté et reprend effet au réaffichage (renverse
     l'ancien « persiste et reste actif », qui laissait une conversation sur un
     modèle qu'on ne pouvait plus changer ; même règle que le raisonnement et la
-    sélection MCP). Tout lecteur d'un override passe par `modelForConv`, jamais
+    sélection MCP). Tout lecteur d'un override passe par `targetOfConv`, jamais
     `conv.model || activeModel()`. La pastille topbar reflète aussi
     `activeModel()` (identique au défaut quand pas d'override en vigueur).
 <a id="p16"></a>

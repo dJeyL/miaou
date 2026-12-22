@@ -382,10 +382,10 @@ est faite au seul point de lecture.
 
 - `api_servers` : serveurs API (backends LLM) pré-configurés, ajoutés
   automatiquement au démarrage. Tableau d'objets `{ name, url, model }` ; le
-  premier devient le serveur actif d'une installation neuve. Chaque serveur
+  premier devient le serveur par défaut d'une installation neuve. Chaque serveur
   n'est ajouté **qu'une fois**, et jamais si une carte pointe déjà sur la même
   URL (quel que soit son nom) : un utilisateur existant ne reçoit que les
-  serveurs qu'il n'a pas, son serveur actif est inchangé, et une carte
+  serveurs qu'il n'a pas, son serveur par défaut est inchangé, et une carte
   supprimée ensuite ne revient pas. La clef se saisit dans les
   Réglages, ou se livre comme pour MCP : `authorization_token_env` nomme la
   variable d'environnement qui la porte au moment du build (jamais de clef en

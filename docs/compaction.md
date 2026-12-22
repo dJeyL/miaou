@@ -470,9 +470,8 @@ matière lue étant la conversation entière), **parsing défensif** par
 laissé à l'appelant (piège 8, `runBackgroundTask` en try/finally), exactement
 comme `summarizeIfNeeded` enveloppe son propre appel.
 
-AE-3 : le rédacteur est le **modèle actif de la conversation**. `activeModel()`
-résout déjà `settings.model` contre l'override de conversation (piège 15) — rien
-à câbler de plus, et le résumé est écrit par le modèle que la pilule annonce.
+AE-3 : le rédacteur est le **modèle actif de la conversation**. La paire
+(serveur, modèle) est `activeTarget()`, capturée au lancement (piège 15), et le résumé est écrit par le modèle que la pilule annonce.
 
 **Échec de rédaction → aucune frontière n'est posée.** Une frontière sans résumé
 élaguerait l'historique en ne le remplaçant par rien : perte de contexte pure.

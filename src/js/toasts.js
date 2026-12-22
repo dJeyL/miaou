@@ -346,6 +346,16 @@ function toastCopyFailed() {
     text: 'Copie refusée par le navigateur.' });
 }
 
+// Conversation ouverte dont le serveur API enregistré n'existe plus (supprimé,
+// ou conversation importée d'une autre installation) : elle passe au serveur par
+// défaut, et l'y restera au prochain envoi.
+function toastConvServerMissing(convId) {
+  const server = defaultApiServer();
+  showToast({ key: 'conv-server:' + convId, level: 'warn', theme: 'services',
+    text: 'Le serveur API de cette conversation est introuvable' + NBSP + ': elle utilise '
+      + (server && server.name ? quoted(server.name) : 'le serveur par défaut') + '.' });
+}
+
 // Résumé automatique raté (main.js) : à CHAQUE échec (décision S4), clé par
 // conversation. À réévaluer si ça se révèle bruyant.
 function toastSummaryFailed(convId) {
