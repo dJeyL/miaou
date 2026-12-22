@@ -445,6 +445,12 @@ pre.diff-rendered > code { display: none !important; }
 .ack-all-accepted { flex-shrink: 0; font-size: 10.5px; color: var(--err); border: 1px solid var(--err); border-radius: 100px; padding: 0 6px; white-space: nowrap; }
 .tool-trace .ack-head-error, .tool-trace .ack-head-error code { color: var(--err-soft); }
 .msg-attachments { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+/* Passages cites (annotations.css a l'ecran) : jamais bornes en hauteur ici. */
+.msg-quotes { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.msg-quotes:last-child { margin-bottom: 0; }
+.msg-quote { padding-left: 10px; border-left: 2px solid var(--accent-bd); }
+.msg-quote-text { font-size: 12px; line-height: 1.5; color: var(--text-3); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-quote-comment { margin-top: 3px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
 .att-chip { display: flex; align-items: center; gap: 6px; background: var(--surface-2); border: 1px solid var(--border-2); border-radius: var(--r-sm); padding: 4px 8px; font-size: 12px; color: var(--text-2); max-width: 220px; }
 .att-thumb { width: 22px; height: 22px; border-radius: 4px; object-fit: cover; flex-shrink: 0; background: var(--surface-3); }
 .att-icon { width: 22px; height: 22px; border-radius: 4px; display: grid; place-items: center; background: var(--surface-3); color: var(--text-3); flex-shrink: 0; }
@@ -1049,7 +1055,7 @@ async function renderExportBody(thread, convId) {
       // impératif ici : ces chaînes sont d'origine MODÈLE (piège 21).
       const bodyHtml = m.agentResult
         ? agentResultBodyHtml(shown || '', m.agentResult)
-        : '<div class="body">' + renderUserMd(shown || '') + '</div>';
+        : quotesHtml(m.quotes) + (shown || !m.quotes ? '<div class="body">' + renderUserMd(shown || '') + '</div>' : '');
       if (m.agentResult) msgEl.className += ' agent-result';
       msgEl.innerHTML = '<div class="bubble">' + attHtml + bodyHtml + '</div>' + tsHtml;
       pendingAcks = [];

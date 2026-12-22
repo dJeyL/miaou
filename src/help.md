@@ -1432,6 +1432,17 @@ Quelques repères pour te déplacer dans MIAOU :
   d'interrompre. Taper `/` y ouvre une liste : tes skills (sujet `skills`) et
   les commandes de MIAOU, ces dernières repérables à leur étiquette
   « commande ».
+- **Commenter une réponse** : sélectionne un passage d'une réponse, puis clique sur
+  « Commenter ». Le passage se place au-dessus de la zone de saisie, avec un champ pour ton
+  commentaire (facultatif). Recommence pour d'autres passages, dans la même
+  réponse ou une autre de la conversation : tout part avec ton prochain message,
+  que tu peux laisser vide si un passage est commenté. La croix retire un passage.
+  Tu peux préparer tes commentaires pendant que le modèle répond, mais ils
+  partent une fois la réponse terminée. Un passage très long
+  est raccourci en son milieu. Les passages en attente disparaissent au
+  rechargement de la page ; une fois envoyés, ils restent dans la conversation et dans
+  ses exports. Seul le texte d'une réponse se commente : ni tes messages, ni les
+  traces d'outils, ni le volet.
 - **Largeur de lecture** : sous le composer, à droite, deux petits boutons
   « – » et « + » élargissent ou resserrent la zone centrale (le fil et le
   composer ensemble). La largeur d'origine est la plus étroite : le « – » est

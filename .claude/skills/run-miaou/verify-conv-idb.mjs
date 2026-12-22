@@ -8,7 +8,7 @@
 // runner ne peut structurellement pas voir.
 //
 // Scénarios :
-//   1. les stores IDB v4 existent (conversations + index by_space, summaries)
+//   1. les stores IDB existent (conversations + index by_space, summaries)
 //   2. une conversation sauvegardée atterrit RÉELLEMENT dans IDB
 //   3. localStorage ne porte plus les conversations (U-1 n'écrit plus là)
 //   4. hydratation au boot : après reload, la sidebar retrouve ses entrées
@@ -64,15 +64,15 @@ const boot = async () => {
 
 await boot();
 
-// ── 1. Schéma IDB v4 ────────────────────────────────────────────────────────
+// ── 1. Schéma IDB ────────────────────────────────────────────────────────
 const schema = await page.evaluate(async () => {
   const db = await openConvDB();
   const stores = Array.from(db.objectStoreNames);
   const tx = db.transaction('conversations', 'readonly');
   const idx = Array.from(tx.objectStore('conversations').indexNames);
-  return { version: db.version, stores, idx };
+  return { version: db.version, expected: MIAOU_DB_VERSION, stores, idx };
 });
-check('base ouverte en v4', schema.version === 4);
+check('base ouverte à la version courante du schéma', schema.version === schema.expected && schema.version >= 4);
 check('store `conversations` présent', schema.stores.includes('conversations'));
 check('store `summaries` présent', schema.stores.includes('summaries'));
 check('stores v2/v3 préservés (resources + skills)',

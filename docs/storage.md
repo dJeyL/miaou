@@ -345,7 +345,7 @@ jusque dans `renderConvList` et le rendu de la palette.
   Deux exclusions héritées du prédicat d'avant
   U-3 : les acks (`tool-ack`/`memory-ack`, dont le `result` est potentiellement
   énorme et hors-sujet) et, côté user, le corps baké d'une slash-skill
-  (`displayText` prime sur `content`). C'est elle qui porte l'invariant —
+  (`userTypedText`, annotations.js : commentaires et texte tapé). C'est elle qui porte l'invariant —
   sortie en pure exprès plutôt que noyée dans du code IDB non testable.
   `convContentMatches` (booléen, nom historique) n'est plus que son `!!` : un
   seul parcours, donc jamais un extrait qui désignerait un message que le

@@ -119,6 +119,8 @@ Figtree/Fira Code).
   « comment je joins un fichier ? » ou « c'est quoi les Espaces ? ».
 - **Aparté** : `/btw` pose une question à côté de la conversation, même pendant
   une réponse, sans rien ajouter au fil — cf. [docs/aside.md](docs/aside.md).
+- **Annotations** : sélectionner des passages d'une réponse, les commenter, et tout envoyer avec
+  le message suivant — cf. [docs/annotations.md](docs/annotations.md).
 - **Volet à côté du fil** : contexte envoyé au modèle, fichiers de l'Espace, aparté ou
   détail d'un appel d'outil, sans quitter la conversation — cf.
   [docs/dock.md](docs/dock.md).

@@ -2009,7 +2009,7 @@ function convContentMatch(conv, q) {
   const needles = terms.map(t => t.text);
   for (const m of conv.messages) {
     if (isAckRole(m.role)) continue;
-    const text = m.role === 'user' ? (m.displayText ?? m.content) : m.content;
+    const text = m.role === 'user' ? userTypedText(m) : m.content;   // annotations.js : commentaires compris
     if (typeof text !== 'string') continue;
     const lower = text.toLowerCase();
     // ET sur les termes : TOUS présents dans le même message, ordre libre. Un
@@ -4252,7 +4252,7 @@ function _hashId9(s) {
 // images n'ont pas de représentation textuelle ici (titrage/résumé n'ont pas
 // besoin de voir l'image, seulement le texte qui l'accompagne). Pure.
 function messageTextForSummary(m) {
-  if (m.displayText != null) return m.displayText;
+  if (m.displayText != null) return withQuotesMarkdown(m, m.displayText);   // passages cités compris (annotations.js)
   const c = m.content;
   if (typeof c === 'string') return c;
   if (Array.isArray(c)) return c.filter(p => p && p.type === 'text').map(p => p.text || '').join('\n\n');

@@ -174,13 +174,17 @@ check('finalize : lien en référence résolu', eq.hasRef);
 await page.evaluate(() => {
   window.__rw = startAssistantMessage('test-model', undefined);
   flushReasoning(window.__rw, 'Je réfléchis à la question posée par l\'utilisateur.');
-  window.__rw.querySelector('.reasoning').removeAttribute('hidden');
+  // Bulle à la suite d'une autre réponse : les tours étant regroupés, le panneau
+  // VISIBLE est celui de la tête du groupe, le sien est en `display: none` (une
+  // sélection y rend toujours '').
+  window.__rp = assistantGroupLeader(window.__rw).querySelector('.reasoning');
+  window.__rp.removeAttribute('hidden');
 });
-const sel6 = await page.evaluate(() => window.__select(window.__rw.querySelector('.reasoning-content'), 3, 13));
+const sel6 = await page.evaluate(() => window.__select(window.__rp.querySelector('.reasoning-content'), 3, 13));
 await page.evaluate(() => flushReasoning(window.__rw, 'Je réfléchis à la question posée par l\'utilisateur. Puis je continue.'));
-st = await page.evaluate(() => ({ sel: getSelection().toString(), txt: window.__rw.querySelector('.reasoning-content').textContent }));
+st = await page.evaluate(() => ({ sel: getSelection().toString(), txt: window.__rp.querySelector('.reasoning-content').textContent }));
 check('raisonnement : texte prolongé', st.txt.endsWith('Puis je continue.'));
-check('raisonnement : sélection intacte', st.sel === sel6, st.sel);
+check('raisonnement : sélection intacte', sel6 !== '' && st.sel === sel6, st.sel);
 
 await browser.close();
 

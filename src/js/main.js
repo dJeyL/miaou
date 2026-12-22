@@ -2204,6 +2204,7 @@ function projectConvMessages(conv) {
     if (m.displayText != null) o.displayText = m.displayText;
     else if (m.display != null) o.displayText = m.display;
     if (m.attachments) o.attachments = m.attachments;   // pièces jointes (user uniquement, brief A)
+    if (m.quotes) o.quotes = m.quotes;   // passages cités (user uniquement, annotations.js)
     // Message de réveil d'agent (lot X-1) : le discriminant d'AFFICHAGE
     // porté par la bulle user authentique. Cette projection est une WHITELIST —
     // un champ absent d'ici ne survit pas à la persistance, donc pas au reload.
@@ -2274,6 +2275,7 @@ async function openConversation(id, reveal) {
   }
   currentConvId = id;
   onAsideConversationShown();   // aside.js : l'aparté suit la conversation affichée
+  onAnnotationsScreenChanged();   // annotations.js : les passages en attente aussi
   clearThreadTailSpace();   // espace de la bulle envoyée : propre à la conversation quittée
   // Réchauffe les messages en étage 2 (lot U-1) AVANT la relecture post-await :
   // une conversation froide sort de loadConversation avec `messages: []`. Même
@@ -2402,6 +2404,7 @@ function resetToEmpty() {
   carryThreadUnseenToBadge(currentConvId);
   currentConvId = null;
   onAsideConversationShown();
+  onAnnotationsScreenChanged();
   clearThreadTailSpace();
   // L'accueil ne génère jamais : le composer doit sortir du mode « stop » même
   // si la conversation qu'on quitte, elle, génère encore (symétrique du
@@ -2653,7 +2656,7 @@ function downloadConvMd() {
     // pas le corps de skill injecté dans content. Côté assistant, les marqueurs
     // de référence sont neutralisés : un .md n'a personne pour les résoudre.
     lines.push(m.role === 'user'
-      ? ((m.displayText != null ? m.displayText : m.content) || '')
+      ? withQuotesMarkdown(m, (m.displayText != null ? m.displayText : m.content) || '')
       : neutralizeRefMarkers(m.content || '', 'md', refLookups));
     lines.push('');
     lines.push('---');
@@ -2703,6 +2706,7 @@ function deleteConv(id) {
   if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(id);
   abortStream(id);
   dropAside(id);   // aside.js : sa requête en vol comprise
+  dropAnnotations(id);
   deleteConversation(id);
   deleteSummaryEntry(id);   // l'index de résumé devient orphelin sinon
   deleteResourcesByConversation(id).catch(function() {});   // cascade IDB (hard-delete)
@@ -2777,6 +2781,7 @@ function projectThreadToMessages(thread) {
     if (m.truncated) o.truncated = true;   // réponse incomplète (feature C)
     if (m.displayText != null) o.displayText = m.displayText;   // littéral (slash-commande skill)
     if (m.attachments) o.attachments = m.attachments;   // pièces jointes (user uniquement, brief A)
+    if (m.quotes) o.quotes = m.quotes;   // passages cités (user uniquement, annotations.js)
     // Message de réveil d'agent (lot X-1) : le discriminant d'AFFICHAGE
     // porté par la bulle user authentique. Cette projection est une WHITELIST —
     // un champ absent d'ici ne survit pas à la persistance, donc pas au reload.
@@ -4097,6 +4102,11 @@ async function enqueueInterjection() {
     showComposerAttachError('Pièce jointe impossible pendant la génération — attends la fin de la réponse.');
     return;
   }
+  // Passages cités : même règle, la file ne garde que du texte.
+  if (annotationsFor(convId).length) {
+    showComposerError('Les passages cités partent avec un message envoyé hors génération' + NBSP + ': attends la fin de la réponse, ou retire-les.');
+    return;
+  }
   const ta = $('composer-text');
   const text = ta.value.trim();
   if (!text) return;
@@ -4244,7 +4254,11 @@ async function sendMessage() {
   const text = ta.value.trim();
   // Texte vide toléré SI des pièces jointes sont en attente (message
   // « image seule », cas naturel avec le trombone/drag&drop).
-  if (!text && !pendingAttachments.length) return;
+  // Des passages cités suffisent aussi, si l'un d'eux est commenté.
+  if (!text && !pendingAttachments.length && !quotesStandAlone(annotationQuotes(annotationsFor(currentConvId)))) {
+    if (annotationsFor(currentConvId).length) showComposerError('Ajoute un message, ou un commentaire à un passage cité.');
+    return;
+  }
 
   // ── Commandes MIAOU (lot AE, AE-8) ─────────────────────────────────────────
   // Reconnaissance ICI, dans sendMessage, et surtout PAS dans resolveSend :
@@ -4294,7 +4308,7 @@ async function sendMessage() {
   const attachments = pendingAttachments;
   pendingAttachments = [];
   renderComposerAttachments();
-  await sendUserText(r.literal, r.isSkill ? r.content : undefined, attachments);
+  await sendUserText(r.literal, r.isSkill ? r.content : undefined, attachments, takeAnnotations(currentConvId));
 }
 
 // ── Exécution d'une commande MIAOU (lot AE) ──────────────────────────────────
@@ -4391,27 +4405,30 @@ async function buildOutgoingContentForAttachments(baseText, attachments) {
 // et/ou les blocs texte injectés — SEULEMENT au tour d'attache ; la
 // réécriture parts→descripteur a lieu une fois le tour terminé (onFinal de
 // dispatchSend, cf. rewriteAttachedUserMessage).
-async function sendUserText(text, bakedContent, attachments) {
+// `quotes` (optionnel) : passages de réponses cités (annotations.js), placés devant
+// le texte dans `content` et portés à part par le message.
+async function sendUserText(text, bakedContent, attachments, quotes) {
   clearComposerError();   // tout envoi effectif lève l'erreur affichée sous le composer
   ensureConversation();
   const ts = Date.now();
-  appendUserMessage(text, ts, attachments);
-  const baseText = bakedContent != null ? bakedContent : text;
+  appendUserMessage(text, ts, attachments, undefined, quotes);
+  const baseText = annotatedContent(quotes, bakedContent != null ? bakedContent : text);
   let content = baseText;
   if (attachments && attachments.length) {
     content = await buildOutgoingContentForAttachments(baseText, attachments);
   }
   const msg = { role: 'user', content, ts };
   // Doctrine displayText (invariant n°1, META) : displayText = source UNIQUE
-  // de la bulle dès que `content` diverge du littéral tapé. Deux causes,
-  // cumulables : slash-skill bakée (bakedContent), et attachments (content
+  // de la bulle dès que `content` diverge du littéral tapé. Trois causes,
+  // cumulables : slash-skill bakée (bakedContent), passages cités, et attachments (content
   // parts au tour d'attache, puis texte + descripteurs après réécriture, ou
   // bloc fencé persistant pour un fichier texte) — sans displayText, la bulle
   // et la textarea d'édition fuiteraient descripteurs/fence après reload.
-  if (bakedContent != null || (attachments && attachments.length && content !== text)) {
+  if (bakedContent != null || content !== text) {
     msg.displayText = text;
   }
   if (attachments && attachments.length) msg.attachments = attachments;
+  if (quotes && quotes.length) msg.quotes = quotes;
   currentThread.push(msg);
   maybeWriteSnippet(currentConvId, msg);
   persistCurrent();
@@ -4510,7 +4527,7 @@ function runGenerationFromCurrentThread() {
   const lastUser = currentThread.slice().reverse().find(m => m.role === 'user');
   // displayText = littéral tapé (slash-commande skill) ; à défaut, content. La
   // recherche mémoire porte sur le littéral, pas sur le corps de la skill injecté.
-  const text = lastUser ? (lastUser.displayText != null ? lastUser.displayText : lastUser.content) : '';
+  const text = lastUser ? userTypedText(lastUser) : '';
 
   const settings = loadSettings();
   let matches = [];
@@ -4572,9 +4589,9 @@ async function editUserMessage(index, newText) {
   const agentRefusal = agentBusyRewriteRefusal(currentConvId);
   if (agentRefusal) return agentRefusal;
   const t = (newText || '').trim();
-  if (!t) return null;
   if (index < 0 || index >= currentThread.length) return null;
   if (currentThread[index].role !== 'user') return null;
+  if (!t && !quotesStandAlone(currentThread[index].quotes)) return null;
   // Réponse d'agent (X-1e) : jamais éditable — le message est le compte rendu
   // d'un travail réel, réécrire le ferait diverger de ce que l'agent a produit.
   // Troisième et DERNIÈRE voie fermée, celle qui compte : l'UI a retiré le
@@ -4593,6 +4610,7 @@ async function editUserMessage(index, newText) {
   // sa réponse sans la voir.
   const old = currentThread[index];
   const oldAttachments = old.attachments;
+  const oldQuotes = old.quotes;   // passages cités : reportés tels quels, eux aussi
   // Commande bien formée en édition : même raison qu'à l'enqueue d'une
   // interjection — `resolveSend` n'en refuserait que la forme, à tort.
   const command = matchAsideCommand(t) !== null ? 'btw' : matchMiaouCommand(t);
@@ -4610,13 +4628,13 @@ async function editUserMessage(index, newText) {
   try {
     r = await resolveSend(t);
     if (r.ok && oldAttachments && oldAttachments.length) {
-      content = await buildOutgoingContentForAttachments(r.content, oldAttachments);
+      content = await buildOutgoingContentForAttachments(annotatedContent(oldQuotes, r.content), oldAttachments);
     }
   } finally {
     _sendResolving = false;
   }
   if (!r.ok) return r.error;
-  if (content === undefined) content = r.content;
+  if (content === undefined) content = annotatedContent(oldQuotes, r.content);
 
   // Calculé AVANT la troncature : c'est elle qui retire la frontière.
   const undone = compactionUndoneNotice(currentThread, index + 1);
@@ -4624,11 +4642,12 @@ async function editUserMessage(index, newText) {
   if (undone) showCompactionUndoneBanner(undone);   // ui.js
   const msg = { role: 'user', content, ts: Date.now() };
   // Doctrine displayText alignée sur sendUserText : source UNIQUE de la bulle
-  // dès que `content` diverge du littéral tapé. Deux causes cumulables — skill
-  // bakée, et attachments (parts/blocs fencés/descripteurs). Sans l'élargir aux
+  // dès que `content` diverge du littéral tapé. Trois causes cumulables — skill
+  // bakée, passages cités, et attachments (parts/blocs fencés/descripteurs). Sans l'élargir aux
   // attachments, la textarea d'une future ré-édition fuiterait fences/descripteurs.
   if (r.isSkill || content !== r.literal) msg.displayText = r.literal;
   if (oldAttachments) msg.attachments = oldAttachments;
+  if (oldQuotes) msg.quotes = oldQuotes;
   currentThread[index] = msg;
   persistCurrent(branches);                             // troncature écrite avant relance
   renderThread(currentThread);                  // détruit la bulle d'édition (+ son erreur)

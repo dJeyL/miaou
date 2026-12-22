@@ -114,6 +114,7 @@ function applyReadonlyState() {
   // sinon un agent qui finit sous les yeux laisserait son rail promettre un
   // point d'étape qui ne viendra plus.
   renderInterjectionRail();   // ui.js
+  if (isComposerReadonly()) hideAnnotateButton();   // annotations.js
 }
 
 // Balayage TTL : auto-release des pairs générateurs dont le heartbeat a expiré

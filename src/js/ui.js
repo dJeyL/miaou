@@ -2493,6 +2493,14 @@ function userBubbleKey(ts) {
 // Corps + bascule, partagé par buildMsg et cancelEdit (qui reconstruit la
 // bulle) : la bascule est toujours rendue, son affichage suit les classes
 // posées sur la bulle par syncUserBodyClamp.
+// Contenu d'une bulle user : pièces jointes, passages cités, texte. Partagé avec
+// l'annulation d'une édition, qui reconstruit la bulle. Des passages commentés
+// peuvent partir sans texte : pas de corps vide alors.
+function userBubbleHtml(content, attachments, quotes) {
+  return renderMsgAttachments(attachments, currentConvId) + quotesHtml(quotes) +
+    (content || !(quotes && quotes.length) ? userBodyHtml(content) : '');
+}
+
 function userBodyHtml(content) {
   return (
     `<div class="body">${renderUserMd(content)}</div>` +
@@ -2661,7 +2669,7 @@ function onToggleUserClamp(btn) {
 // savoir laquelle est la vraie. On retire donc le bouton ici ET on ferme
 // enterEditMode (les deux voies ensemble — fermer la seule affordance visible
 // laisserait passer un appel direct, et le clavier).
-function buildMsg(role, content, model, reasoning, ts, server, truncated, attachments, agentResult) {
+function buildMsg(role, content, model, reasoning, ts, server, truncated, attachments, agentResult, quotes) {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
   if (role === 'user') {
@@ -2669,10 +2677,9 @@ function buildMsg(role, content, model, reasoning, ts, server, truncated, attach
     if (agentResult) wrap.classList.add('agent-result');
     wrap.innerHTML =
       `<div class="bubble">` +
-      renderMsgAttachments(attachments, currentConvId) +
       (agentResult
         ? agentResultBodyHtml(content, agentResult)
-        : userBodyHtml(content)) +
+        : userBubbleHtml(content, attachments, quotes)) +
       `</div>` +
       `<div class="msg-user-footer">` +
       `<div class="msg-user-actions">` +
@@ -3108,7 +3115,7 @@ function copyMsg(btn) {
   } else {
     const idx = msgIndex(wrap);
     const m = idx >= 0 ? currentThread[idx] : null;
-    text = m ? (m.displayText ?? m.content) : null;
+    text = m ? withQuotesMarkdown(m, m.displayText ?? m.content) : null;
   }
   if (!text) return;
   // width/height inline obligatoires : les boutons méta assistant n'ont pas de
@@ -3183,7 +3190,7 @@ function renderThread(msgs) {
     // Bulle user : afficher le littéral tapé (displayText) si présent — slash-
     // commande skill, où content embarque le corps de la skill injectée (invisible à l'UI).
     const shown = (m.role === 'user' && m.displayText != null) ? m.displayText : m.content;
-    const wrap = buildMsg(m.role, shown, m.model, m.reasoning, m.ts, m.server, m.truncated, m.attachments, m.agentResult);
+    const wrap = buildMsg(m.role, shown, m.model, m.reasoning, m.ts, m.server, m.truncated, m.attachments, m.agentResult, m.quotes);
     if (m.role === 'assistant') {
       for (const a of pendingAcks) placeToolAck(wrap, a, false);
     } else {
@@ -3319,7 +3326,7 @@ function syncConvDownloadBtn() {
 // bulle dédiée depuis le MÊME `buildMsg` : l'écart ne se voit que pendant le
 // travail des agents restants, puis se répare tout seul au premier re-rendu du
 // fil, donc il ne laisse aucune trace.
-function appendUserMessage(text, ts, attachments, agentResult) {
+function appendUserMessage(text, ts, attachments, agentResult, quotes) {
   const welcome = $('thread').querySelector('.welcome-screen');
   if (welcome) {
     const from = composerTopPx();
@@ -3327,7 +3334,7 @@ function appendUserMessage(text, ts, attachments, agentResult) {
     syncHome();
     animateComposerFrom(from);
   }
-  const el = buildMsg('user', text, undefined, undefined, ts, undefined, undefined, attachments, agentResult);
+  const el = buildMsg('user', text, undefined, undefined, ts, undefined, undefined, attachments, agentResult, quotes);
   $('thread').appendChild(el);
   highlightUnder(el);
   // Bulle envoyée gardée en haut : une bulle user qui arrive PENDANT ce tour
@@ -3757,7 +3764,9 @@ function enterEditMode(wrap) {
   const bubble = wrap.querySelector('.bubble');
   // Dropdown sous la textarea (seule différence positionnelle avec le composer,
   // où il est au-dessus) : placé juste APRÈS dans le DOM, AVANT les actions.
+  // Les passages cités restent visibles : l'édition les garde, seul le texte change.
   bubble.innerHTML =
+    quotesHtml(m && m.quotes) +
     `<textarea class="msg-edit-area" spellcheck="false"></textarea>` +
     `<div class="skill-ac" hidden></div>` +
     `<div class="msg-edit-actions">` +
@@ -3800,9 +3809,7 @@ function cancelEdit(wrap, original) {
   const index = msgIndex(wrap);
   const m = index >= 0 ? currentThread[index] : null;
   const bubble = wrap.querySelector('.bubble');
-  bubble.innerHTML =
-    renderMsgAttachments(m && m.attachments, currentConvId) +
-    userBodyHtml(original);
+  bubble.innerHTML = userBubbleHtml(original, m && m.attachments, m && m.quotes);
   wireUserBodyClamp(bubble, m && m.ts);
   decoratePre(wrap);
   highlightUnder(wrap);
@@ -3816,9 +3823,9 @@ function cancelEdit(wrap, original) {
 // disparaissent.
 async function commitEdit(wrap, value) {
   const t = (value || '').trim();
-  if (!t) return;
   const index = msgIndex(wrap);
   if (index < 0) return;
+  if (!t && !quotesStandAlone((currentThread[index] || {}).quotes)) return;
   const err = await editUserMessage(index, t);
   if (err) showEditError(wrap, err);
 }
@@ -6273,6 +6280,7 @@ document.addEventListener('keydown', (e) => {
   if (closeCommandPaletteViaEscape()) return;
   if (closeMermaidLightboxViaEscape()) return;
   if (closeTopDropdownViaEscape()) return;
+  if (dismissAnnotateButtonViaEscape()) return;   // annotations.js
   if (exitMoveModeViaEscape()) return;
   if (closeTopDrawerViaEscape()) return;
   if (closeSidebarViaEscape()) return;

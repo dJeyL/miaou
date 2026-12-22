@@ -123,6 +123,8 @@ function navRailBubbleText(bubble) {
   const body = bubble.querySelector('.bubble > .body');
   const text = navRailPreview(body ? body.textContent : '', NAV_RAIL_PREVIEW_CHARS);
   if (text) return text;
+  const note = bubble.querySelector('.bubble .msg-quote-comment');   // passages commentés, sans texte
+  if (note) return navRailPreview(note.textContent, NAV_RAIL_PREVIEW_CHARS);
   const att = bubble.querySelector('.bubble [data-name], .bubble img[alt]');
   const name = att ? (att.getAttribute('data-name') || att.getAttribute('alt') || '') : '';
   return name ? '[' + name + ']' : '[pièce jointe]';

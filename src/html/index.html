@@ -288,6 +288,11 @@ if (window.requestAnimationFrame) {
         </div>
 
         <div class="attach-chips" id="attach-chips" hidden></div>
+        <!-- Passages de réponses cités (annotations.js), en attente du prochain envoi. -->
+        <div class="ann-rail" id="ann-rail" hidden>
+          <div class="ann-caption" id="ann-caption"></div>
+          <div class="ann-chips" id="ann-chips"></div>
+        </div>
         <!-- Rail d'interjections (lot Q) : messages tapés PENDANT une génération,
              en attente de drain à la frontière de tour. Peuplé par
              renderInterjectionRail (main.js). -->
@@ -1167,6 +1172,11 @@ if (window.requestAnimationFrame) {
 <!-- ═══ Toasts (lot AG) ═══ Conteneur unique, hors de la topbar (qui isole les
      z-index). Rempli et placé par toasts.js ; chaque toast porte son rôle
      (alert pour une erreur, status sinon). Jamais de vol de focus. -->
+<!-- Commenter la sélection d'une réponse : placé et affiché par annotations.js. -->
+<button type="button" class="annotate-btn" id="annotate-btn">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 8h8M8 12h5"/></svg>
+  <span>Commenter</span>
+</button>
 <div class="toasts" id="toasts" aria-live="polite" hidden></div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/marked/12.0.0/marked.min.js"></script>

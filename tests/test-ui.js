@@ -994,6 +994,7 @@ describe('reloadBlockReason (pwa)', function() {
   it('brouillon ou pièce jointe en attente : refus qui le dit', function() {
     expect(reloadBlockReason({ generating: 0, queued: 0, draft: true, attachments: 0 })).toContain('rédaction');
     expect(reloadBlockReason({ generating: 0, queued: 0, draft: false, attachments: 1 })).toContain('rédaction');
+    expect(reloadBlockReason({ draft: false, attachments: 0, annotations: 1 })).toContain('rédaction');
   });
 });
 

@@ -1,0 +1,82 @@
+/* ── annotations.css ───────────────────────────────────────────────────────
+   Annotations (annotations.js) : bouton « Commenter » près d'une sélection, puces
+   en attente au-dessus de la saisie, citations d'une bulle envoyée. Dans l'export
+   HTML, ces citations ont leur propre style (EXPORT_CSS).
+   ────────────────────────────────────────────────────────────────────────── */
+
+.annotate-btn {
+  position: fixed;
+  z-index: 32;   /* sur le fil et le composer, sous la barre latérale mobile et le volet en plein écran */
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 6px 11px;
+  background: var(--surface-3);
+  border: 1px solid var(--accent-bd);
+  border-radius: var(--r-sm);
+  box-shadow: 0 4px 14px rgba(0,0,0,.28);
+  color: var(--text);
+  font-family: var(--sans); font-size: var(--fs-sm);
+  cursor: pointer;
+  opacity: 0; visibility: hidden; transform: translateY(-4px);
+  transition: opacity 140ms var(--ease), transform 140ms var(--ease), visibility 140ms var(--ease);
+}
+.annotate-btn.show { opacity: 1; visibility: visible; transform: none; }
+.annotate-btn:hover { background: var(--surface-4); }
+.annotate-btn svg { width: 14px; height: 14px; color: var(--accent); }
+
+.ann-rail { margin-bottom: 8px; }
+.ann-rail[hidden] { display: none; }
+.ann-caption { margin: 0 2px 5px; font-size: var(--fs-xs); color: var(--text-3); }
+.ann-chips { display: flex; flex-direction: column; gap: 5px; max-height: 32vh; overflow-y: auto; }
+.ann-chip {
+  display: flex; align-items: flex-start; gap: 8px;
+  flex-shrink: 0;
+  padding: 7px 8px 7px 11px;
+  background: var(--surface-2);
+  border: 1px solid var(--border-2);
+  border-left: 2px solid var(--accent);
+  border-radius: 9px;
+  animation: ann-chip-in 220ms var(--ease) both;
+  transition: opacity 200ms var(--ease), transform 200ms var(--ease), border-color 150ms var(--ease);
+}
+.ann-chip:focus-within { border-color: var(--accent-bd); border-left-color: var(--accent); }
+/* Sans translation : dans `.ann-chips`, qui défile, elle décalerait les autres puces. */
+@keyframes ann-chip-in { from { opacity: 0; transform: scale(.97); } to { opacity: 1; transform: none; } }
+/* `both` garde la dernière image de l'entrée : sans la retirer, la sortie ne jouerait pas. */
+.ann-chip.ann-leaving { animation: none; opacity: 0; transform: scale(.97); pointer-events: none; }
+.ann-main { flex: 1; min-width: 0; }
+.ann-text, .msg-quote-text { white-space: pre-wrap; overflow-wrap: anywhere; overflow-y: auto; color: var(--text-3); }
+.ann-text { max-height: 3.5lh; font-size: var(--fs-sm); line-height: 1.45; }
+.ann-comment {
+  --composer-min-h: 0px;
+  --composer-max-h: 110px;
+  display: block; width: 100%; box-sizing: border-box;
+  margin-top: 4px; padding: 0;
+  background: transparent; border: none; outline: none; resize: none;
+  color: var(--text);
+  font-family: var(--sans); font-size: var(--fs-md); line-height: 1.5;
+}
+.ann-comment::placeholder { color: var(--text-3); }
+.ann-x {
+  flex-shrink: 0;
+  display: grid; place-items: center;
+  width: 22px; height: 22px;
+  background: none; border: none; border-radius: 6px;
+  color: var(--text-3);
+  cursor: pointer;
+  transition: color 150ms var(--ease), background 150ms var(--ease);
+}
+.ann-x:hover { color: var(--err); background: var(--surface-4); }
+.ann-x svg { width: 11px; height: 11px; }
+
+.msg-quotes { display: flex; flex-direction: column; gap: 10px; margin-bottom: 8px; }
+.msg-quotes:last-child { margin-bottom: 0; }
+.msg-quote { padding-left: 10px; border-left: 2px solid var(--accent-bd); }
+.msg-quote-text { max-height: 5.5lh; font-size: var(--fs-sm); line-height: 1.5; }
+.msg-quote-comment { margin-top: 3px; font-size: 13.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg.user.editing .msg-quotes { margin-bottom: 10px; }
+
+@media (pointer: coarse) {
+  .annotate-btn { min-height: 44px; padding: 6px 16px; font-size: var(--fs-md); }
+  .ann-x { width: 44px; height: 44px; margin: -7px -8px -7px 0; }
+  .ann-comment { font-size: 16px; }   /* en dessous, Safari iOS zoome sur le champ */
+}

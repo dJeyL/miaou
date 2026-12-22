@@ -137,7 +137,7 @@ function announceNewVersion(id) {
 }
 
 // Pur : pourquoi un rechargement perdrait-il quelque chose ? '' si rien.
-// `state` = { generating, queued, draft, attachments } (nombres / booléen).
+// `state` = { generating, queued, draft, attachments, annotations } (nombres / booléen).
 // Les générations comptent les réponses, les agents et une compaction en cours
 // (toutes au registre) ; la file d'interjections et le brouillon ne sont
 // persistés nulle part, un rechargement les perdrait en silence.
@@ -145,7 +145,7 @@ function reloadBlockReason(state) {
   const s = state || {};
   if (s.generating > 0) return 'Génération en cours : recharger l\'interromprait. Recharger une fois terminée.';
   if (s.queued > 0) return 'Des messages attendent dans la file : recharger les perdrait. Recharger une fois envoyés.';
-  if (s.draft || s.attachments > 0) return 'Un message est en cours de rédaction : recharger le perdrait. L\'envoyer ou l\'effacer d\'abord.';
+  if (s.draft || s.attachments > 0 || s.annotations > 0) return 'Un message est en cours de rédaction : recharger le perdrait. L\'envoyer ou l\'effacer d\'abord.';
   return '';
 }
 
@@ -158,6 +158,7 @@ function reloadBlockState() {
     queued: queued,
     draft: !!(composer && composer.value.trim()),
     attachments: pendingAttachments.length,
+    annotations: annotationsPending(),
   };
 }
 
