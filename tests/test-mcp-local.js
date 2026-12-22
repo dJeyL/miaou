@@ -584,6 +584,104 @@ describe('reconnexion d\'une carte : pilule et bandeaux tiennent pendant le hand
       });
     } finally { m.done(); }
   });
+  // Compte « N MCP » : une autre carte qui se connecte d'abord resynchronise le
+  // sélecteur pendant ce handshake-ci.
+  function mcpCount() { return countActiveMcp(buildMcpSelectionTree(mcpSelectorServers()), []); }
+  function mountTools(m, body) {
+    _remoteStatus.proxy.unauthorizedUpstreams = [{ name: 'tiers' }];
+    _remoteTools.proxy = [{ name: 'proxy__bench__echo' }, { name: 'proxy__web__search' }];
+    try { body(); } finally { delete _remoteTools.proxy; m.done(); }
+  }
+  it('carte `ok` revérifiée : compte MCP, outils, consignes et skills tiennent, même sur deux handshakes', function() {
+    var m = mountLocalStatus(card);
+    mountTools(m, function() {
+      Object.assign(_remoteStatus.proxy, { instructions: 'consigne', skillsDeclared: true, skillCatalogue: [], era: 'modern' });
+      expect(mcpCount()).toBe(4);
+      withProbe(function() { return new Promise(function() {}); }, function() {
+        connectMcpServer(card);
+        expect(getMcpStatus('proxy').state).toBe('connecting');
+        expect(mcpCount()).toBe(4);
+        connectMcpServer(card);
+        expect(mcpCount()).toBe(4);
+        expect(remoteToolDefs().length).toBe(2);
+        expect(mcpInstructionSources().length).toBe(1);
+        expect(mcpInstructionSources()[0].toolNames.length).toBe(2);
+        expect(Array.isArray(mcpSkillCatalogues().proxy)).toBe(true);
+        expect(getMcpStatus('proxy').era).toBe('modern');
+      });
+    });
+  });
+  it('handshake en échec : le compte MCP oublie les enfants', function() {
+    var m = mountLocalStatus(card);
+    mountTools(m, function() {
+      withProbe(function() { return Promise.reject(new Error('HTTP 502')); }, function() {
+        _remoteStatus.proxy.instructions = 'consigne';
+        runAsync(connectMcpServer(card));
+        expect(mcpCount()).toBe(1);
+        expect(remoteToolDefs().length).toBe(0);
+        expect(mcpInstructionSources().length).toBe(0);
+      });
+    });
+  });
+  // Issue du handshake : outils, consignes et skills changent d'un bloc.
+  it('pendant `skills/list`, rien des outils neufs ; à la fin, tout', function() {
+    var m = mountLocalStatus(card);
+    var savedRpc = mcpRpc, savedDecl = mcpDeclaresSkillsExtension, during = null;
+    mountTools(m, function() {
+      _remoteStatus.proxy.instructions = 'avant';
+      mcpDeclaresSkillsExtension = function() { return true; };
+      mcpRpc = function(server, method) {
+        if (method === 'tools/list') return Promise.resolve({ tools: [{ name: 'neuf__x' }] });
+        if (method === 'skills/list') {
+          during = { tools: remoteToolDefs().map(t => t.name), instr: mcpInstructionSources()[0].instructions };
+          return Promise.resolve({ skills: [] });
+        }
+        return Promise.resolve({});
+      };
+      try {
+        withProbe(function() { return Promise.resolve({ era: 'modern', discover: { instructions: 'après' } }); }, function() {
+          runAsync(connectMcpServer(card));
+        });
+      } finally { mcpRpc = savedRpc; mcpDeclaresSkillsExtension = savedDecl; }
+      expect(during.tools.length).toBe(2);
+      expect(during.instr).toBe('avant');
+      expect(getMcpStatus('proxy').state).toBe('ok');
+      expect(remoteToolDefs().map(t => t.name).join()).toBe('proxy__neuf__x');
+      expect(mcpInstructionSources()[0].instructions).toBe('après');
+    });
+  });
+  // Legacy : `initialize` n'envoie pas l'ancienne session, les autres si.
+  it('session legacy : gardée pour les appels, jamais envoyée à `initialize`', function() {
+    var m = mountLocalStatus(card);
+    var savedFetch = globalThis.fetch, savedAbort = globalThis.AbortController, seen = {};
+    var savedSet = globalThis.setTimeout, savedClear = globalThis.clearTimeout;
+    _remoteStatus.proxy = { state: 'connecting', established: true, era: 'legacy', sessionId: 'vieux' };
+    globalThis.AbortController = function() { this.signal = null; this.abort = function() {}; };
+    globalThis.setTimeout = function() { return 0; };
+    globalThis.clearTimeout = function() {};
+    var sid = null;
+    globalThis.fetch = function(url, o) {
+      var b = JSON.parse(o.body);
+      seen[b.method] = o.headers['Mcp-Session-Id'] || null;
+      return Promise.resolve({ ok: true, status: 200, json: function() { return Promise.resolve({ id: b.id, result: {} }); },
+        headers: { get: function(h) { return h === 'Mcp-Session-Id' ? sid : 'application/json'; } } });
+    };
+    try {
+      runAsync(mcpRpcAttempt(card, 'tools/call', {}, {}));
+      expect(seen['tools/call']).toBe('vieux');
+      sid = 'neuf';
+      runAsync(mcpRpcAttempt(card, 'initialize', {}, {}));
+      expect(seen.initialize).toBe(null);
+      expect(getMcpStatus('proxy').sessionId).toBe('neuf');
+      sid = null;
+      runAsync(mcpRpcAttempt(card, 'initialize', {}, {}));
+      expect(getMcpStatus('proxy').sessionId).toBe(null);
+    } finally {
+      globalThis.fetch = savedFetch; globalThis.AbortController = savedAbort;
+      globalThis.setTimeout = savedSet; globalThis.clearTimeout = savedClear;
+      m.done();
+    }
+  });
   it('handshake en échec : plus rien', function() {
     var m = mountLocalStatus(card);
     try {

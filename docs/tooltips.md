@@ -110,9 +110,14 @@ plusieurs serveurs sélectionnables ; `activeModelTip`, ui.js).
 - **Texte vivant** : `setTip` sur le porteur de la bulle affichée met son texte à
   jour en place. Si la bulle a été masquée (clic) et que le pointeur est
   toujours sur le porteur, un `setTip` la réaffiche avec le nouveau texte (état
-  « porteur sous le pointeur » distinct de « porteur de la bulle ») : c'est ce
-  qui rend visible l'armement d'une suppression (« Cliquer à nouveau pour
-  confirmer »).
+  « porteur sous le pointeur » distinct de « porteur de la bulle »).
+- **Bulle annoncée** : `announceTip(el, tip)` affiche sans attendre un survol, en
+  réponse à un geste. C'est ce qui montre « Cliquer à nouveau pour confirmer »
+  dès le premier clic d'un bouton armé (`armThenRun`, `apiCatalogueArm`), y
+  compris sur un bouton texte sans infobulle de repos (l'entrée du pointeur n'y
+  a retenu aucun porteur, `setTip` seul ne montre rien), au clavier et au doigt.
+  `restTip` rend l'infobulle de repos : la bulle ne reste que sous le pointeur,
+  et jamais après une confirmation.
 - **Export sous Shift** : l'infobulle du bouton d'export passe à « Exporter la
   conversation en Markdown » tant que Shift est enfoncé, **seulement si elle est
   affichée** (`tipShownOn`) — une majuscule tapée ailleurs ne fait rien

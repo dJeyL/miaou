@@ -884,9 +884,11 @@ function mcpTimeoutSeconds(o) {
 function shouldRecheckMcpServer(status, lastAttempt, now, minIntervalMs) {
   if (!status) return false;
   if (status.state === 'error') return true;
+  // 'connecting' : une tentative est en vol. AVANT les upstreams à autoriser,
+  // qu'une carte établie garde pendant sa reconnexion.
+  if (status.state !== 'ok') return false;
   const up = Array.isArray(status.unauthorizedUpstreams) ? status.unauthorizedUpstreams : [];
   if (up.length) return true;
-  if (status.state !== 'ok') return false;      // 'connecting' : une tentative est en vol
   if (!lastAttempt) return true;
   return (now - lastAttempt) >= minIntervalMs;
 }

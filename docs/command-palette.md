@@ -47,7 +47,7 @@ Un tableau d'entrées `{ id, key?, label, keywords[], hint?, enabled?, run() }`.
 
 ## Raccourcis par commande (mode raccourci vs filtre)
 
-Chaque commande racine porte une `key`, sauf `context-filter` (mode avancé). La palette a deux états en mode racine,
+Chaque commande racine porte une `key`. La palette a deux états en mode racine,
 distingués visuellement et par placeholder :
 
 - **Mode raccourci** (défaut à l'ouverture, champ vide) : une lettre lance

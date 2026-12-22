@@ -4200,6 +4200,8 @@ describe('shouldRecheckMcpServer — que retente-t-on au retour ?', function() {
   });
   it('une connexion EN VOL n\'est pas relancee', function() {
     expect(shouldRecheckMcpServer({ state: 'connecting' }, 0, T, MIN)).toBe(false);
+    // Carte établie : ses upstreams à autoriser restent lisibles, sans relancer.
+    expect(shouldRecheckMcpServer({ state: 'connecting', established: true, unauthorizedUpstreams: [{ name: 'jira' }] }, 0, T, MIN)).toBe(false);
   });
   it('un serveur sans statut (jamais connecte) n\'est pas retente ici', function() {
     // reconnectMcpServers s'en charge au boot ; ce chemin ne traite que des

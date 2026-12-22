@@ -634,7 +634,7 @@ Deux conditions d'affichage, et non plus une :
 ## Filtre du contexte (mode avancé)
 
 La commande de palette « Filtrer les sections du contexte (avancé) » — seul
-accès, sans touche ni réglage dans les Réglages — ajoute une case à chaque
+accès (touche `X`, dernière de la liste), sans réglage dans les Réglages — ajoute une case à chaque
 ligne du tableau. Décocher retire la section de ce qui part. Module :
 `context-filter.js`.
 

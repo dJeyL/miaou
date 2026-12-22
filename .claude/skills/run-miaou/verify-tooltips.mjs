@@ -23,7 +23,13 @@
 //   F. focus clavier → bulle ; clic → pas de bulle une fois le pointeur parti ;
 //   G. porteur détruit sous la bulle → bulle masquée ;
 //   H. défilement : le fil qui défile ne masque pas une bulle du composer
-//      (streaming), mais masque celle d'un porteur qu'il contient.
+//      (streaming), mais masque celle d'un porteur qu'il contient ;
+//   I. bouton à deux clics : consigne affichée dès le PREMIER clic, sur un
+//      bouton texte sans infobulle de repos (souvenir, profil), à la souris
+//      sans la bouger, au clavier et au doigt ; retirée à l'échéance ; second
+//      clic qui exécute sans bulle résiduelle ; bouton re-rendu à l'armement
+//      (catalogue de modèles) ; bouton unique rendu à son libellé de repos
+//      après le geste (suppression d'un Espace).
 //
 // Usage : node verify-tooltips.mjs [--headed]
 import { launchIsolated } from './stub-backend.js';
@@ -373,6 +379,107 @@ await page.mouse.move(c.x, c.y);
 check('bulle d\'un porteur du fil affichée', await waitVisible('Dans le fil'));
 await page.evaluate(() => { document.getElementById('messages').scrollTop = 60; });
 check('défilement du conteneur du porteur : bulle masquée', await waitHidden());
+
+// ════════════════════════════════════════════════════════════════════════════
+console.log('\nI. Bouton à deux clics');
+const ARMED = 'Cliquer à nouveau pour confirmer';
+const seedMemories = (p) => p.evaluate(() => {
+  const now = Date.now();
+  ['vt-a', 'vt-b'].forEach((id, i) => saveMemory({ id, content: 'Souvenir ' + id, created_at: now + i, updated_at: now + i, suppressed: true, scope: 'profile' }));
+  openMemoryDrawer();
+});
+const settingsShown = (p) => p.waitForFunction(() => {
+  const s = document.getElementById('settings');
+  return s && getComputedStyle(s).opacity === '1' && document.querySelector('#memory-list .mem-item[data-id="vt-a"] .danger');
+});
+const memDel = (id) => `#memory-list .mem-item[data-id="${id}"] .drawer-btn.danger`;
+const hasMemory = (p, id) => p.evaluate((i) => loadMemories().some((m) => m.id === i), id);
+await park();
+await waitHidden();
+await seedMemories(page);
+await settingsShown(page);
+await page.locator(memDel('vt-a')).scrollIntoViewIfNeeded();
+check('I prémisse : « Supprimer » sans infobulle de repos', await page.evaluate((s) => {
+  const b = document.querySelector(s); return b.textContent === 'Supprimer' && !b.hasAttribute('data-tip');
+}, memDel('vt-a')));
+c = await center(memDel('vt-a'));
+await page.mouse.move(c.x, c.y);
+await page.waitForTimeout(100);
+await page.mouse.down(); await page.mouse.up();
+t = await tip();
+check('I souris : consigne visible au premier clic, sans bouger', t.visible && t.text === ARMED, JSON.stringify(t));
+check('I souris : armé, rien d\'effacé', await hasMemory(page, 'vt-a') && await page.evaluate((s) => document.querySelector(s).classList.contains('armed'), memDel('vt-a')));
+check('I échéance : bulle retirée, bouton au repos', await waitHidden() && await page.evaluate((s) => {
+  const b = document.querySelector(s); return !b.classList.contains('armed') && b.textContent === 'Supprimer' && !b.hasAttribute('data-tip');
+}, memDel('vt-a')) && await hasMemory(page, 'vt-a'));
+await page.mouse.down(); await page.mouse.up();
+t = await tip();
+check('I second cycle : consigne visible de nouveau', t.visible && t.text === ARMED, JSON.stringify(t));
+await page.mouse.down(); await page.mouse.up();
+t = await tip();
+check('I second clic : effacé, aucune bulle', !(await hasMemory(page, 'vt-a')) && !t.visible, JSON.stringify(t));
+await page.mouse.move(2, 2);
+await page.evaluate((s) => document.querySelector(s).focus(), memDel('vt-b'));
+await page.keyboard.press('Enter');
+t = await tip();
+check('I clavier : consigne visible à la première frappe', t.visible && t.text === ARMED, JSON.stringify(t));
+await page.keyboard.press('Enter');
+check('I clavier : seconde frappe, effacé', !(await hasMemory(page, 'vt-b')));
+
+// Catalogue de modèles : l'armement re-rend le bouton.
+const cat = await page.evaluate(async () => {
+  openSettings('modeles');
+  const s = activeApiServer();
+  renderApiServers();
+  const w = apiCatalogueView(s);
+  w.open = true;
+  refreshApiCatalogue(s.id);
+  return s.id;
+}).catch((e) => String(e));
+const hideAll = page.locator('.api-catalogue-bar .drawer-btn', { hasText: 'Tout masquer' }).first();
+await hideAll.waitFor({ state: 'visible', timeout: 5000 });
+await hideAll.click();
+t = await tip();
+check('I catalogue : consigne sur le bouton re-rendu', t.visible && t.text === ARMED, JSON.stringify(t) + ' ' + cat);
+await page.evaluate(() => { apiCatalogueDisarm(apiCatalogueView(activeApiServer())); closeSettings(); });
+await page.mouse.move(2, 2);
+await waitHidden();
+
+// Bouton unique : libellé de repos rendu après la suppression.
+const spaceBtn = await page.evaluate(() => {
+  const b = document.getElementById('space-delete-btn');
+  const rest = b.textContent;
+  upsertSpace({ id: 'sp-vt', name: 'VT', createdAt: Date.now() });
+  pickSpace('sp-vt');
+  openSpacePage();
+  const before = loadSpaces().length;
+  b.click();
+  const armed = b.textContent;
+  b.click();
+  return { rest, armed, before };
+});
+await page.waitForFunction((n) => loadSpaces().length === n - 1, spaceBtn.before);
+check('I Espace : « Supprimer… » rendu après le geste', await page.evaluate((r) => {
+  const b = document.getElementById('space-delete-btn');
+  return b.textContent === r && b.getAttribute('data-tip') !== 'Cliquer à nouveau pour confirmer';
+}, spaceBtn.rest) && /Confirmer/.test(spaceBtn.armed), JSON.stringify(spaceBtn));
+
+// Tactile.
+{
+  const ctx = await browser.newContext({ viewport: { width: 1200, height: 800 }, hasTouch: true });
+  const tp = await ctx.newPage();
+  tp.on('pageerror', (e) => consoleErrors.push(String(e)));
+  await tp.goto('file://' + distPath);
+  await tp.waitForFunction(() => {
+    const o = document.querySelector('.boot-done'); return o && getComputedStyle(o).opacity === '0';
+  }, null, { timeout: 10000 });
+  await seedMemories(tp);
+  await settingsShown(tp);
+  await tp.locator(memDel('vt-a')).tap();
+  const tt = await tp.evaluate(() => { const el = document.querySelector('body > .tip'); return el ? { shown: el.classList.contains('tip-shown'), text: el.textContent } : null; });
+  check('I doigt : consigne visible au premier appui', !!tt && tt.shown && tt.text === ARMED, JSON.stringify(tt));
+  await ctx.close();
+}
 
 // ════════════════════════════════════════════════════════════════════════════
 check('aucune erreur console', consoleErrors.length === 0, consoleErrors.join(' | '));

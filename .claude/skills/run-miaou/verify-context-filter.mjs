@@ -102,7 +102,7 @@ await openInspector();
 check('A mode éteint : aucune case, pas d\'avertissement', await page.evaluate(() => !document.querySelector('.ctx-check') && !$('ctx-filter-warn').getClientRects().length));
 // B
 const item = await viaPalette();
-check('A commande trouvée, sans touche', /Filtrer les sections/.test(item.text) && item.key.trim() === '', item);
+check('A commande trouvée, touche X', /Filtrer les sections/.test(item.text) && item.key.trim() === 'X', item);
 await settled();
 check('B avertissement visible', await page.evaluate(() => $('ctx-filter-warn').getClientRects().length > 0));
 let r = await rows();

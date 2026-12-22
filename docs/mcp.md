@@ -744,7 +744,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       la config** — une consigne n'existe que pour un serveur dont le handshake a
       abouti. Un serveur en erreur n'expose aucun outil (dégradation gracieuse) :
       injecter ses consignes décrirait l'usage d'outils absents, pire que le
-      silence.
+      silence. Elles tiennent pendant une reconnexion, avec les outils
+      (`mcpStatusServes`, point 18).
     - **Coût visible** : entrée `mcp_instructions` du manifeste de contexte
       (« Consignes des serveurs MCP »), avec sa couleur dans `CTX_PALETTE`.
       Aucun réglage : le bloc est vide quand personne ne publie, donc zéro token
@@ -802,6 +803,17 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       un upstream sans rien dire — sans transformer chaque retour de fenêtre en
       handshake, qui était la réserve du point 16. Un serveur `connecting` n'est
       jamais relancé (une tentative est en vol).
+
+      **Une carte établie reste servie pendant sa reconnexion.**
+      `connectMcpServer` garde son dernier état (`established`) : outils,
+      consignes, skills, ère et session. Un message envoyé au retour sur
+      l'onglet partait sinon sans les outils du serveur, et pilules, bandeaux
+      et compte « N MCP » sautaient. À la fin, tout est remplacé dans le même
+      geste synchrone, après le dernier `await` ; un échec retire tout.
+      Prédicat unique : `mcpStatusServes` (consignes, skills). En legacy,
+      `initialize` n'envoie jamais l'ancien `Mcp-Session-Id`, gardé pour les
+      seuls appels en vol. Le glyphe et la sauvegarde d'une carte passent par
+      `disconnectMcpServer`, donc ne gardent rien.
 
       Le throttle est **par serveur**, porté par `_mcpLastAttempt` (mcp.js) —
       registre **séparé** de `_remoteStatus` et non un champ de plus : la branche
@@ -1536,7 +1548,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       ère legacy) n'est jamais présenté : même texte
       `mcpQuestionUnavailableText`, aucune carte (relecture M1-3). L'ère jugée
       est la dernière CONNUE de l'appel : `_remoteStatus[…].era` repasse à
-      `null` pendant une reconnexion (retour de focus), et lue nue elle
+      `null` pendant une reconnexion qui ne garde rien (glyphe), et lue nue elle
       faisait refuser une question légitime, accord consommé (seconde
       relecture, n° 15) ; `legacy` constaté refuse toujours.
     - **Boucle** : dans `callRemoteTool`, sous UNE ligne d'ack. Au plus
@@ -1651,9 +1663,8 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     - **Surfaces** : pilule `#composer-local` (présente si un serveur `local`
       est actif dans la sélection MCP de la conversation affichée ;
       `syncLocalModeUI`, appelée par `syncMcpSelectorUI` ; une carte `ok` qui
-      se reconnecte — revérification au retour sur l'onglet — garde
-      `localDeclared` pendant le handshake, sans quoi pilule et bandeaux
-      disparaissaient le temps de celui-ci), neutre pour
+      se reconnecte — revérification au retour sur l'onglet — reste servie
+      pendant le handshake, cf. point 18), neutre pour
       `ask`/`read-only`, accent sinon, rouge `--err` à gyrophare pour
       `unrestricted`. Libellé : mode, globe « réseau » si le réseau des
       commandes est ouvert, nombre d'accords, séparés par des puces

@@ -4114,34 +4114,37 @@ function clearConvSearch() {
 // par le CSS de chaque bouton — rouge `--err` pour une suppression, accent de
 // la palette pour une garde, qui n'est pas une destruction.
 const ARM_DELETE_MS = 2600;
+const ARMED_TIP = 'Cliquer à nouveau pour confirmer';
 
 function armThenRun(btn, onConfirm, armedLabel, armedTitle) {
   if (btn.classList.contains('armed')) {
-    clearTimeout(btn._disarmTimer);
-    btn.classList.remove('armed');
+    // Au repos AVANT l'effet : un bouton qui survit au geste (« Supprimer
+    // l'espace », unique) gardait sinon « Confirmer ? » et sa consigne.
+    disarmBtn(btn, true);
     onConfirm();
     return;
   }
   btn.classList.add('armed');
   // `getTip`, jamais l'attribut `title` : c'est la source qu'écrit `setTip`.
   // Libellé AVANT l'infobulle, à l'armement comme au désarmement : la règle
-  // ARIA de `setTip` lit le texte visible du bouton au moment de l'appel. Le
-  // `setTip` de l'armement réaffiche la bulle sous le pointeur (lot AH) :
-  // c'est ce qui rend l'armement visible après le clic qui l'a masquée.
+  // ARIA lit le texte visible du bouton au moment de l'appel. `announceTip`
+  // montre la consigne dès ce premier clic, que le bouton ait eu ou non une
+  // infobulle avant, à la souris, au clavier et au doigt.
   btn._origTitle = getTip(btn);
   btn._origLabel = null;
   if (armedLabel != null) { btn._origLabel = btn.textContent; btn.textContent = armedLabel; }
-  setTip(btn, armedTitle || 'Cliquer à nouveau pour confirmer');
+  announceTip(btn, armedTitle || ARMED_TIP);
   btn._disarmTimer = setTimeout(() => disarmBtn(btn), ARM_DELETE_MS);
 }
 // Rend un bouton armé à son repos : à l'échéance, ou plus tôt si ce qu'il vise a
-// changé sous lui (page d'Espace, space-page.js).
-function disarmBtn(btn) {
+// changé sous lui (page d'Espace, space-page.js). `confirmed` : le second clic
+// vient d'avoir lieu, aucune bulle ne reparaît.
+function disarmBtn(btn, confirmed) {
   if (!btn.classList.contains('armed')) return;
   clearTimeout(btn._disarmTimer);
   btn.classList.remove('armed');
   if (btn._origLabel != null) btn.textContent = btn._origLabel;
-  setTip(btn, btn._origTitle || '');
+  restTip(btn, btn._origTitle || '', confirmed === true);
 }
 
 // Handler global de la poubelle sidebar (référencé en onclick= inline).
@@ -5820,10 +5823,6 @@ const COMMANDS = [
     run: () => { closeCommandPalette(); openMcpServers(); } },
   { id: 'context', key: 'c', label: 'Inspecteur de contexte', keywords: ['context', 'contexte', 'tokens'],
     run: () => { closeCommandPalette(); closeSettings(); openContextInspector(); } },
-  // Sans touche à dessein : mode avancé, atteint en le cherchant.
-  { id: 'context-filter', label: 'Filtrer les sections du contexte (avancé)', keywords: ['context', 'contexte', 'filtre', 'filter', 'sections', 'prompt', 'système'],
-    hint: () => contextFilterActive() ? 'activé' : '',
-    run: () => { closeCommandPalette(); toggleContextFilterMode(); } },
   { id: 'usage', key: 'u', label: 'Statistiques d’usage', keywords: ['usage', 'statistiques', 'stats', 'consommation', 'tokens', 'quota'],
     run: () => { closeCommandPalette(); openUsageStats(); } },
   { id: 'theme', key: 't', label: 'Basculer clair / sombre', keywords: ['theme', 'thème', 'dark', 'light', 'sombre', 'clair'],
@@ -5836,6 +5835,10 @@ const COMMANDS = [
   { id: 'export-html', key: 'w', label: 'Exporter la conversation (HTML)', keywords: ['export', 'html', 'page', 'télécharger'],
     enabled: () => !!currentConvId,
     run: () => { closeCommandPalette(); exportConvHtml(); } },
+  // Mode avancé : en dernier à dessein.
+  { id: 'context-filter', key: 'x', label: 'Filtrer les sections du contexte (avancé)', keywords: ['context', 'contexte', 'filtre', 'filter', 'sections', 'prompt', 'système'],
+    hint: () => contextFilterActive() ? 'activé' : '',
+    run: () => { closeCommandPalette(); toggleContextFilterMode(); } },
 ];
 
 // Table touche → commande (mode racine, champ vide). Construite à la volée pour
@@ -10104,6 +10107,10 @@ function apiCatalogueArm(serverId, key) {
   w.armed = key;
   w.armTimer = setTimeout(() => { w.armed = null; refreshApiCatalogue(serverId); }, ARM_DELETE_MS);
   refreshApiCatalogue(serverId);
+  // Le re-rendu a remplacé le bouton cliqué : la consigne s'annonce sur le neuf.
+  const card = apiCardEl(serverId);
+  const btn = card && card.querySelector('.api-catalogue .drawer-btn.armed');
+  if (btn) announceTip(btn, ARMED_TIP);
 }
 
 function apiCatalogueDisarm(w) {
@@ -10166,7 +10173,7 @@ function apiCatalogueArmedButton(serverId, w, key, label, tip, onConfirm, cls) {
     onConfirm();
   }, cls);
   if (armed) b.classList.add('armed');
-  setTip(b, armed ? 'Cliquer à nouveau pour confirmer' : tip);
+  setTip(b, armed ? ARMED_TIP : tip);
   return b;
 }
 
@@ -10599,7 +10606,7 @@ function buildApiModelPanel(server, e, w) {
       else w.expanded.delete(model);
       refreshApiCatalogue(sid, { animate: true });
     }, 'danger api-model-remove' + (armed ? ' armed' : ''));
-    setTip(del, armed ? 'Cliquer à nouveau pour confirmer' : 'Retirer ce modèle ajouté à la main');
+    setTip(del, armed ? ARMED_TIP : 'Retirer ce modèle ajouté à la main');
     row.appendChild(del);
   }
   if (w.readFailed.has(model)) row.appendChild(hint('Le serveur n’a pas rendu les propriétés de ce modèle.'));
@@ -11466,11 +11473,11 @@ function renderMemoryList(containerId, scope) {
 
     if (e.suppressed) {
       item.innerHTML =
-        `<div class="mem-header"><div class="mem-meta"><div class="mem-sub">supprimé · ${escHtml(date)}</div></div></div>` +
+        `<div class="mem-header"><div class="mem-meta"><div class="mem-sub">oublié · ${escHtml(date)}</div></div></div>` +
         `<div class="mem-excerpt">${escHtml((e.content || '').slice(0, 120))}${(e.content || '').length > 120 ? '…' : ''}</div>` +
         `<div class="drawer-btns">` +
         `<button class="drawer-btn" onclick="restoreMemoryEntry('${e.id}','${containerId}','${scope}')">Rétablir</button>` +
-        `<button class="drawer-btn danger" onclick="forgetMemoryEntry('${e.id}','${containerId}','${scope}')">Oublier</button>` +
+        `<button class="drawer-btn danger" onclick="forgetMemoryEntry(this,'${e.id}','${containerId}','${scope}')">Supprimer</button>` +
         `</div>`;
     } else {
       item.innerHTML =
@@ -11479,7 +11486,7 @@ function renderMemoryList(containerId, scope) {
         `<div class="drawer-btns" id="drawer-btns-${e.id}">` +
         `<button class="drawer-btn" onclick="startEditMemoryEntry('${e.id}')">Modifier</button>` +
         (promoteBtn ? promoteBtn.replace('{{ID}}', e.id) : '') +
-        `<button class="drawer-btn danger" onclick="deleteMemoryEntry('${e.id}','${containerId}','${scope}')">Supprimer</button>` +
+        `<button class="drawer-btn danger" onclick="deleteMemoryEntry('${e.id}','${containerId}','${scope}')">Oublier</button>` +
         `</div>` +
         `<div class="mem-edit-wrap hidden" id="mem-edit-${e.id}">` +
         `<textarea class="mem-edit-input" id="mem-edit-input-${e.id}">${escHtml(e.content || '')}</textarea>` +
@@ -11524,9 +11531,14 @@ function addMemoryEntry(containerId, scope) {
   renderMemoryList(containerId, scope);
 }
 
+// Libellés à l'écran croisés avec les noms : « Oublier » écarte le souvenir du
+// contexte (réversible, `deleteMemoryEntry`), « Supprimer », proposé ensuite,
+// l'efface pour de bon (`forgetMemoryEntry`), d'où sa garde à deux clics.
 function deleteMemoryEntry(id, containerId, scope) { suppressMemory(id); renderMemoryList(containerId, scope); }
 function restoreMemoryEntry(id, containerId, scope) { restoreMemory(id); renderMemoryList(containerId, scope); }
-function forgetMemoryEntry(id, containerId, scope) { forgetMemory(id); renderMemoryList(containerId, scope); }
+function forgetMemoryEntry(btn, id, containerId, scope) {
+  armThenRun(btn, () => { forgetMemory(id); renderMemoryList(containerId, scope); }, 'Confirmer\u00a0?');
+}
 
 // Promotion Space → profile (UI-only, lot C) : réécrit le scope en
 // place, pas de nouvelle entrée. Démotion volontairement absente en v1 (cf.

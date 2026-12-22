@@ -65,7 +65,7 @@ const MCP_INVALID_PARAMS_CODE = -32602;
 const REF_UNKNOWN_ERROR_CODE = 'REF_UNKNOWN';
 
 let _remoteTools = {};   // { servername: [ { name:'servername__x', description, inputSchema }, … ] }
-let _remoteStatus = {};  // { servername: { state:'connecting'|'ok'|'error', count, error?, sessionId?, era?, protocolVersion?, unauthorizedUpstreams?, instructions?, skillsDeclared?, skillCatalogue?, updateDeclared?, lifecycleDeclared?, secretsDeclared? } }
+let _remoteStatus = {};  // { servername: { state:'connecting'|'ok'|'error', count, error?, sessionId?, era?, protocolVersion?, unauthorizedUpstreams?, instructions?, skillsDeclared?, skillCatalogue?, updateDeclared?, lifecycleDeclared?, secretsDeclared?, established? } }
 
 // Dernière tentative de handshake, par serveur : { servername: timestamp }.
 // Registre SÉPARÉ de `_remoteStatus` et non un champ de plus, parce que la
@@ -80,6 +80,14 @@ function mcpLastAttempt(name) { return _mcpLastAttempt[name] || 0; }
 
 function getMcpStatus(name) { return _remoteStatus[name] || null; }
 
+// Le serveur est-il SERVI au modèle ? Connecté, ou établi et en cours de
+// reconnexion (`established`, posé par `connectMcpServer`) : ses outils,
+// consignes et skills vont ensemble, donc ce prédicat vaut pour les trois.
+// Pure, testable en QuickJS.
+function mcpStatusServes(st) {
+  return !!st && (st.state === 'ok' || (st.state === 'connecting' && st.established === true));
+}
+
 // La table entière, pour les consommateurs qui raisonnent sur TOUS les serveurs
 // (pastille d'autorisation, revérification au retour de focus) plutôt que sur
 // un seul. Fonction et non lecture directe de `_remoteStatus` : un `let` de
@@ -92,7 +100,8 @@ function mcpStatusSnapshot() { return _remoteStatus; }
 // `contextBlockParts` (main.js).
 //
 // Lit `_remoteStatus` et non la config : une consigne n'existe que pour un
-// serveur dont le handshake a abouti. Un serveur en erreur n'expose AUCUN de
+// serveur dont le handshake a abouti (et tient pendant une reconnexion, comme
+// ses outils : `mcpStatusServes`). Un serveur en erreur n'expose AUCUN de
 // ses outils (dégradation gracieuse) — injecter ses consignes décrirait au
 // modèle l'usage d'outils qu'il n'a pas, ce qui est pire que le silence. Même
 // raison pour un serveur désactivé, qui n'a pas d'entrée du tout.
@@ -103,7 +112,7 @@ function mcpInstructionSources() {
   const out = [];
   for (const name of Object.keys(_remoteStatus)) {
     const st = _remoteStatus[name];
-    if (!st || st.state !== 'ok' || !st.instructions) continue;
+    if (!mcpStatusServes(st) || !st.instructions) continue;
     // Les noms d'outils exposés décident si le texte se découpe en sections
     // d'agrégateur (`mcpInstructionSectionsForServer`) : ils changent au même
     // geste que les consignes (connexion), jamais d'un tour à l'autre.
@@ -120,7 +129,7 @@ function mcpSkillCatalogues() {
   const out = {};
   for (const name of Object.keys(_remoteStatus)) {
     const st = _remoteStatus[name];
-    if (st && st.state === 'ok' && st.skillsDeclared) out[name] = Array.isArray(st.skillCatalogue) ? st.skillCatalogue : null;
+    if (mcpStatusServes(st) && st.skillsDeclared) out[name] = Array.isArray(st.skillCatalogue) ? st.skillCatalogue : null;
   }
   return out;
 }
@@ -374,7 +383,9 @@ async function mcpRpcAttempt(server, method, params, opts) {
   // l'a délivrée, sur toute requête (outils, `miaou/local/*`, redémarrage).
   const localKey = typeof localPairingKeyFor === 'function' ? localPairingKeyFor(server.url) : null;
   if (localKey) headers['Miaou-Local-Key'] = localKey;
-  const hadSession = era !== 'modern' && !!(st && st.sessionId);
+  // `initialize` OUVRE une session : jamais l'id de la précédente, qu'une
+  // reconnexion garde pour les appels en vol (un serveur redémarré le refuserait).
+  const hadSession = era !== 'modern' && method !== 'initialize' && !!(st && st.sessionId);
   if (hadSession) headers['Mcp-Session-Id'] = st.sessionId;
   try {
     let res;
@@ -386,7 +397,10 @@ async function mcpRpcAttempt(server, method, params, opts) {
     }
     if (era !== 'modern') {
       const newSid = res.headers && res.headers.get && res.headers.get('Mcp-Session-Id');
-      if (newSid && _remoteStatus[server.name]) _remoteStatus[server.name].sessionId = newSid;
+      if (_remoteStatus[server.name]) {
+        if (newSid) _remoteStatus[server.name].sessionId = newSid;
+        else if (method === 'initialize' && res.ok) _remoteStatus[server.name].sessionId = null;
+      }
     }
     if (o.notify) return null;
     if (!res.ok) {
@@ -520,15 +534,21 @@ async function connectMcpServer(server) {
   // pendant un handshake lent doivent voir la tentative en cours, sinon le
   // throttle ne protège de rien précisément quand le serveur est lent.
   _mcpLastAttempt[s.name] = Date.now();
-  // `localDeclared` d'une carte qui était `ok` traverse la reconnexion : la
-  // revérification d'un serveur sain au retour sur l'onglet
-  // (`recheckMcpServers`) masquait sinon la pilule et les bandeaux `local` le
-  // temps du handshake, et la conversation sautait. Le dernier état établi est
-  // gardé, comme pour les fronts de santé (`healthFronts`) ; un échec le retire.
+  // Une carte ÉTABLIE (`mcpStatusServes`) reste servie telle quelle pendant sa
+  // reconnexion : outils, consignes, skills, ère et session du dernier état
+  // établi tiennent jusqu'à l'issue, qui les remplace d'un bloc (succès) ou les
+  // retire (échec). La revérification d'un serveur sain au retour sur l'onglet
+  // (`recheckMcpServers`) faisait sinon partir sans ses outils un message
+  // envoyé pendant le handshake, et sauter pilules, bandeaux et compte
+  // « N MCP ». Un geste qui doit repartir de zéro (carte modifiée, glyphe)
+  // passe par `disconnectMcpServer` d'abord : rien n'y est gardé.
   const prevStatus = _remoteStatus[s.name];
-  _remoteStatus[s.name] = { state: 'connecting', count: 0, sessionId: null, era: null,
-    localDeclared: !!(prevStatus && prevStatus.state === 'ok' && prevStatus.localDeclared) };
-  delete _remoteTools[s.name];
+  if (mcpStatusServes(prevStatus)) {
+    _remoteStatus[s.name] = Object.assign({}, prevStatus, { state: 'connecting', established: true });
+  } else {
+    _remoteStatus[s.name] = { state: 'connecting', count: 0, sessionId: null, era: null };
+    delete _remoteTools[s.name];
+  }
   try {
     const probe = await probeMcpEra(s);
     if (_remoteStatus[s.name]) _remoteStatus[s.name].era = probe.era;
@@ -576,7 +596,7 @@ async function connectMcpServer(server) {
     // ne voit pas, l'écran ne le montre pas comme disponible.
     const visible = tools.filter(t => !shouldHideMcpTool(t, skillsDeclared));
     const filtered = filterMcpTools(visible, s.toolAllowlist, s.toolDenylist);
-    _remoteTools[s.name] = filtered.map(t => {
+    const defs = filtered.map(t => {
       const def = {
         name: s.name + '__' + t.name,
         description: t.description || '',
@@ -602,8 +622,11 @@ async function connectMcpServer(server) {
     // l'origine : état de session, reconstruit à chaque connexion. La branche
     // d'erreur ci-dessous réécrit l'objet en entier, donc l'information
     // disparaît à la déconnexion — c'est le comportement voulu.
+    // Outils et statut dans le même geste synchrone, après le dernier `await` :
+    // aucun message ne part avec les outils neufs et les skills d'avant.
+    _remoteTools[s.name] = defs;
     _remoteStatus[s.name] = Object.assign(_remoteStatus[s.name] || {}, {
-      state: 'ok', count: _remoteTools[s.name].length, error: null,
+      state: 'ok', established: false, count: defs.length, error: null,
       unauthorizedUpstreams: unauthorizedUpstreamsFromList(listed),
       instructions: instructions,
       era: probe.era,
@@ -945,8 +968,8 @@ async function callRemoteTool(server, toolName, args, intent, reuseAckEntry, ctx
     let approval = null;
     let result;
     // Ère vue au dernier état connu (seconde relecture, n° 15) : une
-    // reconnexion (retour de focus) remet `_remoteStatus[…].era` à null le
-    // temps du handshake ; lue nue, elle faisait refuser une question
+    // reconnexion qui ne garde rien (glyphe) met `_remoteStatus[…].era` à null
+    // le temps du handshake ; lue nue, elle faisait refuser une question
     // légitime, accord consommé. Null = inconnue : la dernière ère connue
     // de cet appel tient ; une ère `legacy` constatée l'emporte toujours.
     let era = (_remoteStatus[server.name] || {}).era || null;

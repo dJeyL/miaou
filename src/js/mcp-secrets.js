@@ -487,8 +487,8 @@ function pruneVolatileSecrets() {
 // Reconnexion après une acceptation : sans `notifications/tools/list_changed`,
 // c'est elle qui fait paraître les outils au tout premier démarrage (cache
 // vide côté proxy) et les `instructions` de l'upstream. Différée tant qu'une
-// génération tourne : `connectMcpServer` retire les outils du serveur pendant
-// son aller-retour, et un tour composé à ce moment les perdrait.
+// génération tourne : un handshake en échec retire les outils du serveur, et un
+// tour composé après les perdrait.
 async function _volatileSecretReconnect(server) {
   if (_activeGenerations.size) { _volatileSecretReconnectDue[server.name] = true; return; }
   delete _volatileSecretReconnectDue[server.name];

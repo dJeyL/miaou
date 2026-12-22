@@ -64,6 +64,30 @@ function setTip(el, tip) {
   }
 }
 
+// Pose une infobulle et l'affiche TOUT DE SUITE, sans attendre un survol : elle
+// répond à un geste (bouton armé, « Cliquer à nouveau pour confirmer »). `setTip`
+// ne suffit pas : il ne réaffiche que sous un pointeur entré sur un porteur qui
+// avait DÉJÀ une infobulle, donc ni un bouton texte nu, ni le clavier, ni le
+// tactile. Se masque ensuite comme toute bulle, ou par `restTip`.
+function announceTip(el, tip) {
+  if (!el || typeof el.setAttribute !== 'function') return;
+  applyTipAttributes(el, tip);
+  if (!normalizeTip(tip) || !el.isConnected) return;
+  cancelTipTimer();
+  if (el !== _tipHover) _tipPoint = null;   // ancrage sur la première ligne
+  showTipNow(el);
+}
+
+// Rend son infobulle de repos à un porteur annoncé. `quiet` : ne rien
+// réafficher (le geste vient d'être confirmé). Sinon la bulle ne reste, avec le
+// texte de repos, que si le pointeur est sur le porteur.
+function restTip(el, tip, quiet) {
+  if (!el || typeof el.setAttribute !== 'function') return;
+  if (el === _tipOwner && (quiet || el !== _tipHover)) hideTip();
+  if (quiet) applyTipAttributes(el, tip);
+  else setTip(el, tip);
+}
+
 // Re-applique la règle ARIA à un porteur dont le TEXTE VISIBLE a changé après
 // la pose de son infobulle, sans toucher à la bulle (contrairement à setTip, qui
 // réafficherait sous le pointeur). Cas d'un libellé rempli plus tard :

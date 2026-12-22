@@ -422,6 +422,9 @@ pose jamais de question.
 Tu gardes la main : ceux d'un Espace se consultent, se modifient et se
 suppriment dans l'onglet Souvenirs de sa page, ceux du profil dans
 Réglages › Mémoire, qui liste aussi tes Espaces avec leur nombre de souvenirs.
+**Oublier** un souvenir l'écarte du contexte sans l'effacer : il reste dans la
+liste, où tu peux le **Rétablir**, ou le **Supprimer** définitivement (second
+clic pour confirmer).
 Les souvenirs actifs sont réinjectés dans le contexte à chaque message, pour
 que le modèle en tienne compte.
 
@@ -1677,14 +1680,14 @@ Quelques repères pour te déplacer dans MIAOU :
   à l'étanchéité des Espaces (sujet `espaces`), cette recherche porte sur tous
   tes espaces (Échap revient en arrière).
   - **Raccourcis directs** : la palette une fois ouverte (champ vide), une
-    seule touche lance la commande — la lettre, quand il y en a une, est
+    seule touche lance la commande — la lettre est
     affichée à gauche de la ligne. En résumé, `Ctrl/Cmd+K` puis : `N` nouvelle
     conversation, `F` rechercher une conversation, `M` changer de modèle, `K`
     invoquer une skill, `E` changer d'espace, `O` page de l'Espace, `L`
     fichiers de l'Espace, `,` réglages, `P` souvenirs (profil), `R` résumés,
     `G` gérer les skills, `S` serveurs MCP, `C` inspecteur de contexte, `U`
     statistiques d'usage, `T` thème clair/sombre, `H` coloration syntaxique,
-    `D` export Markdown, `W` export HTML.
+    `D` export Markdown, `W` export HTML, `X` filtre des sections du contexte.
 
 ## apparence — apparence : thème, fontes, couleurs
 

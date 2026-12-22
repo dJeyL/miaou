@@ -214,9 +214,9 @@ describe('acks d\'outils — helpers', function() {
   it('ackLabel mémoire reproduit les libellés existants', function() {
     expect(ackLabel('memory_create', { content: 'x' })).toContain('Mémorisé');
     expect(ackLabel('memory_update', { content: 'x' })).toContain('mis à jour');
-    expect(ackLabel('memory_delete', { content: 'x' })).toContain('supprimé');
+    expect(ackLabel('memory_delete', { content: 'x' })).toContain('oublié');
     // delete sans content : pas de séparateur
-    expect(ackLabel('memory_delete', {})).toBe('Souvenir supprimé');
+    expect(ackLabel('memory_delete', {})).toBe('Souvenir oublié');
   });
   it('ackLabel conversation_read : titre ou repli', function() {
     expect(ackLabel('conversation_read', { title: 'Titre' })).toContain('Titre');

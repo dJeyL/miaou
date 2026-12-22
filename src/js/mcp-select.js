@@ -355,7 +355,9 @@ function mcpDisabledFor(ctx) {
 // enrichies de ce qu'un nœud d'arbre doit porter : `state` (statut de session),
 // `toolNames` (noms d'outils DISTANTS BRUTS, avant tout filtrage de sélection —
 // c'est leur préfixe `<carte>__<enfant>__…` qui fait reconnaître un agrégateur)
-// et `unauthorizedUpstreams`. Une carte jamais connectée a `state: null`.
+// et `unauthorizedUpstreams`. Une carte jamais connectée a `state: null`. Une
+// carte établie en cours de reconnexion garde ses outils (`connectMcpServer`) :
+// le compte ne saute pas.
 function mcpSelectorServers() {
   const servers = (typeof loadMcpServers === 'function' ? loadMcpServers() : [])
     .filter(s => s && s.enabled !== false);

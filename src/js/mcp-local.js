@@ -657,7 +657,7 @@ function syncLocalPairingToasts() {
 
 // Carte connectée, extension déclarée, statut lu : ses serveurs `local`. Une
 // carte `ok` qui se reconnecte reste servie pendant le handshake
-// (`connectMcpServer` lui garde `localDeclared`) : pilule et bandeaux ne
+// (`connectMcpServer` lui garde son dernier état établi) : pilule et bandeaux ne
 // clignotent pas à chaque revérification.
 function _localCardStatus(cardName) {
   const st = typeof getMcpStatus === 'function' ? getMcpStatus(cardName) : null;
