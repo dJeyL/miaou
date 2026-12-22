@@ -1617,12 +1617,14 @@ const THREAD_SETTLE_MS = 900;
 let _settleRO = null;
 let _settleTimer = null;
 
-function stickToBottomWhileSettling() {
+// `place` (facultatif) : autre position à tenir que le fond, sur la même phase et
+// avec les mêmes abandons (changement de version d'un message, branches.js).
+function stickToBottomWhileSettling(place) {
   const m = $('messages');
   const thread = $('thread');
   if (!m || !thread || typeof ResizeObserver === 'undefined') return;
   stopStickToBottom();
-  _settleRO = new ResizeObserver(() => { m.scrollTop = m.scrollHeight; syncScrollBottomBtn(); });
+  _settleRO = new ResizeObserver(() => { if (place) place(m); else m.scrollTop = m.scrollHeight; syncScrollBottomBtn(); });
   _settleRO.observe(thread);
   _settleTimer = setTimeout(stopStickToBottom, THREAD_SETTLE_MS);
 }
@@ -3256,6 +3258,7 @@ function syncLastAssistantActions() {
     }
   }
   syncAgentBusyAffordances();
+  syncBranchSelectors();   // branches.js
 }
 
 // Les deux glyphes de réécriture d'historique (crayon d'édition, régénération)

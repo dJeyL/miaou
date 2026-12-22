@@ -113,6 +113,10 @@ avec elle : le modèle reçoit de nouveau l'historique qu'elle écartait.
 Régénérer juste après avoir compacté suffit à le déclencher, le bouton restant
 sur la dernière bulle assistant, qui précède le séparateur.
 
+**Depuis le lot BC, rien n'est perdu** : la suite écartée est rangée avec sa frontière et
+revient par le sélecteur de version (`docs/branches.md`). Avis et second clic restent, la
+conversation pouvant toujours repasser au-dessus de la fenêtre.
+
 **Comportement accepté, mais DIT au moment du geste** (décision Julien, revue du
 2026-09-22). Il était silencieux, alors qu'il peut faire repasser la
 conversation au-dessus de la fenêtre de contexte. Le séparateur qui disparaît

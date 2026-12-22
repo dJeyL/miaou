@@ -59,8 +59,8 @@
   dès que des outils sont présents.
 > **Lot U-1 — les conversations et les résumés ne sont PLUS dans localStorage.**
 > Ils vivent dans les stores IndexedDB `conversations` et `summaries` (base
-> `miaou`, v4 à leur arrivée, v5 depuis le store `usage_stats`, **v6** depuis le
-> store `versions`), décrits
+> `miaou`, v4 à leur arrivée, v5 depuis le store `usage_stats`, v6 depuis le
+> store `versions`, **v7** depuis le store `branches`, cf. `docs/branches.md`), décrits
 > plus bas. Le quota localStorage (~5-10 Mo) était
 > atteint en usage réel, avec perte silencieuse (un `setItem` qui jette laisse
 > la conversation courante non persistée). Les clés `miaou-conversations` et

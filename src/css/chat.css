@@ -1992,6 +1992,24 @@ html[data-wide-tables="off"] .table-bleed {
 .msg-edit.armed:hover { color: var(--accent-ink); background: var(--accent); }
 .msg-copy--checked { color: var(--accent) !important; }
 
+/* Sélecteur de version (branches.js) : visible au repos, contrairement aux actions
+   voisines — il dit qu'une autre suite existe. */
+.msg-branch {
+  display: inline-flex; align-items: center; gap: 1px;
+  color: var(--text-3); font-size: 11px;
+}
+.msg-branch-count { font-variant-numeric: tabular-nums; }
+.msg-branch-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 4px; border: none; background: none; cursor: pointer;
+  color: inherit; border-radius: 4px;
+  transition: color .15s, background .15s;
+}
+.msg-branch-btn:hover:not(:disabled) { color: var(--text); background: var(--surface-2); }
+.msg-branch-btn:disabled { opacity: .35; cursor: default; }
+.msg.branch-in { animation: branch-in 180ms var(--ease); }
+@keyframes branch-in { from { opacity: 0; } }
+
 /* Horodatages inline des messages */
 /* Séparateur « serveur › modèle » : marge négative pour compenser le gap 7px
    du flex .meta (espacement effectif ~3px de chaque côté). */

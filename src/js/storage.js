@@ -1376,7 +1376,7 @@ function saveMcpDisabledDefaults(list) {
 // système, pièces jointes) tombait en silence sur un historique déjà migré.
 // Bumper le schéma = changer CE nombre, et ajouter le palier aux DEUX
 // `onupgradeneeded`, qui doivent rester identiques.
-const MIAOU_DB_VERSION = 6;
+const MIAOU_DB_VERSION = 7;
 const CONV_MESSAGES_LRU_MAX = 12;
 
 let _convDbPromise = null;
@@ -1426,7 +1426,8 @@ function openConvDB() {
   _convDbPromise = new Promise(function(resolve, reject) {
     // v4 (lot U) : ajout des stores `conversations` et `summaries`. v5 :
     // store `usage_stats` (statistiques de consommation, usage-stats.js). v6 (lot AZ-2) :
-    // store `versions` (états remplacés des fichiers de bibliothèque). Comme les
+    // store `versions` (états remplacés des fichiers de bibliothèque). v7 (lot BC) :
+    // store `branches` (suites de fil écartées, branches.js). Comme les
     // paliers précédents, `onupgradeneeded` est idempotent (contains-check par
     // store/index) → chaque palier ne touche que ce qui manque.
     const req = indexedDB.open('miaou', MIAOU_DB_VERSION);
@@ -1460,6 +1461,9 @@ function openConvDB() {
         const store = db.createObjectStore('versions', { keyPath: 'id' });
         store.createIndex('by_target', 'targetId', { unique: false });
         store.createIndex('by_space', 'spaceId', { unique: false });
+      }
+      if (!db.objectStoreNames.contains('branches')) {
+        db.createObjectStore('branches', { keyPath: 'id' });
       }
     };
     req.onsuccess = function(e) {
@@ -1765,14 +1769,17 @@ async function collectContentSearchHits(query) {
 // vérité pour les lecteurs synchrones) puis le `put` est planifié. Le broadcast
 // part sur `tx.oncomplete` — POST-COMMIT, jamais `req.onsuccess` (piège 24) :
 // un pair qui relit le store sur onsuccess verrait l'ancien état.
-function persistConversation(conv) {
+// `mutateBranches` (lot BC) : suites écartées écrites dans la MÊME transaction que
+// le fil (putBranchesInTx, branches.js).
+function persistConversation(conv, mutateBranches) {
   const split = splitConvRecord(conv);
   _convMetaCache.set(conv.id, split.meta);
   touchConvMessages(conv.id, split.messages);
   const spaceId = conv.spaceId || DEFAULT_SPACE_ID;
   openConvDB().then(function(db) {
-    const tx = db.transaction('conversations', 'readwrite');
+    const tx = db.transaction(mutateBranches ? ['conversations', 'branches'] : 'conversations', 'readwrite');
     tx.objectStore('conversations').put(conv);
+    if (mutateBranches) putBranchesInTx(tx, conv.id, mutateBranches);
     tx.oncomplete = function() {
       syncPost('conv-updated', { convId: conv.id, spaceId: spaceId });
     };
@@ -1812,8 +1819,9 @@ function removeConversationRecord(id, spaceId) {
   _convMetaCache.delete(id);
   _convMessagesCache.delete(id);
   openConvDB().then(function(db) {
-    const tx = db.transaction('conversations', 'readwrite');
+    const tx = db.transaction(['conversations', 'branches'], 'readwrite');
     tx.objectStore('conversations').delete(id);
+    tx.objectStore('branches').delete(id);
     tx.oncomplete = function() {
       syncPost('conv-deleted', { convId: id, spaceId: spaceId });
       noteStorageSpaceFreed();
@@ -2369,12 +2377,12 @@ function loadConversation(id) {
   return joinConvRecord(meta, _convMessagesCache.get(id));
 }
 
-function saveConversation(conv) {
+function saveConversation(conv, mutateBranches) {
   // Mute le cache puis planifie le put ; broadcast post-commit côté primitive
   // (piège 24). Les pairs re-hydratent si affichée, sinon rafraîchissent la
   // liste (herméticité de Space tranchée côté récepteur via spaceConvIds,
   // piège 18).
-  persistConversation(conv);
+  persistConversation(conv, mutateBranches);
   return conv;
 }
 
@@ -2905,7 +2913,7 @@ const EXPORT_KEYS = [
 // ajoutée SANS bump d'`EXPORT_FORMAT_VERSION` : c'est un champ optionnel en
 // plus, qu'un lecteur antérieur ignore, et dont l'absence à l'import se lit
 // comme « aucune statistique » (remplacement intégral, même vers rien).
-function buildExportPayload(lsSnapshot, skills, resources, conversations, summaries, usageStats) {
+function buildExportPayload(lsSnapshot, skills, resources, conversations, summaries, usageStats, branches) {
   const ls = lsSnapshot || {};
   return {
     format: 'miaou-export',
@@ -2927,6 +2935,7 @@ function buildExportPayload(lsSnapshot, skills, resources, conversations, summar
       conversations: Array.isArray(conversations) ? conversations : [],
       summaries: Array.isArray(summaries) ? summaries : [],
       usageStats: Array.isArray(usageStats) ? usageStats : [],
+      branches: Array.isArray(branches) ? branches : [],
     },
   };
 }
@@ -3247,6 +3256,8 @@ async function collectStorageReport() {
   const settings = measureLocalStorageBytes();
   let conversations = 0, summaries = 0, resources = 0, skills = 0, usageStats = 0;
   try { conversations = sumRecordBytes(await readAllConversationsFromDB()); } catch (e) {}
+  // Les suites écartées (lot BC) comptent avec leur conversation.
+  try { conversations += sumRecordBytes(await readAllBranchRecords()); } catch (e) {}
   try { summaries = sumRecordBytes(await readAllSummariesFromDB()); } catch (e) {}
   try { usageStats = sumRecordBytes(await readAllUsageStats()); } catch (e) {}
   try { resources = await measureResourcesBytes(); } catch (e) {}

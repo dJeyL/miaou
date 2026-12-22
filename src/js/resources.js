@@ -1113,6 +1113,9 @@ function openResourceDB() {
         store.createIndex('by_target', 'targetId', { unique: false });
         store.createIndex('by_space', 'spaceId', { unique: false });
       }
+      if (!db.objectStoreNames.contains('branches')) {
+        db.createObjectStore('branches', { keyPath: 'id' });
+      }
     };
     // Montée de version par un autre onglet : cf. releaseSupersededDb
     // (storage.js). Cette connexion est distincte de celle d'openConvDB et

@@ -186,7 +186,8 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   `settings.js` porte la modale des Réglages — pages, focus, Échap, formulaire —,
   cf. `docs/settings.md` ; `dock.js` porte le volet ancré à droite du fil, cf.
   `docs/dock.md` ; `space-page.js` porte l'accueil et la page de l'Espace, cf.
-  `docs/space-page.md` ;
+  `docs/space-page.md` ; `branches.js` porte les suites de fil écartées et leur
+  sélecteur, cf. `docs/branches.md` ;
   `mcp-secrets.js` porte les mots de passe volatils tenus par le proxy —
   extension `miaou/volatile-secrets` —, cf. `docs/mcp.md`, point 23 ;
   `modes.js` porte les modes d'écriture d'une conversation — vocabulaire commun
@@ -613,6 +614,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
 - **`docs/badges.md`** — badges d'activité working/unread : prédicat unique
   `convBadgeState`, agrégation cross-Space, surfaces et points de synchro,
   persistance du non-lu (`miaou-unread`) et sa portée (racines seulement).
+- **`docs/branches.md`** — branches de conversation (`branches.js`) : suites gardées à
+  l'édition et à la régénération, sélecteur de version, store `branches`. À lire avant de
+  retirer ou d'insérer un message au milieu d'un fil.
 - **`docs/build.md`** — avant de toucher `build.py`, un point d'injection
   `__MIAOU_*`, les strips de commentaires, les jetons `{{NOM}}` de `help.md`
   (`resolveHelpPlaceholders`), le WARN de clef de `config.jsonc`, les fichiers

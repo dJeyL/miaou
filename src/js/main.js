@@ -2277,9 +2277,10 @@ async function openConversation(id, reveal) {
   // Réchauffe les messages en étage 2 (lot U-1) AVANT la relecture post-await :
   // une conversation froide sort de loadConversation avec `messages: []`. Même
   // bloc await que les ressources — le jeton _openConvSeq couvre les deux.
-  await Promise.all([
+  const opened = await Promise.all([
     loadConversationResources(id),   // peuple le session cache avant renderThread
     warmConversation(id),
+    loadBranchRecordSafe(id),        // suites écartées (branches.js)
   ]);
   // Un openConversation plus récent a pris la main pendant l'await : abandonner
   // avant toute écriture d'état/DOM (invariant 2).
@@ -2304,6 +2305,7 @@ async function openConversation(id, reveal) {
   // place — adopter « son » thread serait adopter celui qu'on a déjà, et
   // `setSending(!!gen)` plus bas mettrait le composer en mode stop avec un
   // bouton qui n'interrompt rien.
+  setCurrentBranchRecord(id, opened[2]);
   const gen = streamGenerationFor(id);
   currentThread = gen ? gen.thread : projectConvMessages(conv);
   currentConvModel = conv.model || '';
@@ -2791,7 +2793,8 @@ function projectThreadToMessages(thread) {
   });
 }
 
-function persistCurrent() {
+// `mutateBranches` : cf. persistConversation (storage.js).
+function persistCurrent(mutateBranches) {
   if (!currentConvId) return;
   const conv = loadConversation(currentConvId) || { id: currentConvId, timestamp: Date.now() };
   conv.messages = projectThreadToMessages(currentThread);
@@ -2810,7 +2813,7 @@ function persistCurrent() {
   // fonction, qui persiste les messages. Y ajouter une écriture de titre
   // ouvrirait un second écrivain du libellé, concurrent des trois niveaux de
   // titrage.
-  saveConversation(conv);
+  saveConversation(conv, mutateBranches);
   renderConvList();
 }
 
@@ -3372,11 +3375,12 @@ async function exportAllData() {
   const conversations = await readAllConversationsFromDB();
   const summaries = await readAllSummariesFromDB();
   const usageStats = await readAllUsageStats();
+  const branches = await readAllBranchRecords();
 
   // Séparation métadonnées / octets : `entries` va dans le manifeste (sans
   // `data`, avec un `member`), `members` devient les membres du zip.
   const index = buildResourceMemberIndex(rawResources);
-  const manifest = buildExportPayload(lsSnapshot, skills, index.entries, conversations, summaries, usageStats);
+  const manifest = buildExportPayload(lsSnapshot, skills, index.entries, conversations, summaries, usageStats, branches);
 
   let ff;
   try { ff = await ensureFflate(); }
@@ -3588,6 +3592,8 @@ async function applyImportedData(payload) {
   await clearIdbStore('conversations');
   await clearIdbStore('summaries');
   await replaceConvRecordsFromImport(convRecords.conversations, convRecords.summaries);
+  await clearIdbStore('branches');
+  await replaceBranchesFromImport(extractImportedBranches(payload, convRecords.conversations.map(c => c.id)));
   // Statistiques d'usage : remplacées comme le reste, y compris par RIEN quand
   // la sauvegarde n'en porte pas. Les garder ici à côté de serveurs réimportés
   // les rattacherait peut-être au mauvais serveur ; fusionner jour par jour va
@@ -4602,7 +4608,7 @@ async function editUserMessage(index, newText) {
 
   // Calculé AVANT la troncature : c'est elle qui retire la frontière.
   const undone = compactionUndoneNotice(currentThread, index + 1);
-  currentThread = currentThread.slice(0, index + 1);
+  const branches = stowThreadTail(index);   // la suite écartée est gardée (branches.js)
   if (undone) showCompactionUndoneBanner(undone);   // ui.js
   const msg = { role: 'user', content, ts: Date.now() };
   // Doctrine displayText alignée sur sendUserText : source UNIQUE de la bulle
@@ -4612,7 +4618,7 @@ async function editUserMessage(index, newText) {
   if (r.isSkill || content !== r.literal) msg.displayText = r.literal;
   if (oldAttachments) msg.attachments = oldAttachments;
   currentThread[index] = msg;
-  persistCurrent();                             // troncature écrite avant relance
+  persistCurrent(branches);                             // troncature écrite avant relance
   renderThread(currentThread);                  // détruit la bulle d'édition (+ son erreur)
   runGenerationFromCurrentThread();
   return null;
@@ -4639,9 +4645,9 @@ function regenerateResponse() {
   if (!kept) return;
   // Calculé AVANT la troncature : c'est elle qui retire la frontière.
   const undone = compactionUndoneNotice(currentThread, kept);
-  currentThread = currentThread.slice(0, kept);
+  const branches = stowThreadTail(kept);   // la réponse écartée est gardée (branches.js)
   if (undone) showCompactionUndoneBanner(undone);   // ui.js
-  persistCurrent();                             // troncature écrite avant relance
+  persistCurrent(branches);                             // troncature écrite avant relance
   renderThread(currentThread);
   runGenerationFromCurrentThread();
 }

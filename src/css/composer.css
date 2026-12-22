@@ -837,6 +837,7 @@ body.conv-readonly .pill-select-btn {
    là qu'on vient le consulter. Ne pas l'y ajouter par symétrie. */
 body.conv-readonly .msg-edit,
 body.conv-readonly .msg-regen,
+body.conv-readonly .msg-branch,
 body.conv-readonly .msg-continue {
   pointer-events: none;
   opacity: 0.4;

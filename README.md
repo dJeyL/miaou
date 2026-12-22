@@ -76,8 +76,9 @@ Figtree/Fira Code).
 - **Conversion Markdown → HTML** de n'importe quel fichier `.md` au même format,
   purement locale, sans passer par le modèle.
 - Horodatage de chaque message, relatif puis absolu selon l'ancienneté.
-- Édition d'un message utilisateur : tronque la suite du fil et régénère depuis
-  ce point.
+- **Branches** : éditer un message ou régénérer une réponse garde la suite
+  écartée ; un sélecteur « ‹ 2/3 › » passe d'une version à l'autre — cf.
+  [docs/branches.md](docs/branches.md).
 - **Calcul sandboxé sur des fichiers** : le modèle exécute du JavaScript sur le
   contenu de pièces jointes, de fichiers de bibliothèque ou de ressources pour
   compter, filtrer, agréger — ou croiser plusieurs d'entre eux dans un même

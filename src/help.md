@@ -1292,7 +1292,8 @@ le modèle reçoit de nouveau l'historique qu'elle écartait (toute la
 conversation, ou depuis la compaction précédente s'il y en a une). Dans ce cas,
 le bouton concerné demande un second clic pour confirmer (il se colore le temps
 de la confirmation), puis un bandeau « Compaction annulée » le rappelle. Tu peux
-recompacter ensuite si besoin. En revanche, une réponse restée incomplète avant
+recompacter ensuite si besoin, ou revenir à la version d'avant (sujet
+`interface`, « Versions d'un message ») : la coupure revient avec elle. En revanche, une réponse restée incomplète avant
 la coupure ne peut plus être continuée : elle n'est plus transmise au modèle,
 demande-lui la suite par un nouveau message.
 
@@ -1444,6 +1445,15 @@ Quelques repères pour te déplacer dans MIAOU :
   (langage, copier, télécharger) restant visible pendant que tu le parcours.
   Le fichier obtenu par le bouton « télécharger », lui, contient toujours le
   bloc entier, et les pages HTML exportées ne coupent rien.
+- **Versions d'un message** : modifier un de tes messages (le crayon, au survol)
+  ou régénérer la dernière réponse n'efface pas la suite de la conversation, qui
+  est gardée à côté. Un petit sélecteur « ‹ 2/3 › » apparaît sur le message
+  concerné : ses flèches passent d'une version à l'autre, chacune avec tout ce qui
+  la suivait. Le modèle, la recherche, les résumés et les exports ne voient que la
+  version affichée ; la sauvegarde complète les garde toutes. Seul le fil change :
+  un fichier écrit ou une commande lancée dans une version reste fait quand tu en
+  affiches une autre. Le sélecteur est inerte pendant une réponse et tant qu'un
+  agent de la conversation travaille.
 - **Messages longs que tu as envoyés** : au-delà de cinq lignes, ta bulle est
   repliée — le bas s'estompe, et un lien « Afficher plus » la déplie en
   entier ; « Afficher moins » la replie. Rien n'est retiré du message : le
