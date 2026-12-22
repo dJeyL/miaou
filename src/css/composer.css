@@ -67,7 +67,7 @@
   resize: none;
   color: var(--text);
   font-family: var(--sans);
-  font-size: 14px;
+  font-size: var(--fs-lg);
   line-height: 1.55;
   /* Source unique des bornes du composer : autoGrow (utils.js) les lit ici via
      getComputedStyle plutôt que de les redéclarer. Elles valaient auparavant
@@ -176,15 +176,24 @@
 .col-width-btn:disabled { opacity: .4; cursor: default; }
 .col-width-btn svg { width: 11px; height: 11px; }
 
+/* Un bouton : le clic masque la ligne (onHideComposerHint, ui.js). */
 .composer-hint {
+  padding: 0;
+  background: none;
+  border: none;
+  font-family: inherit;
+  line-height: inherit;
+  cursor: pointer;
+  transition: color 130ms var(--ease);
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   margin-top: 8px;
 }
+.composer-hint:hover { color: var(--text-2); }
 .composer-hint kbd {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 4px;
@@ -234,7 +243,7 @@
   min-height: 20px;
   gap: 5px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--accent);
   background: var(--accent-dim);
@@ -255,7 +264,7 @@
   line-height: 1;
   min-height: 20px;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   /* Mêmes couleurs repos/survol qu'une pilule à sa valeur par défaut
      (.pill-select-btn.is-default) : la rangée ne parle qu'un code. */
@@ -374,13 +383,13 @@
 #composer-model-menu .composer-model-filter input {
   width: 100%; box-sizing: border-box;
   background: var(--surface); border: 1px solid var(--border); border-radius: 4px;
-  padding: 5px 8px; font-family: var(--sans); font-size: 12px; color: var(--text);
+  padding: 5px 8px; font-family: var(--sans); font-size: var(--fs-sm); color: var(--text);
 }
 #composer-model-menu .composer-model-filter input:focus { border-color: var(--accent-bd); outline: none; }
 #composer-model-menu .composer-model-list { position: relative; flex: 1; min-height: 0; overflow-y: auto; }
 #composer-model-menu .model-opt.kb { background: var(--surface-3); }
 /* Marques en texte : défaut en accent, modèle masqué montré en attente. */
-#composer-model-menu .model-opt-tag { font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+#composer-model-menu .model-opt-tag { font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 #composer-model-menu .model-opt-tag.is-default { color: var(--accent); }
 #composer-model-menu .model-opt-tag.is-hidden { color: var(--pending); }
 /* Marque « lit les images » (lot AF) : dans la pilule et en queue de ligne du
@@ -404,7 +413,7 @@
   min-height: 22px;
   gap: 4px;
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 500;
   color: var(--accent);
   background: var(--accent-dim);
@@ -431,7 +440,7 @@
 /* Gabarit réduit des pilules du COMPOSER seulement : la base .pill-select-btn
    sert aussi les réglages et cfgPillSelect, qui gardent leur taille. Mêmes
    valeurs que .composer-model-btn et .ctx-counter, pour une rangée homogène. */
-.composer-selectors .pill-select-btn { min-height: 20px; font-size: 10px; padding: 3px 5px; }
+.composer-selectors .pill-select-btn { min-height: 20px; font-size: var(--fs-2xs); padding: 3px 5px; }
 .composer-selectors .pill-select-btn .reasoning-icon,
 .composer-selectors .pill-select-btn .mcp-icon { width: 14px; height: 14px; }
 .composer-selectors .pill-select-btn .chev { width: 11px; height: 11px; }
@@ -473,7 +482,7 @@
    réactivation de la carte. */
 #composer-mcp-menu .mcp-node-locked { opacity: .5; cursor: default; }
 /* Mention discrète après le nom (« hors ligne », « à autoriser »). */
-#composer-mcp-menu .mcp-node-status { color: var(--text-3); font-size: 10px; }
+#composer-mcp-menu .mcp-node-status { color: var(--text-3); font-size: var(--fs-2xs); }
 
 /* ── Mode « fichiers de l'ordinateur » (serveur `local`, mcp-local.js) ───────
    Pilule neutre pour « Demander » et « Lecture seule » (.is-default), accent
@@ -548,13 +557,13 @@
 #composer-local-menu .local-count { text-transform: none; letter-spacing: 0; }
 #composer-local-menu .local-more {
   display: block; background: none; border: 0; padding: 3px 10px 6px; cursor: pointer;
-  font-size: 11px; color: var(--accent); text-align: left;
+  font-size: var(--fs-xs); color: var(--accent); text-align: left;
   text-decoration: underline dotted; text-underline-offset: 2px;
 }
 #composer-local-menu .local-more:hover { text-decoration-style: solid; }
 #composer-local-menu [data-kb]:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 #composer-local-menu .local-sec {
-  padding: 6px 10px 4px; font-size: 10.5px; color: var(--text-3);
+  padding: 6px 10px 4px; font-size: var(--fs-xs); color: var(--text-3);
   text-transform: uppercase; letter-spacing: .05em; border-top: 1px solid var(--border-2);
 }
 #composer-local-menu .local-sec:first-child { border-top: 0; }
@@ -562,39 +571,39 @@
 #composer-local-menu .local-mode-txt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 #composer-local-menu .local-mode-name { font-weight: 600; color: var(--text); }
 #composer-local-menu .local-mode-default { font-weight: 400; color: var(--text-3); }
-#composer-local-menu .local-mode-desc { font-size: 11px; color: var(--text-3); line-height: 1.4; }
+#composer-local-menu .local-mode-desc { font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
 #composer-local-menu .local-is-danger .local-mode-name { color: var(--err); }
 #composer-local-menu .model-opt.local-locked { opacity: .45; cursor: default; }
 #composer-local-menu .model-opt.local-locked:hover { background: none; }
-#composer-local-menu .local-why { font-size: 10.5px; color: var(--pending); }
+#composer-local-menu .local-why { font-size: var(--fs-xs); color: var(--pending); }
 #composer-local-menu .local-root { padding: 4px 10px; display: flex; flex-direction: column; gap: 1px; }
-#composer-local-menu .local-root code { font-family: var(--mono); font-size: 11px; color: var(--text); overflow-wrap: anywhere; }
-#composer-local-menu .local-root-sub { color: var(--text-3); font-size: 10.5px; }
+#composer-local-menu .local-root code { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); overflow-wrap: anywhere; }
+#composer-local-menu .local-root-sub { color: var(--text-3); font-size: var(--fs-xs); }
 #composer-local-menu .local-bounded { color: var(--pending); }
 #composer-local-menu .local-grant {
   padding: 4px 10px; display: flex; align-items: center; justify-content: space-between;
-  font-size: 11.5px; color: var(--text-2);
+  font-size: var(--fs-sm); color: var(--text-2);
 }
 #composer-local-menu .local-grant button {
   background: none; border: 0; color: var(--text-3); cursor: pointer;
-  font-size: 11px; text-decoration: underline; padding: 0;
+  font-size: var(--fs-xs); text-decoration: underline; padding: 0;
 }
 #composer-local-menu .local-grant button:hover { color: var(--text); }
-#composer-local-menu .local-empty { padding: 4px 10px 8px; font-size: 11px; color: var(--text-3); line-height: 1.4; }
+#composer-local-menu .local-empty { padding: 4px 10px 8px; font-size: var(--fs-xs); color: var(--text-2); line-height: 1.4; }
 #composer-local-menu .local-foot {
-  padding: 6px 10px 8px; font-size: 10.5px; color: var(--text-3);
+  padding: 6px 10px 8px; font-size: var(--fs-xs); color: var(--text-2);
   border-top: 1px solid var(--border-2); line-height: 1.4;
 }
 /* Bandeau permanent de « Tout accepter », au-dessus du champ. */
 .local-danger-bar {
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 7px 10px;
   border: 1px solid var(--err-bd); background: var(--err-dim); border-radius: var(--r);
-  font-size: 12px; color: var(--text);
+  font-size: var(--fs-sm); color: var(--text);
 }
 .local-danger-bar[hidden] { display: none !important; }
 .local-danger-bar strong { color: var(--err); }
 .local-danger-bar .local-bar-txt { flex: 1; min-width: 0; }
-.local-danger-bar code { font-family: var(--mono); font-size: 11px; overflow-wrap: anywhere; }
+.local-danger-bar code { font-family: var(--mono); font-size: var(--fs-xs); overflow-wrap: anywhere; }
 /* Nom court ou « N autres » : le chemin entier est dans l'infobulle. */
 .local-danger-bar #local-danger-bar-roots code,
 .local-danger-bar .local-bar-more { text-decoration: underline dotted; cursor: help; }
@@ -606,7 +615,7 @@
 .pill-select-btn.local-danger .local-net-mark { color: inherit; }
 #composer-local-menu .local-net-row { display: flex; align-items: flex-start; gap: 10px; padding: 6px 10px 8px; cursor: pointer; }
 #composer-local-menu .local-net-row .local-mode-txt { flex: 1; }
-#composer-local-menu .local-net-row .local-mode-name { font-size: 12.5px; }
+#composer-local-menu .local-net-row .local-mode-name { font-size: var(--fs-md); }
 #composer-local-menu .local-net-row .toggle { margin-top: 2px; }
 #composer-local-menu .local-net-row.local-locked { cursor: default; }
 #composer-local-menu .local-net-row .toggle input:checked ~ .track {
@@ -614,9 +623,9 @@
   border-color: color-mix(in srgb, var(--callout-warning) 45%, transparent);
 }
 #composer-local-menu .local-net-row .toggle input:checked ~ .thumb { background: var(--callout-warning); }
-#composer-local-menu .local-shell { padding: 4px 10px 8px; font-size: 11.5px; color: var(--text-2); line-height: 1.45; display: flex; flex-direction: column; gap: 2px; }
+#composer-local-menu .local-shell { padding: 4px 10px 8px; font-size: var(--fs-sm); color: var(--text-2); line-height: 1.45; display: flex; flex-direction: column; gap: 2px; }
 #composer-local-menu .local-shell-kind { color: var(--text); }
-#composer-local-menu .local-shell-sub { color: var(--text-3); font-size: 10.5px; }
+#composer-local-menu .local-shell-sub { color: var(--text-2); font-size: var(--fs-xs); }
 #composer-local-menu .local-shell.local-off .local-shell-kind { color: var(--text-3); }
 /* Sans bac à sable (AY-4) : le titre en ambre, les racines étiquetées en chasse fixe. */
 #composer-local-menu .local-shell.local-unboxed .local-shell-kind { color: var(--callout-warning); }
@@ -624,7 +633,7 @@
 #composer-local-menu .local-grant-label { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 /* Accord par préfixe (E13) : il couvre d'autres arguments que la commande vue. */
 #composer-local-menu .local-grant-kind {
-  font-size: 10px; text-transform: uppercase; letter-spacing: .04em; color: var(--callout-warning);
+  font-size: var(--fs-2xs); text-transform: uppercase; letter-spacing: .04em; color: var(--callout-warning);
   border: 1px solid currentColor; border-radius: 3px; padding: 0 4px; margin-right: 6px;
 }
 #composer-local-menu .local-grant-net { display: inline-flex; color: var(--callout-warning); flex: none; margin-right: 5px; }
@@ -634,7 +643,7 @@
   display: flex; align-items: center; gap: 8px; margin-bottom: 8px; padding: 7px 10px;
   border: 1px solid color-mix(in srgb, var(--callout-warning) 45%, transparent);
   background: color-mix(in srgb, var(--callout-warning) 10%, transparent);
-  border-radius: var(--r); font-size: 12px; color: var(--text);
+  border-radius: var(--r); font-size: var(--fs-sm); color: var(--text);
 }
 .local-net-bar[hidden] { display: none !important; }
 .local-net-bar strong { color: var(--callout-warning); }
@@ -685,7 +694,7 @@
   flex: 0 0 auto;
   transition: max-width var(--col-resize) var(--ease);
 }
-.agent-banner-body { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+.agent-banner-body { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); }
 .agent-banner-icon { width: 16px; height: 16px; flex: 0 0 auto; opacity: .8; }
 /* Couleur d'accent : elle porte seule l'affordance de lien, sans soulignement
    permanent (le survol accuse le ciblage). Cf. .ack-conv-link, qui hérite sa
@@ -706,7 +715,7 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.summary-banner-body { display: flex; align-items: center; gap: 9px; font-size: 12.5px; color: var(--text); min-width: 0; }
+.summary-banner-body { display: flex; align-items: center; gap: 9px; font-size: var(--fs-md); color: var(--text); min-width: 0; }
 .summary-banner-icon { width: 15px; height: 15px; color: var(--accent); flex-shrink: 0; }
 .summary-banner-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
 .summary-banner-list {
@@ -723,7 +732,7 @@
   align-items: baseline;
   justify-content: space-between;
   gap: 10px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .sbi-title {
   color: var(--text);
@@ -734,7 +743,7 @@
 }
 .sbi-date {
   color: var(--text-2);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   flex-shrink: 0;
 }
 .mb-btn {
@@ -742,7 +751,7 @@
   border: 1px solid var(--border-2);
   color: var(--text-2);
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   padding: 4px 10px;
   border-radius: var(--r-sm);
@@ -766,7 +775,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   color: var(--text);
   min-width: 0;
 }
@@ -782,7 +791,7 @@
   display: flex;
   align-items: center;
   gap: 9px;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   color: var(--text);
   min-width: 0;
 }
@@ -898,7 +907,7 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
   border: 1px solid var(--border-2);
   border-radius: var(--r-sm);
   padding: 4px 8px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   max-width: 220px;
 }
@@ -925,7 +934,7 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
   max-width: 120px;
   color: var(--text);
 }
-.att-size { color: var(--text-3); flex-shrink: 0; font-family: var(--mono); font-size: 10.5px; }
+.att-size { color: var(--text-3); flex-shrink: 0; font-family: var(--mono); font-size: var(--fs-xs); }
 .att-remove {
   display: grid; place-items: center;
   width: 16px; height: 16px;
@@ -977,15 +986,15 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
   gap: 6px;
   padding: 4px 10px;
   cursor: pointer;
-  font-size: 12.5px;
+  font-size: var(--fs-md);
 }
 .skill-ac-opt:hover,
 .skill-ac-opt.active { background: var(--accent-dim); }
 /* var(--mono) et non une pile écrite en dur : le slug est du monospace, il doit
    donc suivre l'axe des lots de fontes comme tout le reste (lot S-b). Il y a
    échappé jusqu'ici — mesuré identique sous les trois lots avant correction. */
-.skill-ac-slug { font-family: var(--mono); font-size: 11.5px; color: var(--accent); font-weight: 500; }
-.skill-ac-name { color: var(--text-3); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.skill-ac-slug { font-family: var(--mono); font-size: var(--fs-sm); color: var(--accent); font-weight: 500; }
+.skill-ac-name { color: var(--text-3); font-size: var(--fs-sm); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Commande MIAOU (lot AE) : seconde famille derrière le `/`, distincte des
    skills. La distinction est STRUCTURANTE, pas cosmétique — une commande n'a
    pas de card dans le drawer, et l'afficher comme une skill ferait chercher une
@@ -996,7 +1005,7 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
 .skill-ac-tag {
   margin-left: auto;
   flex-shrink: 0;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--text-3);
   background: var(--surface-3);
@@ -1005,7 +1014,7 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
   padding: 1px 5px;
   letter-spacing: 0.01em;
 }
-.composer-error, .composer-attach-error { font-size: 12px; color: var(--err); margin-top: 6px; }
+.composer-error, .composer-attach-error { font-size: var(--fs-sm); color: var(--err); margin-top: 6px; }
 
 /* ═══ Rail d'interjections (lot Q) ═══
    Messages tapés PENDANT une génération, en attente de drain à la frontière de
@@ -1017,7 +1026,7 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
 .ij-rail[hidden] { display: none; }
 .ij-caption {
   display: flex; align-items: center; gap: 6px;
-  font-size: 10.5px; color: var(--text-3);
+  font-size: var(--fs-xs); color: var(--text-3);
   margin: 0 2px 5px;
 }
 .ij-beacon {
@@ -1056,12 +1065,12 @@ body.conv-readonly .conv-retitle-btn { pointer-events: none; }
 .ij-glyph { flex-shrink: 0; align-self: center; color: var(--accent); display: inline-flex; }
 .ij-text {
   flex: 1;
-  font-size: 13px; line-height: 1.45; color: var(--text);
+  font-size: var(--fs-md); line-height: 1.45; color: var(--text);
   display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical;
   overflow: hidden; word-break: break-word;
 }
 .ij-hint {
-  flex-shrink: 0; font-size: 10px; color: var(--text-3);
+  flex-shrink: 0; font-size: var(--fs-2xs); color: var(--text-3);
   opacity: 0; transition: opacity 150ms var(--ease);
 }
 .ij-x {

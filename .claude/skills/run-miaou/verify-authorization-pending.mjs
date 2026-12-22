@@ -183,7 +183,7 @@ await page.waitForTimeout(200);
 await page.click('#auth-pending');
 await page.waitForTimeout(400);
 const drawerOpen = await page.evaluate(() =>
-  document.getElementById('mcp-drawer').classList.contains('show'));
+  settingsPageShown('mcp'));
 check('le clic ouvre le drawer des serveurs MCP', drawerOpen);
 
 // ── 4. Carte dégradée ───────────────────────────────────────────────────────
@@ -231,7 +231,7 @@ check('les deux teintes diffèrent réellement (mesuré, pas déduit)',
 await shot(page, 'ab5-2-carte-degradee', { fullPage: false });
 // Le drawer recouvre la topbar : sans cette capture, aucune ne montre la
 // pastille ET la carte dans le même état d'application.
-await page.evaluate(() => closeMcpServers());
+await page.evaluate(() => closeSettings());
 await page.waitForTimeout(350);
 await shot(page, 'ab5-2b-pastille-en-situation', { fullPage: false });
 await page.evaluate(() => openMcpServers());

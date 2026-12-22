@@ -84,7 +84,7 @@ check('total = prompt_tokens réel (+ tokens image éventuels)', state.totalToke
 console.log(`  info  pilule="${state.pill}" apiUsage=${JSON.stringify(state.apiUsage)}`);
 
 await page.evaluate(() => openContextInspector());
-await page.waitForSelector('#ctx-drawer.show');
+await page.waitForSelector('#dock.show');
 await page.waitForTimeout(200);
 
 const drawerState = await page.evaluate(() => {

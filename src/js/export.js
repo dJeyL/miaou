@@ -151,12 +151,12 @@ const PRISM_THEME_CSS =
   '.token.italic{font-style:italic}' +
   '.token.inserted{color:green}' +
   'html[data-theme="light"] code[class*="language-"],' +
-  'html[data-theme="light"] pre[class*="language-"]{color:#2c2720}' +
+  'html[data-theme="light"] pre[class*="language-"]{color:#23272f}' +
   'html[data-theme="light"] .token.comment,' +
   'html[data-theme="light"] .token.prolog,' +
   'html[data-theme="light"] .token.doctype,' +
-  'html[data-theme="light"] .token.cdata{color:#8a8272;font-style:italic}' +
-  'html[data-theme="light"] .token.punctuation{color:#5a5248}' +
+  'html[data-theme="light"] .token.cdata{color:#667080;font-style:italic}' +
+  'html[data-theme="light"] .token.punctuation{color:#4d5561}' +
   'html[data-theme="light"] .token.namespace{opacity:.75}' +
   'html[data-theme="light"] .token.property,' +
   'html[data-theme="light"] .token.constant,' +
@@ -1397,7 +1397,7 @@ async function convertMarkdownToHtmlFile(mdText, sourceName) {
   return html;
 }
 
-// ── Conversion Markdown : câblage UI (réglages » Outils & extensions) ────────
+// ── Conversion Markdown : câblage UI (Réglages, page Données) ────────
 // Handlers globaux référencés en attributs inline dans index.html (cf. CLAUDE.md) :
 // onMdConvertPick / onMdConvertInput / onMdConvertDragOver / onMdConvertDragLeave /
 // onMdConvertDrop. Renommer ici sans mettre à jour index.html casse en silence.

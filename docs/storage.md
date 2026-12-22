@@ -9,10 +9,10 @@
 
 - `miaou-settings` : `{ url, key, model, systemPrompt, highlight, summaryInjectionMode,
   theme, showModelSelector, reasoningEffort, showReasoningSelector, sidebarWidth,
-  intentTracing }`.
+  dockWidth, intentTracing }`.
   `url`/`key`/`model` sont **legacy** : depuis l'introduction des serveurs API
   multiples (`miaou-api-servers` ci-dessous), ils ne sont plus édités nulle
-  part dans l'UI — `onSaveSettings()` ne les écrit plus. Ils ne servent qu'à
+  part dans l'UI — les Réglages ne les écrivent plus. Ils ne servent qu'à
   la migration silencieuse (une fois) et de filet dans `activeModel()` si
   jamais aucun serveur n'existe encore.
   `summaryInjectionMode` ∈ `auto | propose | never`, défaut `propose`. `model` est
@@ -54,6 +54,7 @@
   d'origine, max = ×2), pilotée via la variable CSS `--sidebar-w`
   (cf. `initSidebarResize`, ui.js) ; pendant le drag, la classe `.resizing` coupe
   la transition de largeur, et la valeur finale est persistée au `mouseup`.
+  `dockWidth` : même chose pour le volet ancré (`docs/dock.md`).
   `ROOT_SYSTEM_PROMPT` (doctrines binaire et mémoire) est **toujours** injecté
   dès que des outils sont présents.
 > **Lot U-1 — les conversations et les résumés ne sont PLUS dans localStorage.**
@@ -630,7 +631,7 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   **proactivement** les parts image en descripteur (mitigation du silent-failure
   Ollama F1 : aucun 400 renvoyé sur un modèle sans projecteur vision, le chemin
   réactif `_visionRejected` d'api.js — cache SESSION non persisté — ne peut pas
-  l'attraper). Réglé dans la carte serveur (drawer API), pill sous le champ
+  l'attraper). Réglé dans la carte serveur (Réglages › Modèles), pill sous le champ
   modèle. Distinct de `_visionRejected` (api.js, session, réactif sur 400).
   `contextWindows` (lot AF) : map `{ [nomModèle]: tokens }`, fenêtre de
   contexte **saisie** pour ce modèle sur la fiche du serveur. Seuls les
@@ -737,9 +738,9 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   n'en est que le miroir. Diffusé par `unread-updated` et relu sur l'événement
   `storage`. Élagué au démarrage des conversations disparues et des agents
   (`pruneUnreadConvIds`, pure).
-- `miaou-spaces` : tableau `[{ id, name, description?, includeUserPrompt?, createdAt }]` (feature
+- `miaou-spaces` : tableau `[{ id, name, description?, includeUserPrompt?, hue, fresh?, createdAt }]` (feature
   Spaces, lot C). `includeUserPrompt` (absent = `true`, forcé à `true` sur le
-  default Space par `normalizeSpace`) : cf. `docs/spaces.md`. `description` (texte libre) est **ajoutée après** le prompt
+  default Space par `normalizeSpace`) : cf. `docs/spaces.md`. `hue`, `fresh` : cf. `docs/space-page.md`. `description` (texte libre) est **ajoutée après** le prompt
   système utilisateur global dans `buildSystemMessage()` — ce n'est PAS un
   system prompt de substitution (le brief C d'origine proposait un
   remplacement ; décision inversée, cf. `docs/pitfalls-detail.md` piège 18).
@@ -1247,13 +1248,11 @@ Côté conversations (storage.js) :
   `resourceDataShape` tranche en un point unique. Le champ `member` est retiré
   avant le `putResource`.
 
-## État des lieux du stockage (drawer Paramètres › Données)
+## État des lieux du stockage (Réglages › Données)
 
-Bloc informatif en tête de la catégorie **Données**, au-dessus de
-l'export/import : un avertissement sur la volatilité du stockage navigateur, et
-une pesée de ce qui est occupé. Une entrée de renvoi le signale aussi depuis la
-catégorie **Mémoire** (c'est de là que la demande est partie), sans dupliquer
-les chiffres — un seul point d'affichage.
+Bloc informatif en tête de la page **Données**, au-dessus de
+l'export/import : une pesée de ce qui est occupé, puis un avertissement sur la
+volatilité du stockage navigateur.
 
 ### Un seul chiffre d'occupation : la mesure interne
 

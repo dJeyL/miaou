@@ -119,7 +119,7 @@ await page.evaluate(() => openContextInspector());
 const line4 = await winLine();
 check('4. inspecteur : valeur et source déclarée',
   line4.includes('262' + NB + '144 tokens') && line4.includes('maximum déclaré par le serveur'), line4);
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 
 // ── 5. champ global retiré ───────────────────────────────────────────────────
 const hasGlobal = await page.evaluate(() => !!document.getElementById('set-contextwindow'));
@@ -166,7 +166,7 @@ await panelOf('mB').locator('.api-model-ctx-input').press('Enter');
 await card.locator('tr.api-model-row[data-model="mB"] .api-model-default').click();
 await page.waitForTimeout(200);
 const srv8 = await page.evaluate(() => getApiServer('srvA'));
-await page.evaluate(() => { closeApiServers(); openContextInspector(); });
+await page.evaluate(() => { closeSettings(); openContextInspector(); });
 const line8 = await winLine();
 check('8. saisie enregistrée pour mB (celle de mA conservée), source « saisie » à l\'inspecteur',
   JSON.stringify(srv8.contextWindows) === '{"mA":70000,"mB":50000}' && srv8.model === 'mB'

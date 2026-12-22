@@ -123,16 +123,8 @@ await page.click('#space-select-btn');
 await page.waitForTimeout(150);
 await page.locator('#space-menu .space-opt-name', { hasText: 'Pro' }).click();
 await page.waitForTimeout(300);
-await page.click('#space-select-btn');
-await page.waitForTimeout(150);
-// Général reste toujours en tête du menu (unshift à la migration) : cibler par nom, pas par position.
-await page.locator('#space-menu .model-opt', { hasText: 'Pro' }).locator('.space-opt-edit').click();
-await page.waitForSelector('#space-drawer.show');
-await page.waitForTimeout(350);
-// Le drawer d'Espace s'ouvre sur l'onglet « Conversations » (resetSpaceTab) :
-// depuis le lot Cbis, les souvenirs vivent derrière l'onglet dédié et ne sont
-// rendus qu'à sa sélection (selectSpaceTab → renderMemoryList).
-await page.evaluate(() => selectSpaceTab('memories'));
+// Changer d'Espace mène à sa page ; ses souvenirs sont un onglet.
+await page.click('#space-tab-memories');
 await page.waitForTimeout(250);
 const proMemCount = await page.evaluate(() => document.querySelectorAll('#space-memory-list .mem-item').length);
 check('écran Space Pro : souvenirs scopés listés (mem-seed-01/02/03)', proMemCount >= 2);
@@ -142,12 +134,13 @@ const hasPromote = await page.evaluate(() =>
 check('bouton "Promouvoir en profil" présent sur un souvenir Space', hasPromote);
 
 // ── 8. Description ajoutée après le prompt global (jamais substituée) ───────
-await page.fill('#space-description-input', 'Contexte de test Playwright pour la description.');
-await page.evaluate(() => onSpaceFormInput());
-await page.click('#space-save-btn');
+await page.click('#space-tab-instructions');
+await page.fill('#space-instructions-input', 'Contexte de test Playwright pour la description.');
+await page.waitForTimeout(250);   // la barre d'enregistrement se déplie
+await page.click('#space-instructions-save');
 await page.waitForTimeout(200);
-check('drawer Space fermé après Enregistrer', await page.evaluate(() =>
-  !document.getElementById('space-drawer').classList.contains('show')));
+check('instructions : plus rien à enregistrer', await page.evaluate(() =>
+  !document.getElementById('space-savebar').classList.contains('show')));
 const sysMsg = await page.evaluate(() => buildSystemMessage().content);
 check('system message contient le prompt global ET la description du Space (concaténés)',
   sysMsg.includes('Contexte de test Playwright pour la description.'));
@@ -162,28 +155,22 @@ check('création : bascule immédiate (label ≠ Général/Pro)', await page.eva
   const l = document.getElementById('space-select-label').textContent;
   return l !== 'Général' && l !== 'Pro';
 }));
-check('création : écran Space ouvert directement (pas besoin de rouvrir)', await page.evaluate(() =>
-  document.getElementById('space-drawer').classList.contains('show')));
+check('création : page du nouvel Espace affichée', await page.evaluate(() => homeMode() === 'page'));
 check('création : champ nom focus + contenu sélectionné', await page.evaluate(() => {
-  const input = document.getElementById('space-name-input');
-  return document.activeElement === input && input.selectionStart === 0 && input.selectionEnd === input.value.length;
+  const el = document.getElementById('space-name');
+  return document.activeElement === el && window.getSelection().toString() === el.textContent && !!el.textContent;
 }));
 await shot('06-new-space-created-and-open.png');
-await page.fill('#space-name-input', 'Test Playwright');
-await page.evaluate(() => onSpaceFormInput());
-await page.click('#space-save-btn');
+await page.keyboard.type('Test Playwright');
+await page.keyboard.press('Enter');
 await page.waitForTimeout(200);
 check('renommage : label sidebar suit le nouveau nom', await page.evaluate(() =>
   document.getElementById('space-select-label').textContent === 'Test Playwright'));
 
 // ── 10. Suppression D6 : cascade + comptes, arm-then-run ─────────────────────
-await page.click('#space-select-btn');
+await page.click('#space-tab-settings');
 await page.waitForTimeout(150);
-await page.locator('#space-menu .model-opt', { hasText: 'Test Playwright' }).locator('.space-opt-edit').click();
-await page.waitForSelector('#space-drawer.show');
-await page.waitForTimeout(300);
-const delLabelBefore = await page.evaluate(() => document.getElementById('space-delete-btn').textContent);
-check('bouton suppression affiche les comptes (0 conv., 0 souvenir — Space neuf)', /0 conv\.,\s*0 souvenir/.test(delLabelBefore));
+check('suppression : dit que l\'Espace est vide', await page.evaluate(() => document.getElementById('space-delete-hint').textContent === 'Il est vide.'));
 await page.click('#space-delete-btn');
 await page.waitForTimeout(100);
 check('suppression : armée après 1er clic', await page.evaluate(() =>
@@ -193,18 +180,16 @@ await page.click('#space-delete-btn');
 await page.waitForTimeout(300);
 check('suppression : Space disparu, bascule vers Général', await page.evaluate(() =>
   document.getElementById('space-select-label').textContent === 'Général' &&
-  !document.getElementById('space-drawer').classList.contains('show')));
+  !loadSpaces().some(s => s.name === 'Test Playwright')));
 
 // ── 11. Default Space : pas de bouton suppression ────────────────────────────
-await page.click('#space-select-btn');
+await page.evaluate(() => openSpacePage('settings'));
 await page.waitForTimeout(150);
-await page.locator('#space-menu .model-opt', { hasText: 'Général' }).locator('.space-opt-edit').click();
-await page.waitForSelector('#space-drawer.show');
-await page.waitForTimeout(300);
-check('default Space : bouton suppression absent (hidden)', await page.evaluate(() =>
-  document.getElementById('space-delete-btn').hidden === true));
-check('default Space : champ nom désactivé', await page.evaluate(() =>
-  document.getElementById('space-name-input').disabled === true));
+check('default Space : ligne de suppression absente', await page.evaluate(() =>
+  document.getElementById('space-delete-row').getClientRects().length === 0));
+check('default Space : nom non modifiable', await page.evaluate(() =>
+  document.getElementById('space-name').contentEditable === 'false'));
+await page.click('#space-tab-instructions');
 await shot('08-default-space-no-delete.png');
 
 // ── 12. Prompt système utilisateur : inclus par défaut, exclu par Espace ─────
@@ -224,7 +209,6 @@ check('Général : le hint explique le figement', await page.evaluate(() =>
 await page.locator('#space-user-prompt-hint').click();
 check('Général : cliquer le libellé ne décoche rien', await page.evaluate(() =>
   document.getElementById('space-user-prompt-input').checked === true));
-await page.evaluate(() => closeSpaceScreen());
 await page.waitForTimeout(250);
 
 const proId = await page.evaluate(() => loadSpaces().find(s => s.name === 'Pro').id);
@@ -240,25 +224,15 @@ await page.evaluate(() => { _lastContextManifest = computeContextManifestNow(); 
 check('prémisse : le manifeste figé porte le prompt utilisateur', await page.evaluate(() =>
   _lastContextManifest.entries.some(e => e.source === 'user_prompt' && e.chars > 0)));
 
-await page.evaluate((id) => openSpaceScreen(id), proId);
-await page.waitForSelector('#space-drawer.show');
+await page.evaluate((id) => openSpacePageOf(id, 'instructions'), proId);
 await page.waitForTimeout(300);
 check('Pro : interrupteur coché et actif par défaut', await page.evaluate(() => {
   const cb = document.getElementById('space-user-prompt-input');
   return cb.checked === true && cb.disabled === false;
 }));
-// Aller-retour sur l'interrupteur : revenir à l'état enregistré regrise
-// Enregistrer, comme dans les Paramètres.
 await page.locator('#space-user-prompt-hint').click();
-await page.locator('#space-user-prompt-hint').click();
-check('Pro : deux clics sur l\'interrupteur → Enregistrer regrisé', await page.evaluate(() =>
-  document.getElementById('space-user-prompt-input').checked === true &&
-  document.getElementById('space-save-btn').disabled === true));
-await page.locator('#space-user-prompt-hint').click();
-check('Pro : clic sur le libellé décoche, Enregistrer activé', await page.evaluate(() =>
-  document.getElementById('space-user-prompt-input').checked === false &&
-  document.getElementById('space-save-btn').disabled === false));
-await page.click('#space-save-btn');
+check('Pro : clic sur le libellé décoche, appliqué aussitôt', await page.evaluate(() =>
+  document.getElementById('space-user-prompt-input').checked === false));
 await page.waitForTimeout(200);
 check('Pro : exclusion persistée', await page.evaluate((id) => getSpace(id).includeUserPrompt === false, proId));
 check('Pro : prompt utilisateur absent du message système', await page.evaluate(() =>
@@ -274,22 +248,20 @@ const ctxRow = await page.evaluate(() => {
 check('inspecteur : ligne « Prompt utilisateur (exclu par l\'Espace) » à 0', !!ctxRow &&
   ctxRow.text.includes('exclu par l\'Espace') && /\)0≈0/.test(ctxRow.text));
 check('inspecteur : la tooltip dit que le prompt n\'est pas envoyé', !!ctxRow && ctxRow.tip.includes('pas envoyées'));
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 await page.waitForTimeout(250);
 
 await page.evaluate(() => openSettings());
 await page.waitForTimeout(300);
-check('Paramètres : la mention nomme l\'Espace qui s\'en passe', await page.evaluate(() =>
+check('Réglages : la mention nomme l\'Espace qui s\'en passe', await page.evaluate(() =>
   document.getElementById('set-system-spaces-hint').textContent.includes('«\u00a0Pro\u00a0»')));
 await page.evaluate(() => closeSettings());
 await page.waitForTimeout(250);
 
 // Retour : réactiver rend la ligne pleine, la mention revient au cas général.
-await page.evaluate((id) => openSpaceScreen(id), proId);
-await page.waitForSelector('#space-drawer.show');
+await page.evaluate((id) => openSpacePageOf(id, 'instructions'), proId);
 await page.waitForTimeout(300);
 await page.locator('#space-user-prompt-hint').click();
-await page.click('#space-save-btn');
 await page.waitForTimeout(200);
 check('Pro réactivé : prompt utilisateur de retour, inspecteur sans « exclu »', await page.evaluate(() => {
   const m = effectiveContextManifest();

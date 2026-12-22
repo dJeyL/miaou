@@ -20,6 +20,9 @@ Pas de toast de succès pur (génération ou agent terminé hors écran,
 conversation déplacée : les badges le disent). Seule exception, le « service
 rétabli », qui referme un incident annoncé.
 
+La ligne des raccourcis masquée d'un clic (`composer-hint`) n'en est pas une non
+plus : le toast y porte l'annulation, seul endroit où la retrouver est dit.
+
 ## API
 
 ```js
@@ -83,7 +86,8 @@ leur source citée dans le commentaire de `TOAST_GLYPHS` — les retoucher ensem
 | `agents` | `ICON_AGENT` (acks.js), le robot du bandeau d'agent |
 | `clipboard` | le glyphe des boutons « Copier » |
 | `export` | le bouton d'export de conversation |
-| `files` | l'onglet « Fichiers » de la sidebar |
+| `files` | le bouton « Fichiers de l'espace » de la topbar |
+| `settings` | la roue dentée du bouton des Réglages |
 | `summary` | la bulle du bandeau de résumés liés |
 | `update` | les flèches du bouton « Reconnecter » d'une carte MCP |
 
@@ -107,33 +111,30 @@ toujours présente.
 
 ## Placement (pur `toastPlacement`, mesuré par `layoutToasts`)
 
-En bas à droite, empilé vers le haut, **toujours collé au bord droit de
-l'écran** hors drawer — « à droite du composer » désigne la zone, pas un
-accolement au champ. Seule la hauteur dépend de la place :
+En bas à droite, empilé vers le haut, **toujours collé au bord droit de ce qui
+reste du fil** : le bord de l'écran, ou celui du volet ancré ouvert
+(`docs/dock.md`). « À droite du composer » désigne la zone, pas un accolement au
+champ. La hauteur dépend de la place :
 
 - **`composer`** — la place libre à droite du champ de saisie atteint
   `--toast-w + 2 × --toast-inset` (332 px) : bas de la pile aligné sur celui du
   champ ;
 - **`edge`** — sinon au-dessus du composer, qu'elle ne recouvre jamais, en bas
   du fil ;
-- **`beside-drawer`** — drawer ouvert : à gauche du drawer ;
-- **`over-drawer`** — drawer ouvert sans 332 px à sa gauche : par-dessus, au
-  bord droit.
+- **`over-dock`** — moins de 332 px à gauche du volet : par-dessus lui, au bord
+  droit de l'écran.
 
-Le drawer ne décide que du décalage HORIZONTAL : la hauteur suit la même règle
-avec ou sans lui, pour que la pile ne saute pas verticalement à l'ouverture ou à
-la fermeture d'un drawer.
+Sur l'accueil (`homeMode()`), la zone de saisie n'est pas au bas de la colonne et
+ne dit rien de la place : la pile va dans le coin.
 
-La place se **mesure** (`getBoundingClientRect` du champ, `offsetWidth` du
-drawer), elle ne se déduit pas d'un breakpoint : elle dépend de la sidebar et
-de `--col`, et les drawers n'ont pas une largeur unique (`.drawer-mid` 500 px,
-`.drawer-wide` 620 px, plafonnés à 92vw). Recalcul sur `resize`, sur un
-`ResizeObserver` de `.composer` (sidebar, cran de colonne) et sur un
-`MutationObserver` de la classe des `.drawer` — un observateur plutôt qu'un appel
-dans chaque `open*`/`close*`, qui oublierait le prochain drawer.
+La place se **mesure** (`getBoundingClientRect` du champ), elle ne se déduit pas
+d'un breakpoint : elle dépend de la sidebar et de `--col`. La largeur du volet est
+celle qu'il VISE (`dockInsetPx`), son ouverture étant animée. Recalcul sur
+`resize`, sur un `ResizeObserver` de `.composer` (sidebar, cran de colonne) et à
+chaque `syncDock`.
 
 Le conteneur `#toasts` vit hors de la topbar (qui isole les z-index), à
-`z-index: 55` : au-dessus du backdrop (40) et des drawers (50), sous la lightbox
+`z-index: 55` : au-dessus du volet (34, 38 sur mobile), des voiles (40) et des Réglages (50), sous la lightbox
 (60) et la palette (70). Il ne capte aucun clic, seuls les toasts le font.
 
 ## Accessibilité et mouvement
@@ -149,7 +150,7 @@ Le conteneur `#toasts` vit hors de la topbar (qui isole les z-index), à
   champ qui avait le focus. Aucune autre émission de ce toast ne focalise.
 - Minuteur **en pause au survol et au focus** ; au départ du pointeur, il reprend
   avec au moins 1,5 s.
-- Hors de la pile d'Échap : Échap garde son sens (drawers).
+- Hors de la pile d'Échap : Échap garde son sens (volet, Réglages).
 - Entrée et sortie en transition, sous le kill-switch global (0.01ms). La sortie
   retire le nœud sur un minuteur (`TOAST_LEAVE_MS`), jamais sur `transitionend`.
 

@@ -136,16 +136,7 @@ await page.waitForSelector('#composer-text', { timeout: 10000 });
 await page.waitForSelector('.boot-done', { timeout: 10000 }).catch(() => {});
 
 // ══ A. Bibliothèque de fichiers de l'Espace ═════════════════════════════════
-await page.evaluate((id) => { openSpaceScreen(id); }, SPACE_ID);
-await page.waitForTimeout(300);
-// La liste ne se peuple qu'au passage sur l'onglet « Fichiers »
-// (selectSpaceTab, ui.js) — ouvrir l'écran ne suffit pas. On clique l'onglet
-// réel plutôt que d'appeler selectSpaceTab : ça exerce aussi le chemin utilisateur.
-// Le backdrop de l'écran Space intercepte le clic Playwright (il couvre la
-// sidebar où vit l'onglet) : on déclenche le clic via l'API DOM du bouton, ce
-// qui exerce quand même son `onclick` réel (selectSpaceTab) plutôt qu'un appel
-// direct à la fonction.
-await page.evaluate(() => { document.getElementById('space-tab-files').click(); });
+await page.evaluate((id) => { openSpacePageOf(id); document.getElementById('space-tab-files').click(); }, SPACE_ID);
 await page.waitForTimeout(500);   // renderSpaceFilesList est async (IDB)
 await shot('01-space-files-list.png');
 
@@ -231,13 +222,6 @@ check('A : nom sans extension + image/webp → « schema-archi.webp »',
 const libPath = path.join(outDir, 'dl-' + libFile.suggestedFilename());
 await libFile.saveAs(libPath);
 check('A : fichier téléchargé non vide', fs.statSync(libPath).size > 0);
-
-// Revenir sur l'onglet Conversations AVANT de fermer : selectSpaceTab masque
-// #conv-list tant qu'on est sur « Fichiers », la liste resterait invisible.
-await page.evaluate(() => { document.getElementById('space-tab-conversations').click(); });
-await page.waitForTimeout(200);
-await page.evaluate(() => { closeSpaceScreen(); });
-await page.waitForTimeout(400);
 
 // ══ B. Acks de conversation ═════════════════════════════════════════════════
 await page.click('.conv-title:text("Export des ventes")');

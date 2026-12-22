@@ -30,7 +30,7 @@ page.on('pageerror', (e) => consoleErrors.push(String(e)));
 
 await page.goto('file://' + distPath);
 await page.waitForSelector('#composer-text', { timeout: 10000 });
-await page.waitForSelector('.boot-done', { timeout: 10000 });
+await page.waitForFunction(() => document.querySelector('.boot-done') !== null, null, { timeout: 10000 });
 await page.waitForTimeout(1800);
 
 const MOD = 'Meta';

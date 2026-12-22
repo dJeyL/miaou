@@ -183,6 +183,10 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   lecture de l'état au rechargement — et son cycle de vie — extension
   `miaou/lifecycle`, config modifiée, redémarrage, retour par `instance` —,
   cf. `docs/mcp.md`, points 22 et 24 ;
+  `settings.js` porte la modale des Réglages — pages, focus, Échap, formulaire —,
+  cf. `docs/settings.md` ; `dock.js` porte le volet ancré à droite du fil, cf.
+  `docs/dock.md` ; `space-page.js` porte l'accueil et la page de l'Espace, cf.
+  `docs/space-page.md` ;
   `mcp-secrets.js` porte les mots de passe volatils tenus par le proxy —
   extension `miaou/volatile-secrets` —, cf. `docs/mcp.md`, point 23 ;
   `modes.js` porte les modes d'écriture d'une conversation — vocabulaire commun
@@ -288,10 +292,10 @@ de slugs y vont, le contenu des sections arrive en tool result à la demande.
   ne sont jamais en attribut inline littéral mais restent des globals appelés
   par listener/closure). Renommer/déplacer un tel handler sans mettre à jour son
   câblage casse silencieusement. Deux pièges de nommage à connaître :
-  - Le bouton « Enregistrer » appelle `onSaveSettings()` — **pas** `saveSettings(obj)`
-    de `storage.js` (persistance localStorage). Il est désactivé tant que le
-    formulaire ne diverge pas des réglages persistés (`settingsFormDirty`, ui.js
-    — le thème est exclu : auto-persisté par `selectTheme`).
+  - Un interrupteur des Réglages se déclare dans `SETTING_TOGGLES` (settings.js) :
+    il s'applique au changement, sans « Enregistrer ». Seul le prompt utilisateur
+    s'enregistre (`onSaveSystemPrompt`). Ne pas confondre avec `saveSettings(obj)`
+    de `storage.js`, qui persiste une ou plusieurs clés.
   - Le bouton du composer appelle `onSendBtn()` (envoi **ou** stop selon
     `sending`), jamais `sendMessage()` directement.
 - **Infobulle = `setTip(el, …)` / `tipAttrs(…)` dans un gabarit / `data-tip`
@@ -624,6 +628,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   ou d'ajouter un contenu CONDITIONNEL à un bloc de `systemMessageParts()` —
   libellé et tooltip doivent décrire le bloc DANS CET ÉTAT. Une part NOUVELLE
   s'ajoute aussi à `CONTEXT_FILTER_PARTS` (filtre du contexte).
+- **`docs/dock.md`** — volet ancré (`dock.js`) : contexte, fichiers de l'Espace, détail
+  d'un appel ; `openDock`, `dockShown`, panneau de bibliothèque unique, `trackDrawer` et
+  Échap, largeur.
 - **`docs/documents.md`** — documents natifs `docs__*` (formats de
   `DOC_READERS`), artefacts CDN et `loadCdnScript`, selectors et caps de
   lecture, ancres d'images PowerPoint/Excel, rendu des feuilles Excel, parsing
@@ -657,7 +664,7 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   sur événement `storage` (`storageEventDecision`).
 - **`docs/palettes.md`** — palettes de couleurs : deux axes (luminosité ×
   palette), dérivation HSL des tokens, exceptions hors palette, gratuité à
-  l'export, et échelle de paliers redéfinie par sous-arbre.
+  l'export, contraste du thème clair (mesuré), échelle de texte `--fs-*`.
 - **`docs/pitfalls-detail.md`** — développement complet des pièges 1-24, à lire
   avant d'entrer dans leur domaine. Les pièges 25 à 29 sont développés dans leur
   doc de domaine (`docs/tools.md` pour 25 et 26, `docs/interjections.md` pour
@@ -671,11 +678,17 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   débordement des grands tableaux (`--table-bleed`, `wrapWideTables`), rendu
   par blocs pendant le streaming (`renderStreamBlocks`), encadrés `> [!NOTE]`
   (`splitCalloutQuote`, override `blockquote` de marked).
+- **`docs/settings.md`** — modale des Réglages (`settings.js`) : ajouter une page ou un
+  réglage, `openSettings`/`openSettingsCategory`, `settingsPageShown`, sous-pages, focus,
+  `inert` et Échap ; pourquoi pas un `<dialog>`.
 - **`docs/skills.md`** — skills locales (CRUD, slash, drawer, autotrigger),
   skills système, commandes MIAOU derrière le `/` (`MIAOU_COMMANDS`,
   `matchMiaouCommand`, posé dans `sendMessage` et jamais `resolveSend`),
   autocomplétion, skills servies par MCP (`mcp-skills.js` : intégrité,
   approbation, lecture), édition d'une skill par sa copie (`skills__replace`).
+- **`docs/space-page.md`** — accueil d'une conversation neuve et page de l'Espace
+  (`space-page.js`) : `homeMode`, `syncHome`, `patchSpace`, brouillon d'instructions,
+  Espace neuf (`fresh`), couleur, comptes, suppression.
 - **`docs/spaces.md`** — Espaces : herméticité (piège 18, `spaceConvIds`),
   Space par défaut, scope `profile` des souvenirs, description de Space
   concaténée au prompt système, bibliothèque de fichiers par Space et son mode

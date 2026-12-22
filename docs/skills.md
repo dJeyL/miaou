@@ -591,11 +591,10 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
       (piège 21), comme les consignes serveur du drawer des outils ; tout le
       reste est posé par `textContent`. Approuver depuis le lecteur lie
       l'approbation à l'entrée qui vient d'être lue.
-    - **Visibles depuis le circuit des skills locales.** Le drawer Skills porte
+    - **Visibles depuis le circuit des skills locales.** La page Skills porte
       une mention (`appendMcpSkillsElsewhereNote`), affichée seulement si un
       serveur connecté sert des skills ou qu'une approbation existe, avec un
-      lien qui FERME ce drawer puis ouvre les serveurs MCP (le drawer MCP le
-      précède dans le DOM : ouvert par-dessus, il passerait dessous).
+      lien vers la page des serveurs MCP.
       `miaou__skills__list` ajoute en queue les skills MCP valides des serveurs
       connectés (`mcpSkillListEntries`) : sans slug, avec `server`, `uri` et
       `source: 'mcp'`, quel que soit leur état d'approbation — un modèle qui y

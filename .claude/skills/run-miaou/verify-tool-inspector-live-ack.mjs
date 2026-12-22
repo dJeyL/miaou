@@ -184,7 +184,7 @@ await page.evaluate(() => {
 });
 await page.waitForTimeout(500);
 const drawer = await page.evaluate(() => {
-  const d = document.getElementById('inspect-drawer');
+  const d = document.getElementById('dock');
   const body = document.getElementById('inspect-body');
   return {
     shown: !!(d && d.classList.contains('show')),

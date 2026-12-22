@@ -23,6 +23,7 @@ const ICON_TRASH = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" 
 const ICON_EYE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/><circle cx="12" cy="12" r="3"/></svg>';
 const ICON_LIST = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>';
 const ICON_WRENCH = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg>';
+const ICON_CHEVRON_RIGHT = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 6 15 12 9 18"/></svg>';
 const ICON_CHEVRON_DOWN = '<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>';
 const ICON_PACKAGE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16Z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg>';
 const ICON_BOOK = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
@@ -2078,14 +2079,8 @@ let _inspectEntry = null;
 function openToolInspector(entry) {
   _inspectEntry = entry || null;
   renderToolInspector(entry);
-  $('inspect-drawer').classList.add('show');
-  $('inspect-backdrop').classList.add('show');
-}
-
-function closeToolInspector() {
-  $('inspect-drawer').classList.remove('show');
-  $('inspect-backdrop').classList.remove('show');
-  _inspectEntry = null;
+  $('inspect-body').scrollTop = 0;
+  openDock('call');   // dock.js ; sa fermeture remet `_inspectEntry` à null
 }
 
 // Re-rend le drawer s'il est ouvert SUR CETTE ENTRÉE, sinon ne fait rien.
@@ -2606,13 +2601,6 @@ function renderToolInspector(m) {
   _inspectField(meta, 'issue',
     m.pending === true ? 'en cours' : (ackIsError(m) ? 'échec' : 'succès'), m);
 }
-
-// Enregistrement dans la pile des drawers (trackDrawer, ui.js — les autres
-// drawers y sont enregistrés en bloc, juste après sa définition). `trackDrawer` transmet les arguments,
-// donc `openToolInspector(entry)` garde sa signature. Sans cette registration,
-// Escape fermerait le drawer du dessous et laisserait celui-ci ouvert.
-const _tInspect = trackDrawer(openToolInspector, closeToolInspector);
-openToolInspector = _tInspect.open; closeToolInspector = _tInspect.close;
 
 // ── Cascade de rendu des blocs NON-text d'un résultat d'outil distant ────
 // Placés DANS la bulle assistant, avant le corps (comme les acks). Éphémères :

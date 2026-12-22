@@ -1198,6 +1198,20 @@ function getResourcesByConversation(convId) {
   });
 }
 
+// Compte seul (index, sans lire les octets) : barre latérale, menu et page de
+// l'Espace.
+function countResourcesBySpace(spaceId) {
+  return openResourceDB().then(function(db) {
+    return new Promise(function(resolve, reject) {
+      const tx = db.transaction('resources', 'readonly');
+      const req = tx.objectStore('resources').index('by_space').count(spaceId);
+      req.onsuccess = function() { resolve(req.result || 0); };
+      tx.onerror = function(e) { reject(e.target.error); };
+      tx.onabort = function() { reject(tx.error || new Error('transaction avortée')); };
+    });
+  });
+}
+
 // Fichiers de bibliothèque d'un Space (records `kind:'library'`, cf. lot Cbis).
 // Les attachments n'ont pas de `spaceId` → absents de cet index, jamais mélangés.
 function getResourcesBySpace(spaceId) {

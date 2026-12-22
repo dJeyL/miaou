@@ -2,8 +2,9 @@
 // Lot S-a — vérification de l'axe « palette » (Garde-robe).
 // Un seul lancement, checklist :
 //   1. NON-RÉGRESSION : les tokens résolus d'Ambre (défaut) sont identiques
-//      aux hex d'avant le refactor HSL, en sombre ET en clair (tolérance 1/255,
-//      la dérivation ayant été mesurée à 1/255 sombre et 3/255 clair).
+//      à leur référence : hex d'avant le refactor HSL en sombre, hex de « Brume »
+//      (lot BB-1) en clair. Tolérance 1/255.
+//   1bis. CONTRASTE du thème clair, pour les trois palettes (≥ 4,5:1).
 //   2. Les trois palettes changent bien les fonds ET l'accent, dans les deux thèmes.
 //   3. Orthogonalité : changer de palette ne touche pas data-theme, et
 //      inversement (les deux axes sont indépendants).
@@ -31,7 +32,7 @@ const check = (label, cond) => {
   if (!cond) failures.push(label);
 };
 
-// Valeurs AVANT refactor (git show HEAD:src/css/base.css / theme-light.css).
+// Sombre : valeurs d'AVANT le refactor HSL.
 const BEFORE_DARK = {
   '--bg': '#0b0c0e', '--surface': '#111316', '--surface-2': '#16181c',
   '--surface-3': '#1c1f24', '--surface-4': '#262b33', '--border': '#232730',
@@ -39,12 +40,23 @@ const BEFORE_DARK = {
   '--text-3': '#5e636e', '--accent': '#ff7a45', '--code-bg': '#0e1013',
   '--scrollbar-thumb-hover': '#3a4049', '--code-inline-color': '#ffb894',
 };
+// Clair : référence REFAITE au lot BB-1 (« Brume », gris froid à la place du
+// sable). Elle fige le clair livré ce jour-là, plus celui d'avant le refactor.
 const BEFORE_LIGHT = {
-  '--bg': '#f4efe5', '--surface': '#ede8de', '--surface-2': '#e5dfd4',
-  '--surface-3': '#dbd4c7', '--surface-4': '#dbd4c7', '--border': '#cdc7b8',
-  '--border-2': '#c1baa8', '--text': '#1e1b18', '--text-2': '#5a5248',
-  '--text-3': '#968a7a', '--accent': '#e05f1c', '--code-bg': '#eee8d8',
-  '--code-head-bg': '#e6dfc9', '--code-inline-color': '#c45010',
+  '--bg': '#fafbfc',
+  '--surface': '#f3f4f6',
+  '--surface-2': '#eeeff2',
+  '--surface-3': '#e3e5e9',
+  '--surface-4': '#d8dbe1',
+  '--border': '#dddfe4',
+  '--border-2': '#c9cdd4',
+  '--text': '#1a1d23',
+  '--text-2': '#515761',
+  '--text-3': '#606671',
+  '--accent': '#b64008',
+  '--code-bg': '#f2f3f5',
+  '--code-head-bg': '#e3e5e9',
+  '--code-inline-color': '#a03705',
 };
 
 const rgbToHex = (s) => {
@@ -94,10 +106,8 @@ const setState = async (theme, palette) => {
 };
 
 // ── 1. Non-régression d'Ambre ───────────────────────────────────────────────
-console.log('\n── 1. Ambre : parité avec les hex d\'avant le refactor ──');
-// Tolérance par thème : la dérivation HSL a été mesurée à 1/255 en sombre et
-// 3/255 en clair (arrondis d'arrondis sur les paliers de saturation).
-for (const [mode, ref, tol] of [['dark', BEFORE_DARK, 1], ['light', BEFORE_LIGHT, 3]]) {
+console.log('\n── 1. Ambre : parité avec les hex de référence ──');
+for (const [mode, ref, tol] of [['dark', BEFORE_DARK, 1], ['light', BEFORE_LIGHT, 1]]) {
   await setState(mode, 'ambre');
   const got = await readTokens(Object.keys(ref));
   let worst = 0, worstTok = '';
@@ -105,8 +115,48 @@ for (const [mode, ref, tol] of [['dark', BEFORE_DARK, 1], ['light', BEFORE_LIGHT
     const d = chanDist(rgbToHex(got[k]), ref[k]);
     if (d > worst) { worst = d; worstTok = k; }
   }
-  check(`${mode} : tous les tokens à ≤${tol}/255 de l'original (max ${worst} sur ${worstTok})`, worst <= tol);
+  check(`${mode} : tous les tokens à ≤${tol}/255 de la référence (max ${worst} sur ${worstTok})`, worst <= tol);
 }
+
+// ── 1bis. Contraste ─────────────────────────────────────────────────────────
+// Couleurs COMPOSÉES (un accent dilué est translucide), en clair pour les trois
+// palettes. En sombre, seul ce que BB-1 a changé : les phrases d'explication en
+// --text-2 (les métadonnées y gardent --text-3, sous 4,5, par choix).
+console.log('\n── 1bis. Contraste des textes ──');
+const contrasts = (pairs) => page.evaluate((ps) => {
+  const cv = document.createElement('canvas'); cv.width = cv.height = 1;
+  const g = cv.getContext('2d', { willReadFrequently: true });
+  const probe = document.createElement('span'); document.documentElement.appendChild(probe);
+  const col = (n) => { probe.style.color = ''; probe.style.color = `var(${n})`; return getComputedStyle(probe).color; };
+  const lum = (layers) => {
+    g.clearRect(0, 0, 1, 1);
+    for (const n of layers) { g.fillStyle = col(n); g.fillRect(0, 0, 1, 1); }
+    const v = [...g.getImageData(0, 0, 1, 1).data].slice(0, 3).map(x => x / 255)
+      .map(x => x <= .03928 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
+    return .2126 * v[0] + .7152 * v[1] + .0722 * v[2];
+  };
+  const out = ps.map(([fg, ...bg]) => {
+    const a = lum([...bg, fg]), b = lum(bg);
+    return [fg + ' sur ' + bg.join(' + '), (Math.max(a, b) + .05) / (Math.min(a, b) + .05)];
+  });
+  probe.remove(); return out;
+}, pairs);
+const LIGHT_PAIRS = [
+  ['--text', '--surface-3'], ['--text-2', '--surface-3'], ['--text-3', '--surface'], ['--text-3', '--surface-2'],
+  ['--accent', '--bg'], ['--accent', '--surface'], ['--accent', '--surface-2', '--accent-dim'], ['--accent-ink', '--accent'],
+  ['--accent-ink', '--accent-2'], ['--code-inline-color', '--surface-2'],
+  ['--ok', '--surface-2'], ['--err', '--surface-2'], ['--err-soft', '--surface-2'], ['--pending', '--surface'],
+];
+for (const p of ['ambre', 'encre', 'foret']) {
+  await setState('light', p);
+  for (const [label, c] of await contrasts(LIGHT_PAIRS)) check(`clair/${p} : ${label} = ${c.toFixed(2)} (≥ 4,5)`, c >= 4.5);
+  await setState('dark', p);
+  for (const [label, c] of await contrasts([['--text-2', '--surface'], ['--text-2', '--surface-3']])) check(`sombre/${p} : ${label} = ${c.toFixed(2)} (≥ 4,5)`, c >= 4.5);
+}
+await setState('light', 'ambre');
+const tiers = await readTokens(['--bg', '--surface', '--surface-2', '--surface-3', '--surface-4']);
+check('clair : les cinq paliers de fond sont distincts (survol visible au-dessus de --surface-3)',
+      new Set(Object.values(tiers)).size === 5);
 
 // ── 2. Les palettes changent fonds ET accent ────────────────────────────────
 console.log('\n── 2. Les trois palettes se distinguent ──');
@@ -150,7 +200,7 @@ const brandColors = async (mode) => {
 };
 for (const mode of ['dark', 'light']) {
   const b = await brandColors(mode);
-  const ref = mode === 'dark' ? '#ff7a45' : '#e05f1c';
+  const ref = mode === 'dark' ? '#ff7a45' : '#e05f1c';   // --brand, distinct de l'accent clair depuis BB-1
   for (const where of ['sidebar', 'topbar']) {
     const vals = ['ambre', 'encre', 'foret'].map(p => b[p][where]);
     check(`${mode}/${where} : présent dans le DOM`, vals.every(v => v !== null));

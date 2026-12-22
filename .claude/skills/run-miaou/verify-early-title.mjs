@@ -386,9 +386,9 @@ const ui = await page.evaluate(() => {
   };
   openSettings();
   const early = document.getElementById('set-early-title');
-  early.checked = true;  updateSettingsDirty();
+  early.checked = true;  early.dispatchEvent(new Event('change', { bubbles: true }));
   const on = read();
-  early.checked = false; updateSettingsDirty();
+  early.checked = false; early.dispatchEvent(new Event('change', { bubbles: true }));
   const off = read();
   return { on, off };
 });
@@ -408,23 +408,20 @@ check('12e. précoce ON : pleine opacité (la ligne n\'est pas grisée à tort)'
   JSON.stringify(ui.on));
 
 // Capture des DEUX états côte à côte, drawer ouvert et déroulé sur la catégorie
-// « Mémoire » — prise AVANT le contrôle 13, qui referme le drawer en
-// enregistrant. Cadrée sur la ligne, pas sur la page : un plein écran ne
+// « Mémoire » . Cadrée sur la ligne, pas sur la page : un plein écran ne
 // montrerait pas l'écart d'opacité.
 for (const early of [true, false]) {
   await page.evaluate((e) => {
-    openSettings();
-    const cb = document.getElementById('set-retitle-after-reply');
-    const cat = cb.closest('.set-cat');
-    if (cat && !cat.classList.contains('open')) cat.querySelector('.set-cat-head').click();
-    document.getElementById('set-early-title').checked = e;
-    updateSettingsDirty();
+    openSettings('conversation');
+    const cb = document.getElementById('set-early-title');
+    cb.checked = e;
+    cb.dispatchEvent(new Event('change', { bubbles: true }));
   }, early);
   await page.waitForTimeout(400);
   const row = await page.$('#set-retitle-after-reply');
   const box = await page.evaluate(() => {
-    const r = document.getElementById('set-early-title').closest('.field').getBoundingClientRect();
-    const r2 = document.getElementById('set-retitle-after-reply').closest('.field').getBoundingClientRect();
+    const r = document.getElementById('set-early-title').closest('.set-row').getBoundingClientRect();
+    const r2 = document.getElementById('set-retitle-after-reply').closest('.set-row').getBoundingClientRect();
     return { x: r.x - 12, y: r.y - 10, width: r.width + 24, height: (r2.bottom - r.top) + 20 };
   });
   if (row && box.height > 0) {
@@ -437,16 +434,19 @@ for (const early of [true, false]) {
 // base ressurgirait au ré-activage du précoce.
 const persisted = await page.evaluate(() => {
   const setBoth = (early, retitle) => {
-    document.getElementById('set-early-title').checked = early;
-    document.getElementById('set-retitle-after-reply').checked = retitle;
-    updateSettingsDirty();
-    onSaveSettings();
+    // Application immédiate : chaque case se persiste à son propre changement.
+    for (const [id, v] of [['set-early-title', early], ['set-retitle-after-reply', retitle]]) {
+      const cb = document.getElementById(id);
+      if (cb.disabled || cb.checked === v) continue;
+      cb.checked = v;
+      cb.dispatchEvent(new Event('change', { bubbles: true }));
+    }
     return JSON.parse(localStorage.getItem('miaou-settings')).retitleAfterReply;
   };
   const off = setBoth(true, false);          // décoché pendant que le précoce est actif
   const afterEarlyOff = setBoth(false, false); // puis on éteint le précoce
   document.getElementById('set-early-title').checked = true;  // et on le rallume
-  updateSettingsDirty();
+  document.getElementById('set-early-title').dispatchEvent(new Event('change', { bubbles: true }));
   const uiOnRelight = document.getElementById('set-retitle-after-reply').checked;
   return { off, afterEarlyOff, uiOnRelight };
 });

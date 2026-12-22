@@ -84,24 +84,18 @@ if (window.requestAnimationFrame) {
           Nouvelle
         </button>
       </div>
+      <!-- Espace actif : le changer (menu), ou ouvrir sa page (ligne du dessous). -->
       <div class="space-select" id="space-select">
         <button type="button" class="space-select-btn" id="space-select-btn" onclick="toggleSpaceMenu()" data-tip="Changer d'espace">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+          <span id="space-select-tile"></span>
           <span id="space-select-label">Général</span>
           <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
         </button>
+        <button type="button" class="space-open" id="space-open" onclick="openSpacePage()" data-tip="Ouvrir la page de l'espace">
+          <span id="space-open-label"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
+        </button>
         <div class="model-menu space-menu" id="space-menu"></div>
-      </div>
-      <div class="space-tabs" id="space-tabs">
-        <button type="button" class="space-tab-btn active" id="space-tab-conversations" onclick="selectSpaceTab('conversations')" data-tip="Conversations">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
-        </button>
-        <button type="button" class="space-tab-btn" id="space-tab-files" onclick="selectSpaceTab('files')" data-tip="Fichiers">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>
-        </button>
-        <button type="button" class="space-tab-btn" id="space-tab-memories" onclick="selectSpaceTab('memories')" data-tip="Souvenirs">
-          <svg viewBox="0 0 24 24" fill="currentColor" stroke="none"><path d="M12 2 9.2 8.6 2 9.3l5.5 4.7L5.8 21 12 17.3 18.2 21l-1.7-7 5.5-4.7-7.2-.7Z"/></svg>
-        </button>
       </div>
       <div class="sidebar-search" id="sidebar-search">
         <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
@@ -109,28 +103,6 @@ if (window.requestAnimationFrame) {
         <button class="search-clear" id="search-clear" data-tip="Effacer" onclick="clearConvSearch()">×</button>
       </div>
       <div class="conv-list" id="conv-list"></div>
-
-      <div class="space-side-panel" id="space-files-panel" hidden
-           ondragover="onSpaceFilesDragOver(event)" ondragleave="onSpaceFilesDragLeave(event)" ondrop="onSpaceFilesDrop(event)">
-        <input type="file" id="space-file-input" multiple hidden onchange="onSpaceFilesSelected(this)">
-        <button class="drawer-btn" onclick="onSpaceFilesUploadClick()">Ajouter un fichier</button>
-        <div class="cfg-err" id="space-files-error" hidden></div>
-        <div class="library-toolbar" id="library-toolbar" hidden>
-          <div class="library-sort" role="group" aria-label="Trier les fichiers">
-            <button type="button" class="library-sort-btn" id="library-sort-name" onclick="onLibrarySortClick('name')">Nom<span class="sort-dir"></span></button>
-            <button type="button" class="library-sort-btn" id="library-sort-date" onclick="onLibrarySortClick('date')">Date<span class="sort-dir"></span></button>
-            <button type="button" class="library-sort-btn" id="library-sort-size" onclick="onLibrarySortClick('size')">Taille<span class="sort-dir"></span></button>
-          </div>
-          <button type="button" class="library-concise-btn" id="library-concise-btn" onclick="onLibraryConciseToggle()" data-tip="Vue concise" aria-pressed="false">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>
-          </button>
-        </div>
-        <div class="mem-list" id="space-files-list"></div>
-      </div>
-
-      <div class="space-side-panel" id="space-memories-panel" hidden>
-        <div class="mem-list" id="space-memory-list"></div>
-      </div>
 
       <div class="banner move-bar" id="move-bar"></div>
     </div>
@@ -208,9 +180,25 @@ if (window.requestAnimationFrame) {
              permanence se confondraient. Masquee quand tout va bien. -->
         <button class="agent-count auth-pending" id="auth-pending" hidden onclick="onAuthPendingClick()"><span class="auth-pending-dot"></span><span id="auth-pending-label"></span></button>
         <span class="model-pill"><span class="dot" id="conn-dot"></span><span id="model-label">modèle</span></span>
-        <button class="icon-btn" onclick="openSettings()" data-tip="Paramètres">
+        <button class="icon-btn dock-files-btn" id="dock-files-btn" onclick="toggleDock('files')" data-tip="Fichiers de l'espace" aria-pressed="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>
+        </button>
+        <button class="icon-btn" onclick="openSettings()" data-tip="Réglages">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
         </button>
+      </div>
+    </header>
+
+    <!-- Sous la topbar : la colonne de la conversation, et le volet ancré à sa
+         droite. `data-home` sur la colonne (space-page.js) : accueil épuré,
+         page de l'Espace, ou rien quand un fil est affiché. -->
+    <div class="work">
+    <div class="chat-col" id="chat-col">
+    <header class="space-head" id="space-head">
+      <span id="space-page-tile"></span>
+      <div class="space-head-text">
+        <h1 class="space-name" id="space-name" contenteditable="false" spellcheck="false" aria-label="Nom de l'espace"></h1>
+        <p id="space-counts"></p>
       </div>
     </header>
 
@@ -383,7 +371,7 @@ if (window.requestAnimationFrame) {
               </button>
               <div class="model-menu" id="composer-reasoning-menu"></div>
             </div>
-            <button type="button" class="ctx-counter" id="ctx-counter" onclick="openContextInspector()" data-tip="Inspecteur de contexte">
+            <button type="button" class="ctx-counter" id="ctx-counter" onclick="toggleDock('ctx')" data-tip="Inspecteur de contexte" aria-pressed="false">
               <!-- Glyphe de compaction (lot AE) : signale le seuil de 50 % par la
                    FORME, la couleur restant réservée aux états de saturation
                    (warn 80 %, over 100 %). Deux grammaires distinctes pour deux
@@ -407,7 +395,7 @@ if (window.requestAnimationFrame) {
              (grille à trois pistes, les deux latérales de même largeur), le
              contrôle de largeur occupe la piste de droite. -->
         <div class="composer-foot">
-          <div class="composer-hint"><kbd>Entrée</kbd> pour envoyer<span class="inline-sep">·</span><kbd>Maj+Entrée</kbd> nouvelle ligne<span id="composer-hint-skill" hidden><span class="inline-sep">·</span><kbd>/</kbd> <span class="composer-hint-slash-label">pour une commande</span></span><span class="inline-sep">·</span><kbd id="composer-hint-cmdk-key">Ctrl+K</kbd> palette de commandes</div>
+          <button type="button" class="composer-hint" id="composer-hint" onclick="onHideComposerHint()" data-tip="Masquer cette ligne"><kbd>Entrée</kbd> pour envoyer<span class="inline-sep">·</span><kbd>Maj+Entrée</kbd> nouvelle ligne<span id="composer-hint-skill" hidden><span class="inline-sep">·</span><kbd>/</kbd> <span class="composer-hint-slash-label">pour une commande</span></span><span class="inline-sep">·</span><kbd id="composer-hint-cmdk-key">Ctrl+K</kbd> palette de commandes</button>
           <!-- Segmented control « – / + » : même gabarit que les onglets
                d'espace (sidebar.css), en plus petit. -->
           <div class="col-width-ctl">
@@ -422,398 +410,626 @@ if (window.requestAnimationFrame) {
       </div>
     </div>
 
+    <!-- Astuce de l'accueil épuré (renderDidYouKnow, ui.js). -->
+    <div class="home-tip" id="home-tip"></div>
+
+    <!-- Contenu de l'Espace, sous la zone de saisie de sa page. -->
+    <section class="space-body" id="space-body" aria-label="Contenu de l'espace">
+      <div class="space-tabs" role="tablist" onkeydown="onSpaceTabKey(event)">
+        <button type="button" role="tab" class="space-tab" id="space-tab-files" aria-controls="space-panel-files" onclick="selectSpaceTab('files')">Fichiers<em></em></button>
+        <button type="button" role="tab" class="space-tab" id="space-tab-memories" aria-controls="space-panel-memories" onclick="selectSpaceTab('memories')">Souvenirs<em></em></button>
+        <button type="button" role="tab" class="space-tab" id="space-tab-summaries" aria-controls="space-panel-summaries" onclick="selectSpaceTab('summaries')">Résumés<em></em></button>
+        <button type="button" role="tab" class="space-tab" id="space-tab-instructions" aria-controls="space-panel-instructions" onclick="selectSpaceTab('instructions')">Instructions</button>
+        <button type="button" role="tab" class="space-tab" id="space-tab-settings" aria-controls="space-panel-settings" onclick="selectSpaceTab('settings')">Réglages</button>
+      </div>
+      <!-- Bibliothèque : panneau UNIQUE, logé ici ou dans le volet (syncDock). -->
+      <div class="space-panel" id="space-panel-files" role="tabpanel">
+        <div class="space-files-panel" id="space-files-panel"
+             ondragover="onSpaceFilesDragOver(event)" ondragleave="onSpaceFilesDragLeave(event)" ondrop="onSpaceFilesDrop(event)">
+          <input type="file" id="space-file-input" multiple hidden onchange="onSpaceFilesSelected(this)">
+          <div class="library-toolbar" id="library-toolbar">
+            <label class="set-search library-filter">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+              <input type="text" id="library-filter" placeholder="Filtrer" aria-label="Filtrer les fichiers" spellcheck="false" autocomplete="off" oninput="applyLibraryFilter()">
+            </label>
+            <div class="library-sort" role="group" aria-label="Trier les fichiers">
+              <button type="button" class="library-sort-btn" id="library-sort-name" onclick="onLibrarySortClick('name')">Nom<span class="sort-dir"></span></button>
+              <button type="button" class="library-sort-btn" id="library-sort-date" onclick="onLibrarySortClick('date')">Date<span class="sort-dir"></span></button>
+              <button type="button" class="library-sort-btn" id="library-sort-size" onclick="onLibrarySortClick('size')">Taille<span class="sort-dir"></span></button>
+            </div>
+            <button type="button" class="library-concise-btn" id="library-concise-btn" onclick="onLibraryConciseToggle()" data-tip="Vue concise" aria-pressed="false">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 20 5-5 5 5"/><path d="m7 4 5 5 5-5"/></svg>
+            </button>
+            <button type="button" class="drawer-btn library-add" onclick="onSpaceFilesUploadClick()" data-tip="Ajouter un fichier">Ajouter</button>
+          </div>
+          <div class="cfg-err" id="space-files-error" hidden></div>
+          <div class="mem-list" id="space-files-list"></div>
+          <p class="hint" id="library-filter-empty" hidden>Aucun fichier ne correspond.</p>
+          <div class="space-files-drop" id="space-files-drop"></div>
+        </div>
+      </div>
+      <div class="space-panel" id="space-panel-memories" role="tabpanel" hidden>
+        <span class="hint">Retenus pour cet espace seulement. Les souvenirs du profil, valables partout, sont dans <button type="button" class="link-btn" onclick="openMemoryDrawer()">Réglages, Mémoire</button>.</span>
+        <div class="mem-list" id="space-memory-list"></div>
+      </div>
+      <div class="space-panel" id="space-panel-summaries" role="tabpanel" hidden>
+        <span class="hint">Repris quand un sujet proche revient. Supprimer un résumé ne touche jamais à la conversation, et se défait.</span>
+        <div class="mem-list" id="summary-list"></div>
+      </div>
+      <div class="space-panel" id="space-panel-instructions" role="tabpanel" hidden>
+        <div class="field">
+          <span class="hint">Envoyées au modèle dans chaque conversation de cet espace, après le prompt utilisateur.</span>
+          <textarea id="space-instructions-input" rows="9" aria-label="Instructions de l'espace" placeholder="Optionnel" oninput="onSpaceInstructionsInput()"></textarea>
+          <div class="set-savebar" id="space-savebar">
+            <span>Modifications non enregistrées</span>
+            <button type="button" class="btn-ghost" onclick="onCancelSpaceInstructions()">Annuler</button>
+            <button type="button" class="btn-primary" id="space-instructions-save" onclick="onSaveSpaceInstructions()">Enregistrer</button>
+          </div>
+        </div>
+        <div class="set-row check-row">
+          <div class="label-col">
+            <label id="space-user-prompt-label">Inclure le prompt utilisateur</label>
+            <span class="hint" id="space-user-prompt-hint"></span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="space-user-prompt-input" aria-labelledby="space-user-prompt-label" checked onchange="onToggleSpaceUserPrompt()">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
+      </div>
+      <div class="space-panel" id="space-panel-settings" role="tabpanel" hidden>
+        <div class="set-row check-row">
+          <div class="label-col">
+            <label>Écriture dans la bibliothèque</label>
+            <span class="hint" id="space-lib-mode-hint"></span>
+          </div>
+          <div class="seg-group" id="space-lib-mode">
+            <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('mode', 'read-only')">Lecture seule</button>
+            <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('mode', 'ask')">Demander</button>
+            <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('mode', 'accept-edits')">Fichiers libres</button>
+          </div>
+        </div>
+        <div class="set-row check-row">
+          <div class="label-col">
+            <label>Ne jamais dépasser</label>
+            <span class="hint">Aucune conversation de cet espace ne va au-delà, même si elle le choisit.</span>
+          </div>
+          <div class="seg-group" id="space-lib-max">
+            <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('max', 'read-only')">Lecture seule</button>
+            <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('max', 'ask')">Demander</button>
+            <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('max', 'accept-edits')">Fichiers libres</button>
+          </div>
+        </div>
+        <div class="set-row check-row">
+          <div class="label-col">
+            <label>Couleur</label>
+            <span class="hint">Repère dans la barre latérale, le menu et cette page.</span>
+          </div>
+          <div class="space-hues" id="space-hues" role="group" aria-label="Couleur de l'espace"></div>
+        </div>
+        <div class="set-row check-row" id="space-delete-row">
+          <div class="label-col">
+            <label>Supprimer l'espace</label>
+            <span class="hint" id="space-delete-hint"></span>
+          </div>
+          <button type="button" class="drawer-btn danger" id="space-delete-btn" onclick="onDeleteSpace()">Supprimer…</button>
+        </div>
+      </div>
+    </section>
+    </div>
+
+    <!-- ═══ Volet ancré (dock.js) ═══ -->
+    <aside class="dock" id="dock" aria-label="Volet">
+      <div class="dock-resizer" id="dock-resizer" data-tip="Redimensionner"></div>
+      <div class="dock-in">
+        <div class="dock-head">
+          <div class="dock-tabs" role="tablist">
+            <button type="button" role="tab" class="dock-tab" id="dock-tab-ctx" data-tab="ctx" aria-controls="dock-ctx" onclick="selectDockTab('ctx')">Contexte</button>
+            <button type="button" role="tab" class="dock-tab" id="dock-tab-files" data-tab="files" aria-controls="dock-files" onclick="selectDockTab('files')">Fichiers</button>
+            <button type="button" role="tab" class="dock-tab" id="dock-tab-call" data-tab="call" aria-controls="inspect-body" onclick="selectDockTab('call')" hidden>Appel</button>
+          </div>
+          <button type="button" class="icon-btn" onclick="closeDock()" aria-label="Fermer le volet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+          </button>
+        </div>
+        <div class="dock-body drawer-body" id="dock-ctx" data-tab="ctx" role="tabpanel" hidden>
+          <!-- Filtre du contexte (context-filter.js) : affiché mode actif seulement. -->
+          <div class="ctx-filter-warn" id="ctx-filter-warn" role="note" hidden>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
+            <div>
+              <strong>Filtre du contexte actif, aux risques et périls de l'utilisateur</strong>
+              <p>Décocher une section la retire de tout ce qui est envoyé au modèle. L'application compte sur ces textes : sans eux, le modèle peut mal utiliser ses outils, ignorer des consignes ou inventer. Le réglage ne vaut que pour cette conversation.</p>
+              <p class="ctx-filter-note" id="ctx-filter-note" hidden></p>
+            </div>
+          </div>
+          <span class="hint" id="ctx-source-hint"></span>
+          <div class="ctx-bar" id="ctx-bar"></div>
+          <div class="ctx-bar ctx-bar-cache" id="ctx-bar-cache" hidden></div>
+          <table class="ctx-table" id="ctx-table"><tbody id="ctx-table-body"></tbody></table>
+          <!-- Fenêtre de contexte retenue et sa source (lot AF), après le détail
+               des catégories et avant les gestes d'allègement : mesurée, saisie,
+               déclarée ou défaut de build. Peuplée par renderContextInspector. -->
+          <!-- Les deux lignes du modèle forment un bloc : regroupées pour se suivre
+               de près, sans l'espacement qui sépare les blocs du volet. -->
+          <div class="ctx-model-lines">
+            <span class="hint" id="ctx-window-hint"></span>
+            <!-- Capacités déclarées du modèle actif (lot AF). Peuplée par
+                 renderContextInspector. -->
+            <span class="hint" id="ctx-caps-hint"></span>
+          </div>
+          <!-- Affordance d'évacuation des résultats d'outils volumineux. Placée
+               AVANT la compaction : les deux gestes allègent le contexte, rangés
+               par coût croissant — celui-ci n'appelle pas le modèle et ne coupe
+               rien, les résultats restent rouvrables par leur handle. Grisée quand
+               il n'y a aucun résultat éligible (syncEvacuateAffordance, ui.js). -->
+          <div class="ctx-compact" id="ctx-evacuate">
+            <button type="button" class="ctx-compact-btn" id="ctx-evacuate-btn" onclick="onEvacuateToolResults()">
+              <!-- Le bac du glyphe « télécharger », mais la flèche REMONTE et
+                   s'échappe par la droite (coude à 90°) : le contenu SORT du
+                   contexte. Distinct du download (flèche descendante, pointe en
+                   bas) et de l'upload (flèche montante droite, pointe en haut) —
+                   souvenir icon-vocabulary, une métaphore = un usage. Le geste ne
+                   transfère rien : il remplace un contenu volumineux par une
+                   référence, que le modèle peut rouvrir. -->
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M12 18V7a2 2 0 0 1 2-2h6"/><polyline points="17 2 20 5 17 8"/></svg>
+              <span>Évacuer les résultats d'outils</span>
+            </button>
+            <span class="hint" id="ctx-evacuate-hint"></span>
+          </div>
+          <!-- Affordance de compaction (lot AE) : mise en avant au-delà de
+               CONTEXT_COMPACTION_HINT_RATIO, et grisée dans le SEUL cas où rien ne
+               se lèvera tout seul — pas assez de matière (hasCompactableSubstance).
+               Les bornes AE-7, elles, laissent le bouton cliquable : ce sont des
+               attentes, et le refus nomme la sienne. Peuplée par
+               syncCompactionAffordance (ui.js). -->
+          <div class="ctx-compact" id="ctx-compact">
+            <button type="button" class="ctx-compact-btn" id="ctx-compact-btn" onclick="onCompactContext()">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 12h18"/></svg>
+              <span>Compacter le contexte</span>
+            </button>
+            <span class="hint" id="ctx-compact-hint"></span>
+          </div>
+        </div>
+        <div class="dock-body" id="dock-files" data-tab="files" role="tabpanel" hidden></div>
+        <!-- Détail complet d'UN appel d'outil, ouvert depuis la loupe d'un ack.
+             Corps rempli par renderToolInspector (acks.js) ; volets empilés,
+             jamais des onglets. -->
+        <div class="dock-body drawer-body inspect-body" id="inspect-body" data-tab="call" role="tabpanel" hidden></div>
+      </div>
+    </aside>
+    </div>
+
   </div>
 
-  <!-- ═══ Settings drawer ═══ -->
-  <div class="backdrop" id="backdrop" onclick="closeSettings()"></div>
-  <div class="drawer drawer-mid" id="drawer">
-    <div class="drawer-head">
-      <h2>Paramètres</h2>
-      <button class="icon-btn" onclick="closeSettings()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-
-      <div class="set-cat">
-        <div data-cat="connexion" class="set-cat-head open" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M7 3a1 1 0 0 1 2 0v6H7V3zm8 0a1 1 0 0 1 2 0v6h-2V3zM6 8h12a1 1 0 0 1 1 1v2a7 7 0 0 1-6 6.93V21a1 1 0 1 1-2 0v-3.07A7 7 0 0 1 5 11V9a1 1 0 0 1 1-1z"/></svg></span>
-          <span class="set-cat-label">Connexion</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body open settled">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <label>Serveur actif</label>
-        <div class="active-api-server-name" id="active-api-server-name">Aucun serveur configuré</div>
-        <div class="hint" id="active-api-server-url"></div>
-        <div class="btn-row">
-          <button class="btn-ghost" onclick="openApiServers()">Gérer les serveurs API</button>
-          <button class="btn-ghost" onclick="openUsageStats()">Statistiques d'usage</button>
-        </div>
+  <!-- ═══ Réglages ═══ Modale maison et non `<dialog>` : toasts, infobulles et
+       visionneuse d'images vivent sur body et passeraient SOUS le top layer. Le
+       reste de la page est rendu `inert` à l'ouverture (settings.js). Une page
+       par sujet, jamais un second voile : ce qui s'ouvrait par-dessus est une
+       page, ou une sous-page avec retour (lecture d'une skill MCP). Chaque
+       page garde la classe `drawer-body`, corps commun à tiroirs et modale. -->
+  <div class="backdrop" id="settings-backdrop" onclick="closeSettings()"></div>
+  <div class="settings" id="settings" role="dialog" aria-modal="true" aria-label="Réglages" tabindex="-1">
+    <nav class="set-nav" aria-label="Pages des réglages" onkeydown="onSettingsNavKey(event)">
+      <button type="button" class="icon-btn set-nav-close" onclick="closeSettings()" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      <label class="set-search">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="set-search-input" placeholder="Chercher un réglage" aria-label="Chercher un réglage" spellcheck="false" autocomplete="off" oninput="onSettingsSearch()">
+      </label>
+      <div class="set-nav-results" id="set-nav-results" hidden></div>
+      <div class="set-nav-list" id="set-nav-list">
+        <h4>MIAOU</h4>
+        <button type="button" class="set-nav-btn" data-page="apparence" onclick="onSettingsNav('apparence')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 1 0 0 18c2 0 1-2 2-3s5 0 6-3c1-6-3-12-8-12zM8 10h.01M12 7h.01M16 10h.01"/></svg><span>Apparence</span></button>
+        <button type="button" class="set-nav-btn" data-page="conversation" onclick="onSettingsNav('conversation')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v11H9l-5 4z"/></svg><span>Conversation</span></button>
+        <button type="button" class="set-nav-btn" data-page="instructions" onclick="onSettingsNav('instructions')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6h14M5 11h14M5 16h8"/></svg><span>Instructions</span><span class="set-nav-dot" id="set-nav-dot-instructions" data-tip="Modifications non enregistrées" hidden></span></button>
+        <button type="button" class="set-nav-btn" data-page="memoire" onclick="onSettingsNav('memoire')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4h12v16l-6-4-6 4z"/></svg><span>Mémoire</span></button>
+        <h4>Modèle et outils</h4>
+        <button type="button" class="set-nav-btn" data-page="modeles" onclick="onSettingsNav('modeles')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4"/></svg><span>Modèles</span></button>
+        <button type="button" class="set-nav-btn" data-page="mcp" onclick="onSettingsNav('mcp')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 3v5M15 3v5M6 8h12v3a6 6 0 0 1-12 0zM12 17v4"/></svg><span>Serveurs MCP</span><span class="set-nav-dot" id="set-nav-dot-mcp" hidden></span></button>
+        <button type="button" class="set-nav-btn" data-page="skills" onclick="onSettingsNav('skills')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg><span>Skills</span></button>
+        <button type="button" class="set-nav-btn" data-page="outils" onclick="onSettingsNav('outils')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/></svg><span>Outils</span></button>
+        <h4>Ce navigateur</h4>
+        <button type="button" class="set-nav-btn" data-page="usage" onclick="onSettingsNav('usage')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20h16"/><path d="M7 16v-5"/><path d="M12 16V6"/><path d="M17 16v-8"/></svg><span>Consommation</span></button>
+        <button type="button" class="set-nav-btn" data-page="donnees" onclick="onSettingsNav('donnees')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6c0-4 14-4 14 0v12c0 4-14 4-14 0zM5 6c0 4 14 4 14 0M5 12c0 4 14 4 14 0"/></svg><span>Données</span></button>
+        <button type="button" class="set-nav-btn" data-page="application" onclick="onSettingsNav('application')"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4zM4 9h16"/></svg><span>Application</span></button>
       </div>
+    </nav>
+    <section class="set-pane">
+      <div class="set-head">
+        <button type="button" class="icon-btn set-back" onclick="onSettingsBack()" aria-label="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 18 9 12 15 6"/></svg></button>
+        <h2 id="settings-title">Réglages</h2>
+        <button type="button" class="icon-btn set-close" onclick="closeSettings()" aria-label="Fermer"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg></button>
+      </div>
+      <div class="set-page drawer-body" id="set-page-apparence" data-page="apparence" data-words="thème couleurs polices" data-heading="Apparence" hidden>
+        <section class="set-group">
+          <h3>Luminosité</h3>
+          <div class="looks" id="theme-mode">
+            <button type="button" class="seg look" data-mode="light" onclick="selectTheme('light')"><span class="look-pv" style="background:#f8f8fa" aria-hidden="true"><i style="width:42%;background:#b64008"></i><i style="width:86%;background:#c9ccd3"></i><i style="width:64%;background:#c9ccd3"></i></span>Clair</button>
+            <button type="button" class="seg look" data-mode="dark" onclick="selectTheme('dark')"><span class="look-pv" style="background:#0b0c0e" aria-hidden="true"><i style="width:42%;background:#ff7a45"></i><i style="width:86%;background:#2c313b"></i><i style="width:64%;background:#2c313b"></i></span>Sombre</button>
+            <button type="button" class="seg look" data-mode="system" onclick="selectTheme('system')"><span class="look-pv" style="background:linear-gradient(105deg,#f8f8fa 50%,#0b0c0e 50%)" aria-hidden="true"><i style="width:42%;background:#e05f1c"></i><i style="width:86%;background:#8d8a83"></i><i style="width:64%;background:#8d8a83"></i></span>Système</button>
           </div>
-        </div>
-      </div>
-
-      <div class="set-cat">
-        <div data-cat="modele" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M8 2h2v3h4V2h2v3h.5A2.5 2.5 0 0 1 19 7.5V8h3v2h-3v4h3v2h-3v.5a2.5 2.5 0 0 1-2.5 2.5H16v3h-2v-3h-4v3H8v-3h-.5A2.5 2.5 0 0 1 5 16.5V16H2v-2h3v-4H2V8h3v-.5A2.5 2.5 0 0 1 7.5 5H8V2zm2 7a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-4a1 1 0 0 0-1-1h-4z"/></svg></span>
-          <span class="set-cat-label">Modèle &amp; raisonnement</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <span class="hint">Le modèle par défaut se règle par serveur, dans « Gérer les serveurs API » (catégorie Connexion).</span>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Sélecteur serveur/modèle dans le composer</label>
-            <span class="hint">Permet de changer de modèle, y compris sur un autre serveur API. Masqué par défaut. Masqué, chaque conversation suit le modèle par défaut du serveur actif ; les choix faits reprennent effet quand on le réaffiche.</span>
+          <span class="hint" id="theme-hint"></span>
+        </section>
+        <section class="set-group">
+          <h3>Palette</h3>
+          <div class="looks" id="palette-mode">
+            <button type="button" class="seg look" data-mode="ambre" onclick="selectPalette('ambre')"><span class="look-pv" style="background:#ff7a45" aria-hidden="true"></span>Ambre</button>
+            <button type="button" class="seg look" data-mode="encre" onclick="selectPalette('encre')"><span class="look-pv" style="background:#4f92f8" aria-hidden="true"></span>Encre</button>
+            <button type="button" class="seg look" data-mode="foret" onclick="selectPalette('foret')"><span class="look-pv" style="background:#3fbf8f" aria-hidden="true"></span>Forêt</button>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-modelselector">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Niveau de raisonnement par défaut</label>
-            <span class="hint">Ajoute <code>reasoning_effort</code> aux requêtes API. «&nbsp;défaut&nbsp;» n'envoie aucun paramètre. Un niveau que le modèle utilisé déclare ne pas accepter n'est pas envoyé.
+          <span class="hint" id="palette-hint"></span>
+        </section>
+        <section class="set-group">
+          <h3>Fontes</h3>
+          <div class="looks" id="fonts-mode">
+            <button type="button" class="seg look" data-mode="graphite" onclick="selectFonts('graphite')"><span class="look-pv is-type" style="font-family:'Hanken Grotesk',sans-serif" aria-hidden="true">Ag <span style="font-family:'JetBrains Mono',monospace">{ }</span></span>Graphite</button>
+            <button type="button" class="seg look" data-mode="atelier" onclick="selectFonts('atelier')"><span class="look-pv is-type" style="font-family:'Source Sans 3',sans-serif" aria-hidden="true">Ag <span style="font-family:'Source Code Pro',monospace">{ }</span></span>Atelier</button>
+            <button type="button" class="seg look" data-mode="chaleur" onclick="selectFonts('chaleur')"><span class="look-pv is-type" style="font-family:'Figtree',sans-serif" aria-hidden="true">Ag <span style="font-family:'Fira Code',monospace">{ }</span></span>Chaleur</button>
           </div>
-          <div class="pill-select is-compact" id="set-reasoning-select">
-            <button type="button" class="pill-select-btn" id="set-reasoning-btn" onclick="toggleSettingsReasoningMenu()">
-              <span id="set-reasoning-label">défaut</span>
-              <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
-            </button>
-            <div class="model-menu" id="set-reasoning-menu"></div>
+          <span class="hint" id="fonts-hint"></span>
+        </section>
+        <section class="set-group">
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Animations</label>
+              <span class="hint" id="motion-hint"></span>
+            </div>
+            <div class="seg-group" id="motion-mode">
+              <button type="button" class="seg" data-mode="normal" onclick="selectMotion('normal')">Normales</button>
+              <button type="button" class="seg" data-mode="reduced" onclick="selectMotion('reduced')">Réduites</button>
+              <button type="button" class="seg" data-mode="system" onclick="selectMotion('system')">Système</button>
+            </div>
           </div>
-          <input type="hidden" id="set-reasoning-effort" value="">
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Sélecteur de raisonnement dans le composer</label>
-            <span class="hint">Permet de changer le niveau par conversation. Masqué par défaut. Masqué, chaque conversation suit le niveau par défaut ; les choix faits reprennent effet quand on le réaffiche.</span>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-did-you-know-label">Astuce à l'accueil</label>
+              <span class="hint">Tirée de l'aide. Chaque astuce demande un appel au modèle.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-did-you-know" aria-labelledby="set-did-you-know-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-reasoningselector">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-conv-model-label">Modèle dans la liste des conversations</label>
+              <span class="hint">À côté de la date, celui de la dernière réponse.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Le nom complet et le serveur apparaissent au survol.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-conv-model" aria-labelledby="set-conv-model-label" onchange="onToggleConvModel()">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
           </div>
-        </div>
+        </section>
       </div>
-
-      <div class="set-cat">
-        <div data-cat="prompts" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M6 2h8l6 6v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2zm7 1.5V9h5.5L13 3.5zM8 13h8v1.6H8V13zm0 4h8v1.6H8V17z"/></svg></span>
-          <span class="set-cat-label">Prompts système</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
+      <div class="set-page drawer-body" id="set-page-conversation" data-page="conversation" data-words="composer affichage" data-heading="Conversation" hidden>
+        <section class="set-group">
+          <h3>Fil</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-pin-sent-message-label">Garder le message envoyé en haut</label>
+              <span class="hint">La réponse s'écrit dessous, sans faire défiler la vue.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Le bouton «&nbsp;aller tout en bas&nbsp;» apparaît quand elle dépasse l'écran.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-pin-sent-message" aria-labelledby="set-pin-sent-message-label" checked onchange="onTogglePinSentMessage()">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-merge-turns-label">Une seule bulle par réponse</label>
+              <span class="hint">Regroupe le texte et les appels d'outils d'une même réponse.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Copier, télécharger, régénérer et le raisonnement portent alors sur la réponse entière.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-merge-turns" aria-labelledby="set-merge-turns-label" checked onchange="onToggleMergeTurns()">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-wide-tables-label">Élargir les grands tableaux</label>
+              <span class="hint">Ils débordent de la colonne au lieu de se comprimer, dans le fil et dans les exports HTML.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-wide-tables" aria-labelledby="set-wide-tables-label" checked onchange="onToggleWideTables()">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-highlight-label">Coloration syntaxique</label>
+              <span class="hint">Dans les blocs de code. Les diffs gardent leurs couleurs.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-highlight" aria-labelledby="set-highlight-label" checked onchange="onToggleHighlight()">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </section>
+        <section class="set-group">
+          <h3>Sous la zone de saisie</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-modelselector-label">Choix du modèle</label>
+              <span class="hint">Changer de modèle, ou de serveur API, par conversation.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Masqué, chaque conversation suit le modèle par défaut du serveur actif. Les choix faits reprennent effet quand on le réaffiche.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-modelselector" aria-labelledby="set-modelselector-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-reasoningselector-label">Choix du raisonnement</label>
+              <span class="hint">Changer le niveau par conversation.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Masqué, chaque conversation suit le niveau par défaut. Les choix faits reprennent effet quand on le réaffiche.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-reasoningselector" aria-labelledby="set-reasoningselector-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-mcpselector-label">Choix des serveurs MCP</label>
+              <span class="hint">Couper un serveur par conversation.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Masqué, il ne coupe plus rien&nbsp;: tous les serveurs activés restent exposés au modèle. Les choix faits reprennent effet quand on le réaffiche.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-mcpselector" aria-labelledby="set-mcpselector-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-composer-hint-label">Rappel des raccourcis</label>
+              <span class="hint">Entrée, Maj+Entrée, / et la palette. Un clic sur la ligne la masque aussi.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-composer-hint" aria-labelledby="set-composer-hint-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </section>
+        <section class="set-group">
+          <h3>Titres</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-early-title-label">Titre dès l'envoi</label>
+              <span class="hint">Sans attendre la fin de l'échange.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-early-title" aria-labelledby="set-early-title-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-retitle-label"></label>
+              <span class="hint" id="set-retitle-hint"></span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-retitle-after-reply" aria-labelledby="set-retitle-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </section>
+      </div>
+      <div class="set-page drawer-body" id="set-page-instructions" data-page="instructions" data-words="prompt système utilisateur persona racine" data-heading="Instructions" hidden>
+        <div class="field">
+          <label for="set-system">Prompt utilisateur</label>
+          <span class="hint">Persona et préférences, envoyées après le prompt racine.</span>
+          <textarea id="set-system" rows="12" spellcheck="false" placeholder="Optionnel"></textarea>
+          <div class="set-savebar" id="set-system-savebar">
+            <span>Modifications non enregistrées</span>
+            <button type="button" class="btn-ghost" onclick="onCancelSystemPrompt()">Annuler</button>
+            <button type="button" class="btn-primary" id="set-system-save" onclick="onSaveSystemPrompt()">Enregistrer</button>
+          </div>
+          <span class="hint" id="set-system-spaces-hint"></span>
         </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
         <details class="root-prompt-details" id="root-prompt-details">
           <summary>Prompt système racine <span class="root-prompt-badge">non modifiable</span></summary>
           <div class="root-prompt-pre" id="root-prompt-pre"></div>
         </details>
       </div>
-      <div class="field">
-        <label>Prompt système utilisateur</label>
-        <textarea id="set-system" rows="10" spellcheck="false" placeholder="Optionnel"></textarea>
-        <span class="hint">Persona et préférences. Injecté après le prompt racine.</span>
-        <span class="hint" id="set-system-spaces-hint"></span>
-      </div>
+      <div class="set-page drawer-body" id="set-page-memoire" data-page="memoire" data-words="souvenirs profil résumés" data-heading="Mémoire" hidden>
+        <section class="set-group">
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Conversations passées</label>
+              <span class="hint" id="summary-injection-hint"></span>
+            </div>
+            <div class="seg-group" id="summary-injection-mode">
+              <button type="button" class="seg" data-mode="auto" onclick="selectSummaryInjectionMode('auto')">Auto</button>
+              <button type="button" class="seg" data-mode="propose" onclick="selectSummaryInjectionMode('propose')">Proposer</button>
+              <button type="button" class="seg" data-mode="never" onclick="selectSummaryInjectionMode('never')">Jamais</button>
+            </div>
           </div>
-        </div>
+        </section>
+        <section class="set-group">
+          <h3>Profil</h3>
+          <span class="hint">Souvenirs envoyés dans tous les espaces.</span>
+          <div class="mem-list" id="memory-list"></div>
+        </section>
+        <section class="set-group">
+          <h3>Par espace</h3>
+          <div class="space-rows" id="memory-spaces"></div>
+        </section>
       </div>
+      <div class="set-page drawer-body" id="set-page-modeles" data-page="modeles" data-words="serveur API clef url backend connexion fenêtre de contexte vision température" data-heading="Modèles" hidden>
+        <div class="set-page-top">
+          <div class="set-page-lead"><span class="hint">Chaque serveur API a son adresse, sa clef et son modèle par défaut.</span>
+              <details class="set-more"><summary>Précisions</summary><p>MIAOU se reconnecte au dernier serveur actif utilisé.</p></details></div>
+          <button type="button" class="btn-ghost cfg-add-btn" onclick="addApiServerCard()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Ajouter un serveur</button>
+        </div>
+        <div class="cfg-list" id="api-list"></div>
+        <section class="set-group">
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Raisonnement par défaut</label>
+              <span class="hint">Transmis si le modèle l'accepte.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Ajoute <code>reasoning_effort</code> aux requêtes. «&nbsp;défaut&nbsp;» n'envoie rien. Un niveau que le modèle déclare ne pas accepter n'est pas envoyé.</p></details>
+            </div>
+            <div class="pill-select is-compact" id="set-reasoning-select">
+              <button type="button" class="pill-select-btn" id="set-reasoning-btn" onclick="toggleSettingsReasoningMenu()">
+                <span id="set-reasoning-label">défaut</span>
+                <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+              </button>
+              <div class="model-menu" id="set-reasoning-menu"></div>
+            </div>
+            <input type="hidden" id="set-reasoning-effort" value="">
+          </div>
+        </section>
+      </div>
+      <div class="set-page drawer-body" id="set-page-mcp" data-page="mcp" data-words="outils distants proxy jeton mise à jour redémarrer url" data-heading="Serveurs MCP" hidden>
+        <div class="set-page-top">
+          <div class="set-page-lead"><span class="hint">Leurs outils s'ajoutent à ceux de MIAOU, préfixés par le nom du serveur.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Un serveur injoignable n'expose aucun outil, sans bloquer les autres&nbsp;; il est signalé en haut à droite et retenté au retour dans MIAOU. La mise à jour et le redémarrage à la demande apparaissent sur la fiche d'un proxy de miaou-mcp-servers, si ses options <code>self_update</code> et <code>lifecycle</code> le permettent.</p></details></div>
+          <button type="button" class="btn-ghost cfg-add-btn" onclick="addMcpServerCard()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Ajouter un serveur</button>
+        </div>
+        <div class="cfg-list" id="mcp-list"></div>
+      </div>
+      <div class="set-page drawer-body" id="set-page-skills" data-page="skills" data-words="slash commande consignes import" data-heading="Skills" hidden ondragover="onSkillsDragOver(event)" ondragleave="onSkillsDragLeave(event)" ondrop="onSkillsDrop(event)" onpaste="onSkillsDrawerPaste(event)">
+        <div class="set-page-top">
+          <div class="set-page-lead"><span class="hint">Consignes réutilisables. Taper <code>/slug</code> dans le message, ou laisser le modèle les trouver.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Une skill est un fragment d'instructions Markdown, injecté tel quel dans le message. Désactivée, elle n'est ni invocable ni visible du modèle. Un fichier .md déposé ou collé ici est importé.</p></details></div>
+          <button type="button" class="btn-ghost cfg-add-btn" onclick="addSkillCard()"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>Nouvelle skill</button>
+        </div>
+        <div class="cfg-list" id="skill-list"></div>
+      </div>
+      <div class="set-page drawer-body" id="set-page-outils" data-page="outils" data-words="fonctions exposées" data-heading="Outils" hidden>
+        <section class="set-group">
+          <h3>Traces</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-intent-tracing-label">Décrire les appels en langage naturel</label>
+              <span class="hint">Demande au modèle de décrire chaque appel.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-intent-tracing" aria-labelledby="set-intent-tracing-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-tool-steps-label">Nommer le but des appels</label>
+              <span class="hint">Une courte requête au modèle par tour d'outils.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-tool-steps" aria-labelledby="set-tool-steps-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </section>
+        <section class="set-group">
+          <h3>Bibliothèque de fichiers</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-describe-files-label">Décrire les fichiers ajoutés</label>
+              <span class="hint">Une description est générée à l'ajout dans la bibliothèque d'un espace.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-describe-files" aria-labelledby="set-describe-files-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-library-manifest-label">Envoyer la liste des fichiers</label>
+              <span class="hint">À chaque message. Sinon, le modèle la demande quand il en a besoin.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Désactivé, le modèle apprend seulement le nombre de fichiers de l'espace&nbsp;: moins de contexte consommé.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-library-manifest" aria-labelledby="set-library-manifest-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+        </section>
+        <section class="set-group">
+          <h3>Outils exposés au modèle</h3>
+          <span class="hint">Déclarés à chaque conversation. Le modèle les appelle librement.</span>
+          <div class="tool-list" id="tools-list"></div>
+        </section>
+      </div>
+      <div class="set-page drawer-body" id="set-page-usage" data-page="usage" data-words="statistiques tokens usage" data-heading="Consommation" hidden>
+        <div class="set-page-top">
+          <div class="set-page-lead"><span class="hint">Tokens consommés par les appels au modèle, d'après les compteurs de chaque serveur.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Conversations, agents, titrage, résumés, descriptions de fichiers… Chiffres tenus dans ce navigateur.</p></details></div>
 
-      <div class="set-cat">
-        <div data-cat="apparence" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><mask id="set-cat-palette-wells"><rect width="24" height="24" fill="white"/><circle cx="8" cy="9" r="1.6" fill="black"/><circle cx="13.5" cy="7.5" r="1.6" fill="black"/><circle cx="16.8" cy="11.5" r="1.6" fill="black"/></mask><path mask="url(#set-cat-palette-wells)" d="M12 3a9 9 0 1 0 0 18c1.6 0 2.2-1.1 1.6-2.2-.5-.9-.3-1.9.7-2.3.3-.1.6-.2 1-.2h2.2A3.5 3.5 0 0 0 21 12.8C20.9 7.4 16.9 3 12 3z"/></svg></span>
-          <span class="set-cat-label">Apparence</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <label>Thème</label>
-        <div class="seg-group" id="theme-mode">
-          <button type="button" class="seg" data-mode="light"  onclick="selectTheme('light')">Clair</button>
-          <button type="button" class="seg" data-mode="dark"   onclick="selectTheme('dark')">Sombre</button>
-          <button type="button" class="seg" data-mode="system" onclick="selectTheme('system')">Système</button>
-        </div>
-        <span class="hint" id="theme-hint"></span>
+        <div class="usage-filters" id="usage-filters"></div>
+        <div class="usage-body" id="usage-body"></div>
       </div>
-      <div class="field">
-        <label>Palette</label>
-        <div class="seg-group" id="palette-mode">
-          <button type="button" class="seg" data-mode="ambre" onclick="selectPalette('ambre')">Ambre</button>
-          <button type="button" class="seg" data-mode="encre" onclick="selectPalette('encre')">Encre</button>
-          <button type="button" class="seg" data-mode="foret" onclick="selectPalette('foret')">Forêt</button>
+      <div class="set-page drawer-body" id="set-page-donnees" data-page="donnees" data-words="stockage sauvegarde zip espace occupé" data-heading="Données" hidden>
+        <div class="storage-report" id="storage-report">
+          <div class="storage-report-total" id="storage-report-total">Mesure en cours…</div>
+          <div class="storage-report-detail" id="storage-report-detail"></div>
         </div>
-        <span class="hint" id="palette-hint"></span>
-      </div>
-      <div class="field">
-        <label>Fontes</label>
-        <div class="seg-group" id="fonts-mode">
-          <button type="button" class="seg" data-mode="graphite" onclick="selectFonts('graphite')">Graphite</button>
-          <button type="button" class="seg" data-mode="atelier" onclick="selectFonts('atelier')">Atelier</button>
-          <button type="button" class="seg" data-mode="chaleur" onclick="selectFonts('chaleur')">Chaleur</button>
+        <div class="set-notice"><strong>Rien n'est sauvegardé ailleurs.</strong>
+          <span class="hint">Effacer les données de navigation du site efface tout, définitivement. L'export est la seule parade.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Tout est stocké dans ce navigateur, sur cette machine&nbsp;: conversations, résumés, souvenirs, fichiers, skills, statistiques d'usage et réglages. Rien n'est envoyé ailleurs. En navigation privée, MIAOU démarre à vide et ne garde rien à la fermeture de la fenêtre&nbsp;: les données habituelles ne sont ni visibles ni menacées.</p></details>
         </div>
-        <span class="hint" id="fonts-hint"></span>
-      </div>
-      <div class="field">
-        <label>Animations</label>
-        <div class="seg-group" id="motion-mode">
-          <button type="button" class="seg" data-mode="normal"  onclick="selectMotion('normal')">Normales</button>
-          <button type="button" class="seg" data-mode="reduced" onclick="selectMotion('reduced')">Réduites</button>
-          <button type="button" class="seg" data-mode="system"  onclick="selectMotion('system')">Système</button>
-        </div>
-        <span class="hint" id="motion-hint"></span>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Astuce à l'accueil</label>
-            <span class="hint">Affiche une astuce sous l'écran d'accueil, tirée de l'aide. Chaque astuce demande un appel au modèle.</span>
+        <section class="set-group">
+          <h3>Sauvegarde</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Exporter</label>
+              <span class="hint">Une archive&nbsp;.zip, clefs API et jetons MCP compris, en clair.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Compresser n'est pas chiffrer&nbsp;: le fichier s'ouvre avec n'importe quel outil.</p></details>
+            </div>
+            <button type="button" class="btn-ghost" onclick="exportAllData()">Exporter les données</button>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-did-you-know">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Coloration syntaxique</label>
-            <span class="hint">Colore les blocs de code via Prism. Les diffs gardent leurs couleurs.</span>
+        <div class="cfg-err" id="export-data-err" hidden></div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Importer</label>
+              <span class="hint">Remplace tout ce que contient ce navigateur.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Les anciennes sauvegardes&nbsp;.json restent acceptées.</p></details>
+            </div>
+            <button type="button" class="btn-ghost" id="import-data-btn" onclick="onImportDataClick()">Importer les données</button>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-highlight" checked onchange="onToggleHighlight()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Garder le message envoyé en haut</label>
-            <span class="hint">À l'envoi, le message se place en haut du fil et la réponse s'écrit dessous sans faire défiler la vue. Le bouton «&nbsp;aller tout en bas&nbsp;» apparaît quand elle dépasse l'écran.</span>
+        <input type="file" id="import-data-input" accept=".zip,.json" hidden onchange="onImportFileSelected(this)">
+        <div class="cfg-err" id="import-data-err" hidden></div>
+        <div class="import-summary" id="import-data-summary" hidden></div>
+        </section>
+        <section class="set-group">
+          <h3>Exports de conversation</h3>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-export-interactive-label">Export HTML interactif</label>
+              <span class="hint">Boutons copier et télécharger sur les blocs de code, réglages de lecture mémorisés.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Le thème, la palette et la largeur choisis à la lecture sont mémorisés. Désactivé, l'export reste sans JavaScript&nbsp;: ces trois commandes fonctionnent dans les deux cas.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-export-interactive" aria-labelledby="set-export-interactive-label" checked>
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
           </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-pin-sent-message" checked onchange="onTogglePinSentMessage()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Une seule bulle par réponse</label>
-            <span class="hint">Les étapes d'une réponse qui appelle des outils (texte, appels, suite du texte) s'affichent dans une seule bulle, sous un seul en-tête. Copier, télécharger, régénérer et le raisonnement portent alors sur la réponse entière.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-merge-turns" checked onchange="onToggleMergeTurns()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Élargir les grands tableaux</label>
-            <span class="hint">Un tableau plus large que la colonne de lecture déborde, centré, au lieu de comprimer ses colonnes. Vaut aussi dans les exports HTML.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-wide-tables" checked onchange="onToggleWideTables()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Modèle dans la liste des conversations</label>
-            <span class="hint">Affiche, à côté de la date, le modèle qui a produit la dernière réponse. Le nom complet et le serveur apparaissent au survol.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-conv-model" onchange="onToggleConvModel()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Export HTML interactif</label>
-            <span class="hint">Ajoute à l'export un script&nbsp;: boutons copier/télécharger sur les blocs de code, et mémorisation du thème, de la palette et de la largeur choisis à la lecture. Décoché, l'export reste sans JavaScript — ces trois commandes, elles, fonctionnent dans les deux cas.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-export-interactive" checked>
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="set-cat">
-        <div data-cat="memoire" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M3 4a1 1 0 0 1 1-1h16a1 1 0 0 1 1 1v3H3V4z"/><path fill-rule="evenodd" d="M4 9h16v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V9zm5 3a1 1 0 1 0 0 2h6a1 1 0 1 0 0-2H9z"/></svg></span>
-          <span class="set-cat-label">Mémoire</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <span class="hint">Résumés, souvenirs et conversations vivent dans le navigateur&nbsp;: voir <strong>Données</strong> pour l'espace occupé et la sauvegarde.</span>
-      </div>
-      <div class="field">
-        <div class="btn-row">
-          <button class="btn-ghost" onclick="openSummaryDrawer()">Résumés</button>
-          <button class="btn-ghost" onclick="openMemoryDrawer()">Profil</button>
-        </div>
-      </div>
-      <div class="field">
-        <label>Conversations passées</label>
-        <div class="seg-group" id="summary-injection-mode">
-          <button type="button" class="seg" data-mode="auto"    onclick="selectSummaryInjectionMode('auto')">Auto</button>
-          <button type="button" class="seg" data-mode="propose" onclick="selectSummaryInjectionMode('propose')">Proposer</button>
-          <button type="button" class="seg" data-mode="never"   onclick="selectSummaryInjectionMode('never')">Jamais</button>
-        </div>
-        <span class="hint" id="summary-injection-hint"></span>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Titre dès l'envoi</label>
-            <span class="hint">Génère le titre de la conversation dès le premier message, sans attendre la fin de l'échange.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-early-title">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label id="set-retitle-label"></label>
-            <span class="hint" id="set-retitle-hint"></span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-retitle-after-reply">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-          </div>
-        </div>
-      </div>
-
-      <div class="set-cat">
-        <div data-cat="outils" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M21.7 6.9a5.6 5.6 0 0 1-7.2 6.7l-6.6 6.6a2.3 2.3 0 0 1-3.3-3.3l6.6-6.6a5.6 5.6 0 0 1 6.7-7.2c.4.1.5.6.2.9L15.6 6.5l1.9 1.9 2.5-2.5c.3-.3.8-.2.9.2.3.9.3 1.9-.2 2.8z"/></svg></span>
-          <span class="set-cat-label">Outils &amp; extensions</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Traces en langage naturel</label>
-            <span class="hint">Demande au modèle de décrire ses appels.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-intent-tracing">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-        <div class="check-row">
-          <div class="label-col">
-            <label>Buts des appels d'outils</label>
-            <span class="hint">Nomme le but de chaque série d'appels. Une courte requête au modèle par tour d'outils.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-tool-steps">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-        <button class="btn-ghost" onclick="openTools()">Voir les outils exposés</button>
-      </div>
-      <div class="field">
-        <label>Serveurs MCP distants</label>
-        <span class="hint">Délègue des appels d'outils à des serveurs MCP externes. Leurs outils sont fusionnés au registre, préfixés par le nom du serveur.</span>
-        <button class="btn-ghost" onclick="openMcpServers()">Gérer les serveurs MCP</button>
-        <div class="check-row">
-          <div class="label-col">
-            <label>Sélecteur de serveurs MCP dans le composer</label>
-            <span class="hint">Permet de couper des serveurs MCP par conversation. Affiché par défaut. Masqué, il ne coupe plus rien : tous les serveurs activés restent exposés au modèle, et les choix faits reprennent effet quand on le réaffiche.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-mcpselector">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <label>Skills</label>
-        <span class="hint">Fragments d'instructions réutilisables. Invoquer via <code>/slug</code> dans le composer, ou laisser le modèle les découvrir par lui-même.</span>
-        <button class="btn-ghost" onclick="openSkills()">Gérer les skills</button>
-      </div>
-      <div class="field">
-        <label class="field-sub">Bibliothèque de fichiers</label>
-        <div class="check-row">
-          <div class="label-col">
-            <label>Descriptions de fichiers</label>
-            <span class="hint">Génère automatiquement une description à l'ajout d'un fichier dans la bibliothèque d'un espace.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-describe-files">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-        <div class="check-row">
-          <div class="label-col">
-            <label>Liste des fichiers en contexte</label>
-            <span class="hint">Envoie la liste complète des fichiers de l'espace à chaque message. Désactivé, le modèle apprend seulement leur nombre et demande la liste quand il en a besoin — moins de contexte consommé.</span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="set-library-manifest">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="field">
-        <label class="field-sub">Conversion Markdown vers HTML</label>
-        <span class="hint">Convertit un fichier <code>.md</code> en page HTML autonome, au format des exports de conversation et au thème actif.</span>
+        </section>
+        <section class="set-group">
+          <h3>Convertir un fichier Markdown</h3>
+        <span class="hint">En page HTML autonome, au format des exports de conversation et au thème actif.</span>
         <div class="md-convert-zone" id="md-convert-zone"
              ondragover="onMdConvertDragOver(event)"
              ondragleave="onMdConvertDragLeave(event)"
@@ -824,243 +1040,35 @@ if (window.requestAnimationFrame) {
         </div>
         <input type="file" id="md-convert-input" accept=".md,.markdown,text/markdown" hidden onchange="onMdConvertInput(event)">
         <span class="hint" id="md-convert-status"></span>
+        </section>
       </div>
+      <div class="set-page drawer-body" id="set-page-application" data-page="application" data-words="version build PWA" data-heading="Application" hidden>
+        <section class="set-group">
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Installer MIAOU</label>
+              <span class="hint" id="install-hint"></span>
+              <details class="set-more"><summary>Précisions</summary><p>Fichier ouvert directement et version servie ne partagent pas leurs données&nbsp;: chacun a son propre stockage, de même que deux adresses du même proxy (localhost et 127.0.0.1). Pour passer de l'un à l'autre&nbsp;: exporter puis importer, page Données.</p></details>
+            </div>
+            <button type="button" class="btn-ghost" id="install-btn" onclick="onInstallClick()" hidden>Installer MIAOU</button>
+            <button type="button" class="btn-ghost" id="served-app-btn" onclick="openServedApp()" hidden>Ouvrir la version servie</button>
           </div>
-        </div>
-      </div>
-
-      <div class="set-cat">
-        <div data-cat="donnees" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 2C7 2 3 3.34 3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5c0-1.66-4-3-9-3zm0 2c4.42 0 7 1.07 7 1.5S16.42 7 12 7 5 5.93 5 5.5 7.58 4 12 4zM5 8.02C6.4 8.63 9 9 12 9s5.6-.37 7-.98v3.46c0 .43-2.58 1.5-7 1.5s-7-1.07-7-1.5V8.02zm0 5.48c1.4.61 4 .98 7 .98s5.6-.37 7-.98v3.46c0 .43-2.58 1.5-7 1.5s-7-1.07-7-1.5v-3.46zm0 5.48c1.4.61 4 .98 7 .98s5.6-.37 7-.98V19c0 .43-2.58 1.5-7 1.5S5 19.43 5 19v-.02z"/></svg></span>
-          <span class="set-cat-label">Données</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <label>Stockage local</label>
-        <span class="hint">Tout est stocké dans ce navigateur, sur cette machine&nbsp;: conversations, résumés, souvenirs, fichiers, skills, statistiques d'usage et réglages. Rien n'est envoyé ailleurs — mais rien n'est sauvegardé ailleurs non plus. Effacer les données de navigation du site efface tout définitivement, et l'export ci-dessous est la seule parade. En navigation privée, MIAOU démarre à vide et ne garde rien à la fermeture de la fenêtre&nbsp;: les données habituelles ne sont ni visibles ni menacées.</span>
-        <div class="storage-report" id="storage-report">
-          <div class="storage-report-total" id="storage-report-total">Mesure en cours…</div>
-          <div class="storage-report-detail" id="storage-report-detail"></div>
-        </div>
-      </div>
-      <div class="field">
-        <label>Export / import complet</label>
-        <span class="hint">La sauvegarde est une archive&nbsp;.zip. Compresser n'est pas chiffrer&nbsp;: le fichier s'ouvre avec n'importe quel outil et inclut les clefs API et les tokens MCP en clair.</span>
-        <button class="btn-ghost" onclick="exportAllData()">Exporter les données</button>
-        <div class="cfg-err" id="export-data-err" hidden></div>
-        <span class="hint">L'import remplace l'intégralité des données locales. Les anciennes sauvegardes&nbsp;.json restent acceptées.</span>
-        <button class="btn-ghost" id="import-data-btn" onclick="onImportDataClick()">Importer les données</button>
-        <input type="file" id="import-data-input" accept=".zip,.json" hidden onchange="onImportFileSelected(this)">
-        <div class="cfg-err" id="import-data-err" hidden></div>
-        <div class="import-summary" id="import-data-summary" hidden></div>
-      </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label>Version</label>
+              <span class="hint" id="set-version"></span>
+            </div>
           </div>
-        </div>
+        </section>
       </div>
-
-      <!-- Application : installer MIAOU (page servie), ou passer à la version
-           servie (file://). Le contenu varie selon le contexte : posé par
-           syncInstallSurface (pwa.js) à chaque ouverture des réglages et à
-           chaque événement d'installation. -->
-      <div class="set-cat">
-        <div data-cat="application" class="set-cat-head" onclick="toggleSettingsCat(this)">
-          <span class="set-cat-icon"><svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor" fill-rule="evenodd"><path d="M4 3h16a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm0 6v10h16V9H4z"/></svg></span>
-          <span class="set-cat-label">Application</span>
-          <span class="set-cat-chevron"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
-        </div>
-        <div class="set-cat-body">
-          <div class="set-cat-body-inner">
-      <div class="field">
-        <label>Installer MIAOU</label>
-        <span class="hint" id="install-hint"></span>
-        <button class="btn-ghost" id="install-btn" onclick="onInstallClick()" hidden>Installer MIAOU</button>
-        <button class="btn-ghost" id="served-app-btn" onclick="openServedApp()" hidden>Ouvrir la version servie</button>
-        <span class="hint">Fichier ouvert directement et version servie ne partagent pas leurs données&nbsp;: chacun a son propre stockage, de même que deux adresses du même proxy (localhost et 127.0.0.1). Pour passer de l'un à l'autre, exporter puis importer (catégorie Données, «&nbsp;Export / import complet&nbsp;»).</span>
+      <div class="set-page drawer-body" id="set-page-mcp-skill" data-page="mcp-skill" data-heading="Skill MCP" hidden>
+        <div class="inspect-body" id="mcp-skill-body"></div>
       </div>
-      <!-- Mise à jour et redémarrage à la demande des serveurs MCP : un bloc
-           par serveur qui publie l'extension miaou/self-update ou
-           miaou/lifecycle, posé par syncProxyUpdateSurface (mcp-update.js). -->
-      <div class="field">
-        <label>Serveurs MCP&nbsp;: mise à jour et redémarrage</label>
-        <div class="proxy-update-list" id="proxy-update-list"></div>
-      </div>
-          </div>
-        </div>
-      </div>
-
-      <button class="btn-primary" id="save-settings-btn" onclick="onSaveSettings()" disabled>Enregistrer</button>
-      <small id="build-ts-label" class="build-ts-label"></small>
-    </div>
-  </div>
-
-  <!-- ═══ Tools drawer ═══ -->
-  <div class="backdrop" id="tools-backdrop" onclick="closeTools()"></div>
-  <div class="drawer drawer-wide" id="tools-drawer">
-    <div class="drawer-head">
-      <h2>Outils exposés</h2>
-      <button class="icon-btn" onclick="closeTools()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <span class="hint">Outils déclarés au modèle à chaque conversation. Le modèle peut les appeler librement.</span>
-      <div class="tool-list" id="tools-list"></div>
-    </div>
-  </div>
-
-  <!-- ═══ MCP servers drawer ═══ -->
-  <div class="backdrop" id="mcp-backdrop" onclick="closeMcpServers()"></div>
-  <div class="drawer drawer-mid" id="mcp-drawer">
-    <div class="drawer-head">
-      <h2>Serveurs MCP</h2>
-      <button class="icon-btn" onclick="closeMcpServers()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <span class="hint">Backends MCP distants (HTTP). Leurs outils sont fusionnés au registre, préfixés par le nom du serveur. Un serveur injoignable n'expose aucun outil, sans bloquer les autres&nbsp;; il est signalé en haut à droite et retenté au retour dans MIAOU.</span>
-      <button class="btn-ghost cfg-add-btn" onclick="addMcpServerCard()">Ajouter un serveur</button>
-      <div class="cfg-list" id="mcp-list"></div>
-    </div>
-  </div>
-
-  <!-- ═══ Space screen (renommage, description, souvenirs scopés, suppression D6) ═══ -->
-  <div class="backdrop" id="space-backdrop" onclick="closeSpaceScreen()"></div>
-  <div class="drawer drawer-mid drawer-left" id="space-drawer">
-    <div class="drawer-head">
-      <h2 id="space-drawer-title">Espace</h2>
-      <button class="icon-btn" onclick="closeSpaceScreen()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <div class="cfg-field">
-        <label>Nom</label>
-        <input type="text" id="space-name-input" spellcheck="false" oninput="onSpaceFormInput()">
-      </div>
-      <div class="cfg-field">
-        <label>Description</label>
-        <textarea id="space-description-input" rows="10" placeholder="Contexte propre à cet espace, ajouté après le prompt système." oninput="onSpaceFormInput()"></textarea>
-      </div>
-      <div class="cfg-check">
-        <div class="check-row">
-          <div class="label-col">
-            <label>Inclure le prompt système utilisateur</label>
-            <span class="hint" id="space-user-prompt-hint"></span>
-          </div>
-          <label class="toggle">
-            <input type="checkbox" id="space-user-prompt-input" checked onchange="onSpaceFormInput()">
-            <span class="track"></span>
-            <span class="thumb"></span>
-          </label>
-        </div>
-      </div>
-      <div class="cfg-field">
-        <label>Bibliothèque : mode par défaut</label>
-        <div class="seg-group" id="space-lib-mode">
-          <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('mode', 'read-only')">Lecture seule</button>
-          <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('mode', 'ask')">Demander</button>
-          <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('mode', 'accept-edits')">Fichiers libres</button>
-        </div>
-        <span class="hint" id="space-lib-mode-hint"></span>
-      </div>
-      <div class="cfg-field">
-        <label>Bibliothèque : plafond</label>
-        <div class="seg-group" id="space-lib-max">
-          <button type="button" class="seg" data-mode="read-only" onclick="selectSpaceLibraryMode('max', 'read-only')">Lecture seule</button>
-          <button type="button" class="seg" data-mode="ask" onclick="selectSpaceLibraryMode('max', 'ask')">Demander</button>
-          <button type="button" class="seg" data-mode="accept-edits" onclick="selectSpaceLibraryMode('max', 'accept-edits')">Fichiers libres</button>
-        </div>
-        <span class="hint">Aucune conversation de cet espace ne va au-delà, même si elle le choisit.</span>
-      </div>
-      <button class="drawer-btn primary" id="space-save-btn" onclick="onSaveSpaceScreen()" disabled>Enregistrer</button>
-      <div class="cfg-err" id="space-err" hidden></div>
-
-      <div class="drawer-section-title" id="space-delete-title" hidden>Zone dangereuse</div>
-      <button class="drawer-btn danger" id="space-delete-btn" onclick="onDeleteSpaceScreen()" hidden>Supprimer cet espace</button>
-    </div>
-  </div>
-
-  <!-- ═══ API servers drawer ═══ -->
-  <div class="backdrop" id="api-backdrop" onclick="closeApiServers()"></div>
-  <div class="drawer drawer-mid" id="api-drawer">
-    <div class="drawer-head">
-      <h2>Serveurs API</h2>
-      <button class="icon-btn" onclick="closeApiServers()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <span class="hint">Chaque serveur a sa propre URL, clef et modèle par défaut. MIAOU se reconnecte au dernier serveur actif utilisé.</span>
-      <button class="btn-ghost cfg-add-btn" onclick="addApiServerCard()">Ajouter un serveur</button>
-      <div class="cfg-list" id="api-list"></div>
-    </div>
-  </div>
-
-  <!-- ═══ Statistiques d'usage (consommation de tokens) ═══
-       Déclaré APRÈS le drawer des serveurs API : il s'ouvre par-dessus lui
-       depuis le glyphe d'une fiche, et à z-index égal c'est l'ordre du DOM qui
-       décide qui passe devant. Corps rendu par renderUsageStats (usage-stats.js). -->
-  <div class="backdrop" id="usage-backdrop" onclick="closeUsageStats()"></div>
-  <div class="drawer drawer-wide" id="usage-drawer">
-    <div class="drawer-head">
-      <h2>Statistiques d'usage</h2>
-      <button class="icon-btn" onclick="closeUsageStats()" aria-label="Fermer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <span class="hint">Tokens consommés par les appels au modèle (conversations, agents, titrage, résumés, descriptions de fichiers…), d'après les compteurs renvoyés par chaque serveur. Chiffres tenus dans ce navigateur.</span>
-      <div class="usage-filters" id="usage-filters"></div>
-      <div class="usage-body" id="usage-body"></div>
-    </div>
-  </div>
-
-  <!-- ═══ Skills drawer ═══ -->
-  <div class="backdrop" id="skills-backdrop" onclick="closeSkills()"></div>
-  <div class="drawer drawer-wide" id="skills-drawer"
-    ondragover="onSkillsDragOver(event)" ondragleave="onSkillsDragLeave(event)" ondrop="onSkillsDrop(event)" onpaste="onSkillsDrawerPaste(event)">
-    <div class="drawer-head">
-      <h2>Skills</h2>
-      <button class="icon-btn" onclick="closeSkills()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <span class="hint">Une skill est un fragment d'instructions Markdown. Invoquer via <code>/slug</code> (injecté tel quel dans le message), ou laisser le modèle la découvrir via ses outils. Les skills désactivées ne sont ni invocables ni visibles du modèle.</span>
-      <button class="btn-ghost cfg-add-btn" onclick="addSkillCard()">Nouvelle skill</button>
-      <div class="cfg-list" id="skill-list"></div>
-    </div>
+    </section>
   </div>
 
   <!-- voile des questions : carte au bas du fil (serveur MCP ou outil de MIAOU), cf. syncConfirmOverlay -->
   <div class="backdrop" id="confirm-backdrop"></div>
-
-  <!-- ═══ Summary / Memories drawer (combiné, avec onglets) ═══ -->
-  <div class="backdrop" id="summary-backdrop" onclick="closeSummaryDrawer()"></div>
-  <div class="drawer drawer-mid" id="summary-drawer">
-    <div class="drawer-head">
-      <div class="drawer-tabs">
-        <button class="drawer-tab active" data-tab="summaries" onclick="switchMemoryTab('summaries')">Résumés</button>
-        <button class="drawer-tab" data-tab="memories" onclick="switchMemoryTab('memories')">Profil</button>
-      </div>
-      <button class="icon-btn" onclick="closeSummaryDrawer()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <div id="summary-tab-panel" class="drawer-tab-panel">
-        <span class="hint">Résumés des conversations de l'espace courant. Les résumés des autres espaces se consultent depuis chacun d'eux. Supprimer un résumé ne touche jamais à la conversation elle-même. La suppression est réversible.</span>
-        <div class="mem-list" id="summary-list"></div>
-      </div>
-      <div id="memory-tab-panel" class="drawer-tab-panel hidden">
-        <span class="hint">Souvenirs du profil, injectés dans tous les espaces. Les souvenirs propres à un espace se gèrent depuis son écran (sélecteur d'espace, sidebar).</span>
-        <div class="mem-list" id="memory-list"></div>
-      </div>
-    </div>
-  </div>
 
   <!-- ═══ Command palette (Ctrl/Cmd+K) ═══ -->
   <div class="cmdk-overlay" id="cmdk-overlay" hidden>
@@ -1119,109 +1127,6 @@ if (window.requestAnimationFrame) {
     </div>
   </dialog>
 
-  <!-- Inspecteur d'appel d'outil (lot Z) : détail complet d'UN appel, ouvert
-       depuis la loupe d'un ack. `drawer-wide` comme les drawers Outils et
-       Skills — un payload MCP a besoin de largeur. Corps rempli par
-       renderToolInspector (acks.js) ; volets empilés, jamais des onglets. -->
-  <div class="backdrop" id="inspect-backdrop" onclick="closeToolInspector()"></div>
-  <div class="drawer drawer-wide" id="inspect-drawer">
-    <div class="drawer-head">
-      <div class="drawer-tabs">
-        <span class="drawer-title">Détail de l'appel</span>
-      </div>
-      <button class="icon-btn" onclick="closeToolInspector()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body inspect-body" id="inspect-body"></div>
-  </div>
-
-  <!-- Lecture d'une skill servie par un serveur MCP, avant de l'approuver :
-       ouverte depuis la fiche du serveur, par-dessus le drawer MCP. Lecture
-       seule et vérifiée ; rien n'est chargé dans une conversation. Corps rempli
-       par renderMcpSkillViewer (ui.js), mêmes volets que l'inspecteur. -->
-  <div class="backdrop" id="mcp-skill-backdrop" onclick="closeMcpSkillViewer()"></div>
-  <div class="drawer drawer-wide" id="mcp-skill-drawer">
-    <div class="drawer-head">
-      <div class="drawer-tabs">
-        <span class="drawer-title" id="mcp-skill-title">Skill MCP</span>
-      </div>
-      <button class="icon-btn" onclick="closeMcpSkillViewer()" aria-label="Fermer">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body inspect-body" id="mcp-skill-body"></div>
-  </div>
-
-  <div class="backdrop" id="ctx-backdrop" onclick="closeContextInspector()"></div>
-  <div class="drawer drawer-mid" id="ctx-drawer">
-    <div class="drawer-head">
-      <div class="drawer-tabs">
-        <span class="drawer-title">Inspecteur de contexte</span>
-      </div>
-      <button class="icon-btn" onclick="closeContextInspector()">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
-      </button>
-    </div>
-    <div class="drawer-body">
-      <!-- Filtre du contexte (context-filter.js) : affiché mode actif seulement. -->
-      <div class="ctx-filter-warn" id="ctx-filter-warn" role="note" hidden>
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg>
-        <div>
-          <strong>Filtre du contexte actif, aux risques et périls de l'utilisateur</strong>
-          <p>Décocher une section la retire de tout ce qui est envoyé au modèle. L'application compte sur ces textes : sans eux, le modèle peut mal utiliser ses outils, ignorer des consignes ou inventer. Le réglage ne vaut que pour cette conversation.</p>
-          <p class="ctx-filter-note" id="ctx-filter-note" hidden></p>
-        </div>
-      </div>
-      <span class="hint" id="ctx-source-hint"></span>
-      <div class="ctx-bar" id="ctx-bar"></div>
-      <div class="ctx-bar ctx-bar-cache" id="ctx-bar-cache" hidden></div>
-      <table class="ctx-table" id="ctx-table"><tbody id="ctx-table-body"></tbody></table>
-      <!-- Fenêtre de contexte retenue et sa source (lot AF), après le détail
-           des catégories et avant les gestes d'allègement : mesurée, saisie,
-           déclarée ou défaut de build. Peuplée par renderContextInspector. -->
-      <!-- Les deux lignes du modèle forment un bloc : regroupées pour se suivre
-           de près, sans l'espacement qui sépare les blocs du drawer. -->
-      <div class="ctx-model-lines">
-        <span class="hint" id="ctx-window-hint"></span>
-        <!-- Capacités déclarées du modèle actif (lot AF). Peuplée par
-             renderContextInspector. -->
-        <span class="hint" id="ctx-caps-hint"></span>
-      </div>
-      <!-- Affordance d'évacuation des résultats d'outils volumineux. Placée
-           AVANT la compaction : les deux gestes allègent le contexte, rangés
-           par coût croissant — celui-ci n'appelle pas le modèle et ne coupe
-           rien, les résultats restent rouvrables par leur handle. Grisée quand
-           il n'y a aucun résultat éligible (syncEvacuateAffordance, ui.js). -->
-      <div class="ctx-compact" id="ctx-evacuate">
-        <button type="button" class="ctx-compact-btn" id="ctx-evacuate-btn" onclick="onEvacuateToolResults()">
-          <!-- Le bac du glyphe « télécharger », mais la flèche REMONTE et
-               s'échappe par la droite (coude à 90°) : le contenu SORT du
-               contexte. Distinct du download (flèche descendante, pointe en
-               bas) et de l'upload (flèche montante droite, pointe en haut) —
-               souvenir icon-vocabulary, une métaphore = un usage. Le geste ne
-               transfère rien : il remplace un contenu volumineux par une
-               référence, que le modèle peut rouvrir. -->
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="M12 18V7a2 2 0 0 1 2-2h6"/><polyline points="17 2 20 5 17 8"/></svg>
-          <span>Évacuer les résultats d'outils</span>
-        </button>
-        <span class="hint" id="ctx-evacuate-hint"></span>
-      </div>
-      <!-- Affordance de compaction (lot AE) : mise en avant au-delà de
-           CONTEXT_COMPACTION_HINT_RATIO, et grisée dans le SEUL cas où rien ne
-           se lèvera tout seul — pas assez de matière (hasCompactableSubstance).
-           Les bornes AE-7, elles, laissent le bouton cliquable : ce sont des
-           attentes, et le refus nomme la sienne. Peuplée par
-           syncCompactionAffordance (ui.js). -->
-      <div class="ctx-compact" id="ctx-compact">
-        <button type="button" class="ctx-compact-btn" id="ctx-compact-btn" onclick="onCompactContext()">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v3"/><path d="M3 16v3a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M3 12h18"/></svg>
-          <span>Compacter le contexte</span>
-        </button>
-        <span class="hint" id="ctx-compact-hint"></span>
-      </div>
-    </div>
-  </div>
 
 </div>
 

@@ -26,7 +26,7 @@
 // Cycle de vie (extension miaou/lifecycle), sur la même page file://, en
 // éditant le config.json du clone (jamais celui de Julien) :
 //   E. config inchangée (un commentaire seul modifié ne compte pas), bouton
-//      « Redémarrer » dans Réglages › Application ET sur la carte du drawer ;
+//      « Redémarrer » dans Réglages › Serveurs MCP ET sur la carte du drawer ;
 //   F. config modifiée : ligne et toast, une fois par modification (fermé, il
 //      ne revient pas ; une AUTRE modification le ramène) ;
 //   G. port changé : avertissement de coupure AVANT tout redémarrage, rien
@@ -191,14 +191,14 @@ async function waitUpToDate(page) {
 
 // « Vérifier maintenant » par la surface, puis attente du texte attendu.
 async function checkNow(page, expect) {
-  await page.evaluate(() => openSettingsCategory('application'));
-  await page.waitForFunction(() => !!document.querySelector('#proxy-update-list button'));
+  await page.evaluate(() => openMcpServers());
+  await page.waitForFunction(() => !!document.querySelector('.proxy-update-slot button'));
   // Le proxy reprend telle quelle une sonde de moins de 30 s (contrat) : un
   // clic juste après la précédente lecture rend l'état d'avant la publication.
   // On reclique donc jusqu'au texte attendu, comme le ferait l'utilisateur.
   await page.waitForFunction((t) => {
-    if ((document.getElementById('proxy-update-list').textContent || '').includes(t)) return true;
-    const b = [...document.querySelectorAll('#proxy-update-list button')].find(x => x.textContent === 'Vérifier maintenant');
+    if (((document.querySelector('.proxy-update-slot') || {}).textContent || '').includes(t)) return true;
+    const b = [...document.querySelectorAll('.proxy-update-slot button')].find(x => x.textContent === 'Vérifier maintenant');
     if (b && !b.disabled) b.click();
     return false;
   }, expect, { timeout: 90000, polling: 5000 });
@@ -297,8 +297,8 @@ try {
     appendFileSync(path.join(pub, 'README.md'), '\nphase A\n');
   });
   await checkNow(page, 'Nouvelle version de MIAOU et mise à jour des serveurs MCP disponible');
-  const surfA = await page.evaluate(() => document.getElementById('proxy-update-list').textContent);
-  check('A : Réglages › Application montre le sujet du commit', surfA.includes('feat: phase A'), surfA);
+  const surfA = await page.evaluate(() => document.querySelector('.proxy-update-slot').textContent);
+  check('A : Réglages › Serveurs MCP montre le sujet du commit', surfA.includes('feat: phase A'), surfA);
   check('A : toast de proposition, libellé du genre « both »',
     (await toastText(page, 'proxy-update:upd') || '').startsWith('Nouvelle version de MIAOU et mise à jour des serveurs MCP disponible.'),
     await toastText(page, 'proxy-update:upd'));
@@ -380,26 +380,26 @@ try {
   publish('feat: phase D', () => appendFileSync(path.join(pub, 'README.md'), '\nphase D\n'));
   await checkNow(fpage, 'bloquée');
   const surfD = await fpage.evaluate(() => {
-    const l = document.getElementById('proxy-update-list');
+    const l = document.querySelector('.proxy-update-slot');
     return { text: l.textContent, apply: [...l.querySelectorAll('button')].some(b => b.textContent === 'Mettre à jour') };
   });
   check('D : la surface nomme le fichier modifié', surfD.text.includes('README.md'), surfD.text);
   check('D : aucun bouton « Mettre à jour »', !surfD.apply);
   const tD = await toastText(fpage, 'proxy-update:upd') || '';
   check('D : toast « à faire à la main », action vers les réglages',
-    tD.includes('à faire à la main') && tD.includes('Réglages › Application') && !tD.includes('Mettre à jour'), tD);
+    tD.includes('à faire à la main') && tD.includes('Serveurs MCP') && !tD.includes('Mettre à jour'), tD);
 
   // ── Cycle de vie ───────────────────────────────────────────────────────────
   const cfgPath = path.join(work, 'config.json');
   const baseCfg = { port: PORT, self_update: true, miaou_dist: 'miaou_dist' };
   const writeCfg = (extra) => writeFileSync(cfgPath, JSON.stringify(Object.assign({}, baseCfg, extra || {})));
   const lc = (p) => p.evaluate(() => { const e = proxyLifecycleEntry('upd'); return e && e.status ? JSON.parse(JSON.stringify(e.status)) : null; });
-  const appText = (p) => p.evaluate(() => document.getElementById('proxy-update-list').textContent || '');
+  const appText = (p) => p.evaluate(() => document.querySelector('.proxy-update-slot').textContent || '');
   // « Vérifier maintenant » jusqu'à ce que la ligne de config dise `expect`.
   async function checkLifecycle(p, expect) {
-    await p.evaluate(() => openSettingsCategory('application'));
+    await p.evaluate(() => openMcpServers());
     await p.waitForFunction((t) => {
-      const l = document.getElementById('proxy-update-list');
+      const l = document.querySelector('.proxy-update-slot');
       if ((l.textContent || '').includes(t)) return true;
       const b = [...l.querySelectorAll('button')].find(x => x.textContent === 'Vérifier maintenant');
       if (b && !b.disabled) b.click();
@@ -408,9 +408,9 @@ try {
   }
   const closeToast = (p, key) => p.evaluate((s) => { const t = document.querySelector(s + ' .toast-x'); if (t) t.click(); }, toastSel(key));
   async function clickAppRestart(p) {
-    await p.evaluate(() => openSettingsCategory('application'));
+    await p.evaluate(() => openMcpServers());
     await p.evaluate(() => {
-      const b = [...document.querySelectorAll('#proxy-update-list button')].find(x => x.textContent === 'Redémarrer');
+      const b = [...document.querySelectorAll('.proxy-update-slot button')].find(x => x.textContent === 'Redémarrer');
       if (!b) throw new Error('pas de bouton Redémarrer dans Application');
       b.click();
     });
@@ -425,13 +425,13 @@ try {
   const e0 = await lc(fpage);
   check('E : un commentaire seul modifié laisse la config inchangée, proxy relançable',
     !!e0 && e0.config.state === 'unchanged' && e0.restartable === true, e0);
-  check('E : bouton « Redémarrer » dans Réglages › Application',
-    await fpage.evaluate(() => [...document.querySelectorAll('#proxy-update-list button')].some(b => b.textContent === 'Redémarrer')));
+  check('E : bouton « Redémarrer » dans Réglages › Serveurs MCP',
+    await fpage.evaluate(() => [...document.querySelectorAll('.proxy-update-slot button')].some(b => b.textContent === 'Redémarrer')));
   await fpage.evaluate(() => { closeSettings(); openMcpServers(); });
-  await fpage.waitForSelector('.mcp-card[data-server-name="upd"] .mcp-restart', { timeout: 10000 }).catch(() => {});
+  await fpage.waitForSelector('.mcp-card[data-server-name="upd"] .proxy-restart-btn', { timeout: 10000 }).catch(() => {});
   check('E : bouton « Redémarrer » sur la carte du serveur',
-    await fpage.evaluate(() => { const b = document.querySelector('.mcp-card[data-server-name="upd"] .mcp-restart'); return !!b && b.getClientRects().length > 0; }));
-  await fpage.evaluate(() => closeMcpServers());
+    await fpage.evaluate(() => { const b = document.querySelector('.mcp-card[data-server-name="upd"] .proxy-restart-btn'); return !!b && b.getClientRects().length > 0; }));
+  await fpage.evaluate(() => closeSettings());
   check('E : aucun toast de config', (await toastText(fpage, 'proxy-lifecycle:upd')) === null);
 
   console.log('\nF. config modifiée, un toast par modification');
@@ -513,8 +513,8 @@ try {
   await new Promise(r => setTimeout(r, 1500));
   const rebootsI = rebootCount();
   await fpage.evaluate(() => openMcpServers());
-  await fpage.waitForSelector('.mcp-card[data-server-name="upd"] .mcp-restart', { timeout: 10000 });
-  await fpage.click('.mcp-card[data-server-name="upd"] .mcp-restart');
+  await fpage.waitForSelector('.mcp-card[data-server-name="upd"] .proxy-restart-btn', { timeout: 10000 });
+  await fpage.click('.mcp-card[data-server-name="upd"] .proxy-restart-btn');
   await fpage.waitForFunction(() => { const t = document.querySelector('.toast[data-key="proxy-restart:upd:confirm"]'); return t && t.textContent.includes('coupé'); }, null, { timeout: 20000 }).catch(() => {});
   const cI = await toastText(fpage, 'proxy-restart:upd:confirm') || '';
   check('I : confirmation avec le compte lu dans le refus', cI.startsWith('1 appel d’outil en cours sera coupé'), cI);
@@ -531,14 +531,14 @@ try {
   check('I : config relue inchangée par le nouveau processus, toast retiré',
     lI.config.state === 'unchanged' && (await toastText(fpage, 'proxy-lifecycle:upd')) === null, lI.config);
   check('I : l\'appel en vol a été coupé', await fpage.evaluate(() => window.__sleepCall === 'cut'), await fpage.evaluate(() => window.__sleepCall));
-  await fpage.evaluate(() => closeMcpServers());
+  await fpage.evaluate(() => closeSettings());
 
   console.log('\nJ. redémarrage volontaire, config inchangée');
   const instJ = lI.instance;
   const rebootsJ = rebootCount();
   await healthSince(fpage);
   await clickAppRestart(fpage);
-  await fpage.waitForFunction(() => { const t = document.querySelector('.toast[data-key="proxy-restart:upd:result"]'); return t && /redémarré\.|pas revenu|refusé/.test(t.textContent) && !document.querySelector('#proxy-update-list .proxy-busy'); }, null, { timeout: 240000, polling: 500 });
+  await fpage.waitForFunction(() => { const t = document.querySelector('.toast[data-key="proxy-restart:upd:result"]'); return t && /redémarré\.|pas revenu|refusé/.test(t.textContent) && !document.querySelector('.proxy-update-slot .proxy-busy'); }, null, { timeout: 240000, polling: 500 });
   checkHealthQuiet('J', await healthSince(fpage), false);
   const lJ = await lc(fpage);
   check('J : aucun avertissement (config inchangée), proxy revenu sous une autre instance',

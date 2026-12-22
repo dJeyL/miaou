@@ -48,7 +48,7 @@ check('un serveur neuf porte le défaut tools-first', seeded === 'tools-first', 
 
 // ── 2. La carte expose bien le champ, en édition.
 await page.click('button[onclick="openSettings()"]');
-await page.waitForSelector('#drawer.show', { timeout: 5000 });
+await page.waitForSelector('#settings.show', { timeout: 5000 });
 await page.waitForTimeout(300);
 // Les cartes ne se re-rendent pas sur un seed direct du store : forcer le rendu,
 // sinon #api-list est vide et tout ce qui suit teste un DOM absent.

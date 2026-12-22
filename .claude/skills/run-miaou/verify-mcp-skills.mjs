@@ -224,7 +224,7 @@ check('A : toast de refus de lecture', refusedToast);
 
 // ── 4. Drawer Skills : mention des skills MCP, lien vers les serveurs ───────
 await page.evaluate(() => openSkills());
-await page.waitForSelector('#skills-drawer.show');
+await page.waitForSelector('#settings.show #set-page-skills:not([hidden])');
 await page.waitForTimeout(300);
 const skillsNote = await page.evaluate(() => {
   const n = document.querySelector('#skill-list .skills-mcp-note');
@@ -233,12 +233,12 @@ const skillsNote = await page.evaluate(() => {
 check('drawer Skills : mention au singulier, accordée de bout en bout', !!skillsNote
   && skillsNote.indexOf('Une skill est servie par un serveur MCP. Elle n\u2019apparaît pas ici\u00a0: elle se consulte et s\u2019approuve sur la carte de son serveur.') === 0);
 await page.click('#skill-list .skills-mcp-link');
-await page.waitForSelector('#mcp-drawer.show');
+await page.waitForSelector('#settings.show #set-page-mcp:not([hidden])');
 await page.waitForTimeout(400);
 const mcpOnTop = await page.evaluate(() => {
-  const d = document.getElementById('mcp-drawer').getBoundingClientRect();
-  const hit = document.elementFromPoint(d.left + d.width / 2, d.top + 40);
-  return !!hit && !!hit.closest('#mcp-drawer') && !document.getElementById('skills-drawer').classList.contains('show');
+  const d = document.getElementById('set-page-mcp').getBoundingClientRect();
+  const hit = document.elementFromPoint(d.left + d.width / 2, d.top + 60);
+  return !!hit && !!hit.closest('#set-page-mcp') && !settingsPageShown('skills');
 });
 check('lien : les serveurs MCP s\'affichent au premier plan, drawer Skills refermé', mcpOnTop);
 
@@ -249,7 +249,7 @@ const rowBefore = await page.evaluate(() => {
 });
 check('fiche : rangée bench « à approuver »', !!rowBefore && rowBefore.state === 'pending');
 await page.click('.mcp-skill-row[data-skill="bench"] .mcp-skill-read');
-await page.waitForSelector('#mcp-skill-drawer.show');
+await page.waitForSelector('#settings.show #set-page-mcp-skill:not([hidden])');
 await page.waitForFunction(() => /conforme|échec|impossible/.test(
   (document.querySelector('#mcp-skill-body .mcp-skill-viewer-meta') || {}).textContent || ''), { timeout: 10000 });
 await page.waitForFunction(() => !!document.querySelector('#mcp-skill-body .mcp-skill-rendered'), { timeout: 10000 })
@@ -302,6 +302,8 @@ await page.waitForTimeout(250);
 await page.screenshot({ path: path.join(outDir, 'lecteur.png') });
 await page.click('#mcp-skill-body .mcp-skill-approve');
 await page.waitForTimeout(300);
+// La fiche est une sous-page : la carte est relue au retour.
+await page.evaluate(() => onSettingsBack());
 const afterApprove = await page.evaluate(() => ({
   stored: (loadMcpSkillApprovals().proxy || {}).bench || null,
   row: (document.querySelector('.mcp-skill-row[data-skill="bench"]') || {}).dataset,
@@ -311,10 +313,9 @@ check('approbation : persistée, liée au manifeste complet', !!afterApprove.sto
   && afterApprove.stored.uri === SKILL_URI && afterApprove.stored.manifest.length === expectedAnnexes.length + 1);
 check('approbation : la rangée passe à « approuvée »', !!afterApprove.row && afterApprove.row.state === 'approved');
 check('approbation : le toast de démarrage est retiré', afterApprove.startToast === false);
-await page.evaluate(() => closeMcpSkillViewer());
 await page.waitForTimeout(300);
 await page.screenshot({ path: path.join(outDir, 'fiche.png') });
-await page.evaluate(() => closeMcpServers());
+await page.evaluate(() => closeSettings());
 await page.waitForTimeout(300);
 
 // ── 6. Skill approuvée : lecture puis appel ─────────────────────────────────

@@ -69,7 +69,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--fs-lg);
   padding: 11px 14px;
   outline: none;
 }
@@ -96,7 +96,7 @@
   border-radius: 8px;
   cursor: pointer;
   color: var(--text);
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .cmdk-item-row {
   display: flex;
@@ -112,7 +112,7 @@
   flex: 0 0 auto;
   width: 20px;
   text-align: center;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   color: var(--text-2);
   background: var(--surface-4);
@@ -133,7 +133,7 @@
   background: transparent;
   border-color: transparent;
   color: var(--accent);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 /* La règle de surlignage ci-dessous EXCLUT la coche : à spécificité égale elle
    la suit dans le fichier et la repeindrait en --text (piège de cascade déjà
@@ -161,7 +161,7 @@
 .cmdk-item-note {
   flex: 0 0 auto;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   max-width: 40%;
   white-space: nowrap;
   overflow: hidden;
@@ -172,7 +172,7 @@
 .cmdk-item-hint {
   flex: 0 0 auto;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 
 /* Extrait du passage matché (second étage d'un résultat de recherche). Aligné
@@ -182,7 +182,7 @@
 .cmdk-item-excerpt {
   margin-left: 30px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.45;
   white-space: nowrap;
   overflow: hidden;
@@ -192,7 +192,7 @@
 .cmdk-empty {
   padding: 16px;
   color: var(--text-3);
-  font-size: 14px;
+  font-size: var(--fs-lg);
   text-align: center;
 }
 .cmdk-empty[hidden] { display: none; }
@@ -229,29 +229,29 @@
 /* Activation de « Tout accepter » (mcp-local.js) : gabarit de la modale de
    silence, titre et bouton de confirmation en rouge --err. */
 .stall-dialog.local-danger-dialog .stall-dialog-title { color: var(--err); display: flex; align-items: center; gap: 8px; }
-.stall-dialog.local-danger-dialog ul { margin: 0 0 12px 18px; padding: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.stall-dialog.local-danger-dialog ul { margin: 0 0 12px 18px; padding: 0; color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
 .stall-dialog.local-danger-dialog li { margin-bottom: 4px; }
-.stall-dialog.local-danger-dialog code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+.stall-dialog.local-danger-dialog code { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); }
 .stall-dialog.local-danger-dialog .mb-btn.local-danger-btn { background: var(--err); color: #fff; border-color: transparent; }
 .stall-dialog.local-danger-dialog .mb-btn.local-danger-btn:hover { filter: brightness(1.08); }
 /* Ouverture du réseau aux commandes : même gabarit, en ambre (ton « warning »
    des encadrés) — un risque, pas le mode dangereux. */
 .stall-dialog.local-net-dialog .stall-dialog-title { color: var(--callout-warning); display: flex; align-items: center; gap: 8px; }
 .stall-dialog.local-net-dialog .stall-dialog-title svg { width: 18px; height: 18px; flex: none; }
-.stall-dialog.local-net-dialog ul { margin: 0 0 12px 18px; padding: 0; color: var(--text-2); font-size: 12.5px; line-height: 1.5; }
+.stall-dialog.local-net-dialog ul { margin: 0 0 12px 18px; padding: 0; color: var(--text-2); font-size: var(--fs-md); line-height: 1.5; }
 .stall-dialog.local-net-dialog li { margin-bottom: 4px; }
-.stall-dialog.local-net-dialog code { font-family: var(--mono); font-size: 11.5px; color: var(--text); }
+.stall-dialog.local-net-dialog code { font-family: var(--mono); font-size: var(--fs-sm); color: var(--text); }
 .stall-dialog.local-net-dialog .mb-btn.local-net-btn { background: var(--callout-warning); color: var(--bg); border-color: transparent; }
 .stall-dialog.local-net-dialog .mb-btn.local-net-btn:hover { filter: brightness(1.08); }
 .stall-dialog-title {
   margin: 0 0 6px;
-  font-size: 15px;
+  font-size: var(--fs-xl);
   font-weight: 600;
 }
 .stall-dialog-desc {
   margin: 0 0 12px;
   color: var(--text-2);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   line-height: 1.5;
 }
 .stall-rows {
@@ -281,17 +281,17 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   font-weight: 500;
-  font-size: 13px;
+  font-size: var(--fs-md);
 }
 .stall-row-space {
   flex: 0 0 auto;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
 }
 .stall-row-status {
   margin-top: 3px;
   color: var(--text-2);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-variant-numeric: tabular-nums;
 }
 .stall-row-actions {

@@ -173,7 +173,7 @@ const captureExport = async () => {
 // Réinjecte un FICHIER déjà sur disque (l'export capturé, une fixture abîmée)
 // dans l'input d'import, sans repasser par une sérialisation JSON.
 const importFileViaUI = async (file, { expectRejected = false } = {}) => {
-  await page.evaluate(() => { openSettings(); resetImportDataUI(); });
+  await page.evaluate(() => { openSettings('donnees'); resetImportDataUI(); });
   await page.setInputFiles('#import-data-input', file);
   if (expectRejected) {
     await page.waitForSelector('#import-data-err:not([hidden])', { timeout: 5000 });
@@ -202,7 +202,7 @@ const importPayloadViaUI = async (payload, { expectRejected = false } = {}) => {
   // `input.value = ''` d'onImportDataClick, que setInputFiles court-circuite).
   const file = path.join(tmpDir, 'import-payload-' + (importSeq++) + '.json');
   fs.writeFileSync(file, JSON.stringify(payload));
-  await page.evaluate(() => { openSettings(); resetImportDataUI(); });
+  await page.evaluate(() => { openSettings('donnees'); resetImportDataUI(); });
   await page.setInputFiles('#import-data-input', file);
   if (expectRejected) {
     await page.waitForSelector('#import-data-err:not([hidden])', { timeout: 5000 });
@@ -581,7 +581,7 @@ const mkRace = (id, title) => ({
 fs.writeFileSync(raceA, JSON.stringify(mkRace('race-a', 'Course A')));
 fs.writeFileSync(raceB, JSON.stringify(mkRace('race-b', 'Course B')));
 
-await page.evaluate(() => { openSettings(); resetImportDataUI(); });
+await page.evaluate(() => { openSettings('donnees'); resetImportDataUI(); });
 await page.setInputFiles('#import-data-input', raceA);
 await page.setInputFiles('#import-data-input', raceB);
 await page.waitForSelector('#import-data-summary:not([hidden]) button', { timeout: 5000 });

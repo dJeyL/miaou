@@ -103,7 +103,7 @@ await page.keyboard.press('Enter');
 await page.waitForTimeout(200);
 check('round-trip : "Ouvrir les réglages" ouvre le drawer réglages + ferme la palette',
   await page.evaluate(() =>
-    document.getElementById('drawer').classList.contains('show') &&
+    document.getElementById('settings').classList.contains('show') &&
     document.getElementById('cmdk-overlay').hidden === true));
 await page.evaluate(() => closeSettings());
 await page.waitForTimeout(150);
@@ -125,16 +125,16 @@ await shot('01b-shortcuts-mode.png');
 await page.keyboard.press('s');
 await page.waitForTimeout(200);
 check('raccourci : "S" lance "Serveurs MCP" (champ vide) + ferme la palette', await page.evaluate(() =>
-  document.getElementById('mcp-drawer').classList.contains('show') &&
+  settingsPageShown('mcp') &&
   document.getElementById('cmdk-overlay').hidden === true));
-await page.evaluate(() => closeMcpServers());
+await page.evaluate(() => closeSettings());
 await page.waitForTimeout(150);
 // ',' → réglages
 await openPalette();
 await page.keyboard.press(',');
 await page.waitForTimeout(200);
 check('raccourci : "," lance "Ouvrir les réglages"', await page.evaluate(() =>
-  document.getElementById('drawer').classList.contains('show')));
+  document.getElementById('settings').classList.contains('show')));
 await page.evaluate(() => closeSettings());
 await page.waitForTimeout(150);
 // Espace en tête : bascule en mode filtre (avalé, champ reste vide) → une lettre
@@ -151,7 +151,7 @@ await page.waitForTimeout(150);
 check('bascule filtre : "s" après Espace FILTRE (palette ouverte, aucun drawer, liste réduite)',
   await page.evaluate(() =>
     document.getElementById('cmdk-overlay').hidden === false &&
-    !document.getElementById('mcp-drawer').classList.contains('show') &&
+    !settingsPageShown('mcp') &&
     document.getElementById('cmdk-input').value === 's'));
 // Réarmement : vider le champ repasse en mode raccourci.
 await page.fill('#cmdk-input', '');

@@ -121,8 +121,8 @@ check('1. le timer tire seul, sans interaction', !!(await summaryOf('conv-A')));
 await clearSummaries();
 await page.evaluate(() => armIdleSummaryTimer());
 await page.click('button[onclick="openSettings()"]');
-await page.waitForSelector('#drawer.show', { timeout: 5000 });
-await page.click('#drawer');                 // clic hors conversation
+await page.waitForSelector('#settings.show', { timeout: 5000 });
+await page.click('#settings');                 // clic hors conversation
 await page.waitForTimeout(2500);
 const afterDrawer = await summaryOf('conv-A');
 await page.evaluate(() => closeSettings && closeSettings());

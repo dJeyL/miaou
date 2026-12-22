@@ -186,7 +186,7 @@ check('3. colonne de droite à la hauteur de celle du mode', Math.abs(g.right.h 
 const wrapMid = (g.wrap.l + g.wrap.r) / 2, menuMid = (g.menu.l + g.menu.r) / 2;
 check('4. centré sur le cadre du compositeur', Math.abs(wrapMid - menuMid) <= 1, { wrapMid, menuMid });
 check('4. dans la fenêtre', g.menu.l >= 12 - 0.5 && g.menu.r <= g.vw - 12 + 0.5 && g.menu.t >= 0, g.menu);
-check('4. au-dessus de la pilule', g.menu.b <= g.pill.t, { menuBottom: g.menu.b, pillTop: g.pill.t });
+check('4. au-dessus de la pilule, ou dessous si elle n\'y tient pas (accueil)', g.menu.b <= g.pill.t || g.menu.t >= g.pill.b, { menuBottom: g.menu.b, pillTop: g.pill.t });
 let p = await panel();
 check('5. racines pliées : deux montrées', p.roots === 2, p.roots);
 check('5. accords pliés : deux montrés', p.grants === 2, p.grants);
@@ -337,6 +337,13 @@ await page.setViewportSize({ width: 740, height: 700 });
 // La mise en page suit le redimensionnement un peu plus tard : sans attendre,
 // le clic visait la pilule à son ancienne place, hors de la fenêtre.
 await page.waitForFunction(() => document.getElementById('composer-local-btn').getBoundingClientRect().bottom <= innerHeight);
+// Puis qu'elle s'arrête : la barre latérale se replie en transition, et sur
+// l'accueil la zone de saisie, au milieu, bouge avec la mise en page.
+await page.waitForFunction(() => {
+  const y = document.getElementById('composer-local-btn').getBoundingClientRect().top, now = performance.now();
+  if (window.__pillY !== y) { window.__pillY = y; window.__pillAt = now; }
+  return now - window.__pillAt > 300;
+});
 await page.evaluate(() => document.activeElement && document.activeElement.blur());
 await clickCenter('#composer-local-btn');
 await settled();
@@ -344,7 +351,7 @@ g = await geo();
 check('18. une colonne (droite sous gauche)', g.right.t >= g.left.b - 1, { left: g.left, right: g.right });
 check('18. largeur 340 px', Math.abs(g.menu.w - 340) < 1, g.menu.w);
 check('18. dans la fenêtre', g.menu.l >= 12 - 0.5 && g.menu.r <= g.vw - 12 + 0.5 && g.menu.t >= 12 - 0.5, { menu: g.menu, vw: g.vw });
-check('18. au-dessus de la pilule', g.menu.b <= g.pill.t, { menuBottom: g.menu.b, pillTop: g.pill.t });
+check('18. au-dessus de la pilule, ou dessous si elle n\'y tient pas (accueil)', g.menu.b <= g.pill.t || g.menu.t >= g.pill.b, { menuBottom: g.menu.b, pillTop: g.pill.t });
 check('18. le panneau entier défile', g.menuScroll.sh > g.menuScroll.ch + 10, g.menuScroll);
 await quietPointer();
 await page.keyboard.press('Escape');

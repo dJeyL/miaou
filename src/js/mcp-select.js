@@ -424,6 +424,7 @@ function toggleComposerMcpMenu() {
   if (menu.classList.contains('show')) { menu.classList.remove('show'); return; }
   if (isComposerReadonly()) return;   // cf. toggleComposerModelMenu (X-1f)
   renderComposerMcpOptions();
+  placeComposerMenu(menu);   // space-page.js : côté d'ouverture sur l'accueil
   menu.classList.add('show');
 }
 

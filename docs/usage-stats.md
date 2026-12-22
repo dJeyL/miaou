@@ -137,29 +137,24 @@ l'application, jamais un outil du modèle.
 
 ## Consultation
 
-Drawer `#usage-drawer` (`drawer-wide`), rendu par `renderUsageStats`
+Réglages › Consommation (`set-page-usage`, cf. `docs/settings.md`), rendu par `renderUsageStats`
 (usage-stats.js), styles dans `src/css/usage-stats.css`.
 
-**Entrées** : la palette (touche `u`), le bouton « Statistiques d'usage » de
-Réglages › Connexion, le glyphe « barres » de chaque fiche du drawer des
-serveurs API (`.api-usage`, absent d'une fiche neuve comme la relecture), qui
+**Entrées** : la palette (touche `u`), la navigation des Réglages (sans
+filtre), le glyphe « barres » de chaque fiche de serveur API (`.api-usage`, absent d'une fiche neuve comme la relecture), qui
 ouvre la vue **filtrée sur ce serveur**, et le même glyphe sur chaque ligne du
 tableau des modèles de la fiche (`.api-model-usage`), filtrée sur le serveur ET
 le modèle (`openUsageStats({serverId, model})` ; un modèle sans statistiques
-retombe sur « tous les modèles »). Le glyphe est réservé à cet usage. Le
-drawer s'ouvre par-dessus les réglages et les serveurs sans rien fermer ; il
-est suivi par `trackDrawer` (ui.js), donc Échap le referme seul. Il est déclaré
-APRÈS le drawer des serveurs dans `index.html` : à z-index égal, c'est l'ordre
-du DOM qui le fait passer devant.
+retombe sur « tous les modèles »). Le glyphe est réservé à cet usage.
 
 **Relecture complète à chaque ouverture** (`readAllUsageStats`), jeton de
 séquence contre une ouverture qui en double une autre. **Relecture en place**
-tant que le drawer est affiché : `noteModelUsage` enchaîne sur la promesse de
+tant que la page est montrée : `noteModelUsage` enchaîne sur la promesse de
 `recordModelUsage`, résolue au `tx.oncomplete` (relire avant le commit relirait
 l'état d'avant), et appelle `scheduleUsageStatsRefresh` — regroupement de
 `USAGE_REFRESH_DELAY_MS`, une boucle d'outils enregistrant un appel par tour et
 la fin d'un échange plusieurs d'affilée (titrage, résumé). `refreshUsageStatsIfShown`
-ne fait rien drawer fermé, reprend le jeton de l'ouverture SANS l'incrémenter
+ne fait rien hors de la page, reprend le jeton de l'ouverture SANS l'incrémenter
 (une ouverture ou une fermeture pendant la lecture la rend obsolète), conserve
 filtres et échelle choisie (des globales) et la position de défilement, et se
 reporte tant qu'un menu de pilule est ouvert — le re-rendu reconstruit les

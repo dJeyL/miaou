@@ -1,10 +1,12 @@
 /* ── drawers.css ───────────────────────────────────────────────────────────
-   Drawers et widgets de formulaire : backdrop, panneau, champs, toggles,
-   segmented controls, dropdown .model-menu, catégories repliables des
-   réglages, onglets Résumés/Souvenirs, cartes souvenirs, propositions.
+   Widgets de formulaire et cartes, communs aux Réglages, au volet et à la page
+   de l'Espace : champs, interrupteurs, segmented controls, dropdown .model-menu,
+   cartes de serveur, de skill et de souvenir, inspecteurs. Le nom du fichier et
+   le préfixe `drawer-` (`.drawer-body`, `.drawer-btn`) datent des tiroirs qui
+   portaient ces écrans ; il n'y en a plus.
    ────────────────────────────────────────────────────────────────────────── */
 
-/* ═══ Settings drawer ═══ */
+/* Voile des questions (#confirm-backdrop). */
 .backdrop {
   position: fixed; inset: 0;
   background: rgba(0,0,0,.5);
@@ -20,76 +22,23 @@
 .app.confirming .composer,
 .app.confirming .memory-proposals { position: relative; z-index: 45; }
 
-.drawer {
-  position: fixed;
-  top: 0; right: 0;
-  height: 100%;
-  width: 380px;
-  max-width: 92vw;
-  background: var(--surface);
-  border-left: 1px solid var(--border);
-  transform: translateX(100%);
-  transition: transform 220ms var(--ease);
-  z-index: 50;
-  display: flex;
-  flex-direction: column;
-}
-.drawer.show { transform: none; }
-/* Drawer d'Espace (édition, suppression) : seul à s'ouvrir à GAUCHE. Il naît
-   du sélecteur d'espace, dans la sidebar, et s'ouvre donc du côté d'où on l'a
-   appelé ; tous les autres drawers relèvent de la conversation et des
-   réglages, à droite. */
-.drawer.drawer-left {
-  right: auto;
-  left: 0;
-  border-left: none;
-  border-right: 1px solid var(--border);
-  transform: translateX(-100%);
-}
-.drawer.drawer-left.show { transform: none; }
-.drawer.dragover { border-left-color: var(--accent-bd); box-shadow: inset 0 0 0 2px var(--accent-bd); }
-.drawer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 16px 18px;
-  border-bottom: 1px solid var(--border);
-}
-.drawer-head h2 { font-size: 14px; font-weight: 600; letter-spacing: 0.01em; }
+.set-page.dragover { box-shadow: inset 0 0 0 2px var(--accent-bd); }
 .drawer-body { padding: 18px; display: flex; flex-direction: column; gap: 16px; overflow-y: auto; }
 
 .field { display: flex; flex-direction: column; gap: 6px; position: relative; }
 .field label {
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: 0.05em;
   text-transform: uppercase;
   color: var(--text-3);
 }
-/* Titre de sous-section à l'intérieur d'un .field (« Bibliothèque de
-   fichiers », « Conversion Markdown vers HTML ») : un filet prolonge le texte
-   jusqu'au bord droit pour poser le groupe. Le trait est un pseudo-élément
-   flexible plutôt qu'une bordure sur le label — il doit commencer À LA FIN du
-   texte, donc sa largeur n'est pas connue à l'écriture. La cible de clic reste
-   nulle : un label sans `for` ne pilote rien. */
-.field label.field-sub {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-.field label.field-sub::after {
-  content: '';
-  flex: 1;
-  height: 1px;
-  background: var(--border);
-}
-
 .field input {
   background: var(--bg);
   border: 1px solid var(--border-2);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   padding: 9px 11px;
   border-radius: var(--r-sm);
   outline: none;
@@ -97,7 +46,7 @@
 }
 .field input:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); }
 .field input::placeholder { color: var(--text-3); }
-.field .hint { font-size: 11px; color: var(--text-3); }
+.field .hint { font-size: var(--fs-sm); color: var(--text-2); }
 
 /* Zone de dépôt de la conversion Markdown → HTML (lot R). Cliquable (ouvre le
    sélecteur de fichiers) ET cible de drag&drop : le .dragover reprend le motif
@@ -124,14 +73,14 @@
   background: var(--accent-dim);
 }
 .md-convert-zone svg { flex-shrink: 0; }
-.md-convert-label { font-size: 12px; }
+.md-convert-label { font-size: var(--fs-sm); }
 /* Statut de conversion : réutilise .hint (même famille), vire au rouge doux en
    cas d'échec ou de fichier refusé. */
 .md-convert-status--error { color: var(--err-soft); }
 
 .field .hint code {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   background: var(--bg);
   border: 1px solid var(--border);
   padding: 0 4px;
@@ -139,7 +88,7 @@
   color: var(--text-2);
 }
 
-/* État des lieux du stockage (drawer Paramètres › Données). Même registre
+/* État des lieux du stockage (Réglages › Données). Même registre
    encadré que .import-summary, mais informatif : pas d'action dedans. La
    ventilation est une grille à deux colonnes (catégorie / poids) pour que les
    chiffres s'alignent verticalement sans tabulation manuelle. */
@@ -149,7 +98,7 @@
   border: 1px solid var(--border-2);
   border-radius: var(--r-sm);
   background: var(--bg);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   display: flex;
   flex-direction: column;
@@ -180,7 +129,7 @@
   border: 1px solid var(--border-2);
   border-radius: var(--r-sm);
   background: var(--bg);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   display: flex;
   flex-direction: column;
@@ -197,7 +146,7 @@
   border: 1px solid var(--border-2);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.55;
   padding: 9px 11px;
   border-radius: var(--r-sm);
@@ -211,7 +160,7 @@
 
 .root-prompt-details summary {
   cursor: pointer;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--text-2);
   user-select: none;
@@ -223,14 +172,14 @@
 .root-prompt-details summary::-webkit-details-marker { display: none; }
 .root-prompt-details summary::before {
   content: '▶';
-  font-size: 9px;
+  font-size: var(--fs-2xs);
   color: var(--text-3);
   transition: transform .15s;
   flex-shrink: 0;
 }
 .root-prompt-details[open] summary::before { transform: rotate(90deg); }
 .root-prompt-badge {
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--text-3);
   background: var(--surface-3);
@@ -245,15 +194,15 @@
    partagée entre panneaux readonly similaires). */
 .root-prompt-pre {
   margin: 8px 0 0;
-  font-size: 11px;
-  line-height: 1.5;
-  color: var(--text-3);
+  font-size: var(--fs-sm);
+  line-height: 1.55;
+  color: var(--text-2);
   word-break: break-word;
   background: var(--surface-2);
   border: 1px solid var(--border);
   border-radius: 6px;
   padding: 8px 10px;
-  max-height: 220px;
+  max-height: 320px;
   overflow-y: auto;
 }
 .root-prompt-pre > :first-child { margin-top: 0; }
@@ -261,18 +210,19 @@
 .root-prompt-pre p { margin: 0 0 8px; }
 .root-prompt-pre h1, .root-prompt-pre h2, .root-prompt-pre h3,
 .root-prompt-pre h4, .root-prompt-pre h5, .root-prompt-pre h6 {
-  font-weight: 600; line-height: 1.3; margin: 12px 0 6px; color: var(--text-2);
+  font-weight: 600; line-height: 1.3; margin: 12px 0 6px; color: var(--text);
 }
-.root-prompt-pre h1 { font-size: 13px; }
-.root-prompt-pre h2 { font-size: 12px; }
+.root-prompt-pre h1 { font-size: var(--fs-md); }
+.root-prompt-pre h2 { font-size: var(--fs-md); }
 .root-prompt-pre h3, .root-prompt-pre h4,
-.root-prompt-pre h5, .root-prompt-pre h6 { font-size: 11px; }
+.root-prompt-pre h5, .root-prompt-pre h6 { font-size: var(--fs-sm); }
 .root-prompt-pre ul, .root-prompt-pre ol { margin: 6px 0 8px; padding-left: 18px; }
 .root-prompt-pre li { margin-bottom: 3px; }
 .root-prompt-pre li::marker { color: var(--text-3); }
 .root-prompt-pre li > ul, .root-prompt-pre li > ol { margin: 3px 0 3px; }
 .root-prompt-pre code:not([class*="language-"]) {
-  font-family: var(--mono); font-size: 10.5px;
+  /* Relatif, et sous 1 : à corps égal, une chasse fixe paraît plus grande. */
+  font-family: var(--mono); font-size: .88em;
   background: var(--surface-3); border: 1px solid var(--border);
   padding: 1px 4px; border-radius: 4px; color: var(--code-inline-color);
 }
@@ -280,10 +230,10 @@
   margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: var(--r); overflow: auto; background: var(--code-bg);
 }
-.root-prompt-pre pre code { font-size: 10.5px; background: none; border: none; padding: 0; }
+.root-prompt-pre pre code { font-size: .92em; background: none; border: none; padding: 0; }
 .root-prompt-pre blockquote {
   border-left: 2px solid var(--border-2); padding: 2px 0 2px 12px;
-  margin: 8px 0; color: var(--text-3);
+  margin: 8px 0; color: var(--text-2);
 }
 .root-prompt-pre hr {
   border: none;
@@ -351,7 +301,7 @@
   border: none;
   color: var(--text-2);
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-weight: 500;
   padding: 6px 8px;
   border-radius: 4px;
@@ -393,7 +343,7 @@
   justify-content: space-between;
   transition: background 110ms var(--ease);
 }
-.model-opt span { font-size: 12px; }
+.model-opt span { font-size: var(--fs-sm); }
 .model-opt:hover { background: var(--surface-3); }
 .model-opt .check { color: var(--accent); opacity: 0; }
 .model-opt.selected .check { opacity: 1; }
@@ -408,7 +358,7 @@
   padding: 6px 10px 4px;
   background: var(--surface-2);
   border-bottom: 1px solid var(--border-2);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -421,8 +371,8 @@
 .model-group.has-error { color: var(--err); }
 .model-group-note {
   padding: 6px 10px;
-  font-size: 11.5px;
-  color: var(--text-3);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
 }
 .model-group-note.is-error {
   color: var(--err);
@@ -431,15 +381,6 @@
   text-underline-offset: 2px;
 }
 .model-group-note.is-error:hover { background: var(--surface-3); }
-.model-loading, .model-error {
-  padding: 12px;
-  font-size: 12px;
-  color: var(--text-3);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.model-error { color: var(--err); }
 .spin {
   width: 12px; height: 12px;
   border: 2px solid var(--border-2);
@@ -454,7 +395,7 @@
   color: var(--accent-ink);
   border: none;
   font-family: var(--sans);
-  font-size: 13.5px;
+  font-size: var(--fs-md);
   font-weight: 600;
   padding: 10px;
   border-radius: var(--r-sm);
@@ -469,63 +410,12 @@
 }
 .btn-primary:disabled:hover { background: var(--accent); }
 
-/* ── Drawer réglages : catégories repliables ─────────────────────────────────
-   Même mécanique d'accordéon que .tool-ns (drawer « Outils exposés »), avec en
-   plus une icône de catégorie. Le corps replié est clippé (overflow hidden)
-   pendant la transition ; une fois déplié, .settled rétablit overflow visible
-   pour que les .model-menu absolus (modèle, raisonnement) ne soient pas coupés. */
-.set-cat { display: flex; flex-direction: column; }
-.set-cat-head {
-  font-family: var(--mono);
-  font-size: 11px;
-  font-weight: 600;
-  letter-spacing: .04em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  cursor: pointer;
-  user-select: none;
-}
-.set-cat-head:hover,
-.set-cat-head.open { color: var(--text-2); }
-.set-cat-icon,
-.set-cat-chevron {
-  flex-shrink: 0;
-  color: var(--accent);
-  opacity: 0.75;
-  display: inline-flex;
-  align-items: center;
-  line-height: 1;
-  pointer-events: none;
-}
-.set-cat-head:hover .set-cat-icon,
-.set-cat-head.open .set-cat-icon,
-.set-cat-head:hover .set-cat-chevron { opacity: 1; }
-.set-cat-label { flex: 1; }
-.set-cat-chevron svg { transition: transform 0.2s; }
-.set-cat-head.open .set-cat-chevron svg { transform: rotate(180deg); }
-.set-cat-body {
-  display: grid;
-  grid-template-rows: 0fr;
-  transition: grid-template-rows 0.2s ease;
-  overflow: hidden;
-}
-.set-cat-body.open { grid-template-rows: 1fr; }
-.set-cat-body.settled { overflow: visible; }
-/* L'écart tête/contenu vit DANS l'inner (clippé quand replié) : pas d'espace
-   mort sous les têtes fermées, contrairement à un gap sur .set-cat. */
-.set-cat-body-inner { min-height: 0; display: flex; flex-direction: column; gap: 16px; padding-top: 14px; }
-
-.build-ts-label { font-size: 10px; color: var(--text-3); text-align: center; }
-
 .btn-ghost {
   background: var(--surface-2);
   color: var(--text);
   border: 1px solid var(--border-2);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 500;
   padding: 9px;
   border-radius: var(--r-sm);
@@ -536,55 +426,24 @@
 .btn-row { display: flex; gap: 8px; }
 .btn-row .btn-ghost { flex: 1; }
 
-/* Réglages › Application, mise à jour des serveurs MCP (mcp-update.js) : un
-   bloc par serveur, l'état en .hint, les sujets des nouveaux commits, les
+/* Mise à jour et redémarrage d'un proxy, sur sa carte (mcp-update.js) : l'état en .hint, les sujets des nouveaux commits, les
    boutons en .btn-row. Les sujets viennent du dépôt : une ligne longue ou un
    identifiant sans espace se coupe plutôt que d'élargir le drawer. */
-.proxy-update-list { display: flex; flex-direction: column; gap: 12px; }
 .proxy-update-row { display: flex; flex-direction: column; gap: 6px; }
 .proxy-update-subjects {
   margin: 0;
   padding-left: 18px;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   overflow-wrap: anywhere;
 }
 .proxy-update-subjects .proxy-update-more { list-style: none; color: var(--text-3); }
 
-/* onglets du drawer combiné Résumés / Souvenirs.
-   Même fonction que .space-tab-btn (sidebar.css) : naviguer entre panneaux,
-   pas choisir une valeur de réglage (ça, c'est .seg-group plus haut). États :
-   --text-3 au repos, --text-2 + --surface-3 au survol, --accent +
-   --accent-dim à l'actif. Les onglets d'espace ont pris, eux, le contraste du
-   .seg-group (--text-2 au repos, cuvette --bg) : ils sont la navigation
-   principale de la sidebar, en icônes seules. Ici, des libellés texte dans un
-   en-tête de drawer n'ont besoin ni de cuvette ni de ce contraste ; seul
-   l'actif en accent est commun — l'accent plein dit « vous êtes ici ». */
-.drawer-tabs { display: flex; gap: 2px; flex: 1; margin-right: 8px; }
-.drawer-tab {
-  background: none;
-  border: none;
-  font-family: var(--sans);
-  font-size: 13px;
-  font-weight: 600;
-  color: var(--text-3);
-  cursor: pointer;
-  padding: 4px 10px;
-  border-radius: var(--r-sm);
-  letter-spacing: 0.01em;
-  transition: color 140ms var(--ease), background 140ms var(--ease);
-}
-.drawer-tab:hover { color: var(--text-2); background: var(--surface-3); }
-.drawer-tab.active { color: var(--accent); background: var(--accent-dim); }
-
-.drawer-tab-panel { display: flex; flex-direction: column; gap: 12px; }
-.drawer-tab-panel.hidden { display: none; }
-
 .hidden { display: none; }
 
 /* gestion des souvenirs */
 .mem-list { display: flex; flex-direction: column; gap: 8px; }
-.mem-empty { font-size: 12.5px; color: var(--text-3); padding: 8px 2px; }
+.mem-empty { font-size: var(--fs-md); color: var(--text-2); padding: 8px 2px; }
 .mem-item {
   display: flex;
   flex-direction: column;
@@ -598,7 +457,7 @@
 .mem-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mem-meta { min-width: 0; flex: 1; }
 .mem-title {
-  font-size: 13px;
+  font-size: var(--fs-md);
   font-weight: 600;
   color: var(--text);
   white-space: nowrap;
@@ -606,10 +465,10 @@
   text-overflow: ellipsis;
 }
 .mem-item.expanded .mem-title { white-space: normal; overflow: visible; text-overflow: clip; }
-.mem-sub { font-size: 11px; color: var(--text-3); margin-top: 1px; }
-.mem-excerpt { font-size: 12px; color: var(--text-2); margin-top: 5px; line-height: 1.45; }
-.mem-full { font-size: 12px; color: var(--text-2); margin-top: 5px; line-height: 1.45; }
-.mem-keywords { font-size: 11px; color: var(--text-3); margin-top: 6px; }
+.mem-sub { font-size: var(--fs-xs); color: var(--text-3); margin-top: 1px; }
+.mem-excerpt { font-size: var(--fs-sm); color: var(--text-2); margin-top: 5px; line-height: 1.45; }
+.mem-full { font-size: var(--fs-sm); color: var(--text-2); margin-top: 5px; line-height: 1.45; }
+.mem-keywords { font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; }
 .mem-keywords strong { color: var(--text-2); font-weight: 600; }
 .mem-item:not(.expanded) .mem-full { display: none; }
 .mem-item.expanded .mem-excerpt { display: none; }
@@ -635,7 +494,7 @@
    de contexte — masquée (hidden) tant que cached_tokens est inconnu. */
 .ctx-bar-cache { height: 6px; margin-top: 2px; }
 .ctx-bar-cache .ctx-bar-seg { background: var(--ctx-cache); }
-.ctx-table { width: 100%; border-collapse: collapse; font-size: 12px; }
+.ctx-table { width: 100%; border-collapse: collapse; font-size: var(--fs-sm); }
 .ctx-table td { padding: 5px 6px; border-bottom: 1px solid var(--border); color: var(--text-2); vertical-align: middle; }
 .ctx-table td:first-child { color: var(--text); }
 .ctx-table td:not(:first-child) { text-align: right; font-family: var(--mono); white-space: nowrap; }
@@ -662,7 +521,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   /* Colonne flex qui défile : même garde que .ctx-bar. */
   flex-shrink: 0;
   padding: 10px 12px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text-2);
   background: var(--ctx-warn-dim);
@@ -696,7 +555,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   gap: 7px;
   align-self: flex-start;
   font-family: inherit;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   color: var(--text-2);
   background: var(--surface-3);
   border: 1px solid var(--border-2);
@@ -730,7 +589,6 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   cursor: help;
 }
 .ctx-label-explained:hover { border-bottom-color: var(--text-2); }
-.drawer-title { font-size: 13px; font-weight: 600; color: var(--text); }
 
 .drawer-btn {
   flex-shrink: 0;
@@ -738,7 +596,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   border: 1px solid var(--border-2);
   color: var(--text-2);
   font-family: var(--sans);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   font-weight: 500;
   padding: 5px 10px;
   border-radius: var(--r-sm);
@@ -774,7 +632,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   border: 1px solid var(--border-2);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.5;
   padding: 9px 11px;
   border-radius: var(--r-sm);
@@ -789,7 +647,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 
 /* contenu d'un souvenir + édition inline */
 .mem-content {
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
   margin-top: 6px;
   line-height: 1.55;
@@ -829,7 +687,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   box-shadow: 0 0 0 3px var(--accent-dim);
   color: var(--text);
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--fs-md);
   line-height: 1.55;
   padding: 9px 11px;
   border-radius: var(--r-sm);
@@ -868,11 +726,11 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 }
 .tool-name {
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   font-weight: 500;
   color: var(--accent);
 }
-.tool-desc { font-size: 12px; color: var(--text-2); margin-top: 6px; line-height: 1.5; }
+.tool-desc { font-size: var(--fs-sm); color: var(--text-2); margin-top: 6px; line-height: 1.5; }
 .tool-params {
   margin-top: 10px;
   padding-top: 10px;
@@ -882,15 +740,15 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   gap: 5px;
 }
 .tool-param { display: flex; gap: 8px; align-items: baseline; }
-.tool-param-name { font-family: var(--mono); font-size: 11px; color: var(--text); flex-shrink: 0; }
-.tool-param-type { font-family: var(--mono); font-size: 10.5px; color: var(--text-3); flex-shrink: 0; }
-.tool-param-desc { font-size: 11px; color: var(--text-3); }
+.tool-param-name { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text); flex-shrink: 0; }
+.tool-param-type { font-family: var(--mono); font-size: var(--fs-xs); color: var(--text-3); flex-shrink: 0; }
+.tool-param-desc { font-size: var(--fs-xs); color: var(--text-2); }
 
 /* En-tête de namespace dans le sous-drawer « Outils exposés » (groupage par namespace). */
 .tool-ns-group { display: flex; flex-direction: column; gap: 10px; }
 .tool-ns {
   font-family: var(--mono);
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
@@ -941,18 +799,18 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 }
 .tool-ns-instructions-label {
   font-family: var(--mono);
-  font-size: 10.5px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
   color: var(--text-3);
   margin-bottom: 6px;
 }
-.tool-ns-instructions-body { font-size: 12px; color: var(--text-2); line-height: 1.5; }
+.tool-ns-instructions-body { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
 .tool-ns-instructions-body p { margin: 0 0 8px; }
 .tool-ns-instructions-body h1,
 .tool-ns-instructions-body h2,
-.tool-ns-instructions-body h3 { font-size: 12.5px; margin: 10px 0 5px; color: var(--text); }
+.tool-ns-instructions-body h3 { font-size: var(--fs-md); margin: 10px 0 5px; color: var(--text); }
 .tool-ns-instructions-body ul,
 .tool-ns-instructions-body ol { margin: 5px 0 8px; padding-left: 18px; }
 .tool-ns-instructions-body li { margin-bottom: 2px; }
@@ -998,13 +856,8 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   transition-duration: 150ms;
 }
 .cfg-field { display: flex; flex-direction: column; gap: 5px; }
-/* `.cfg-check` : ligne à interrupteur parmi des .cfg-field (écran Espace). Son
-   libellé prend le style des libellés de champ voisins ; elle n'est PAS un
-   .cfg-field, dont la règle `input` (largeur, bordure, fond) viserait la case
-   masquée de l'interrupteur. */
-.cfg-field > label,
-.cfg-check .label-col > label {
-  font-size: 11.5px;
+.cfg-field > label {
+  font-size: var(--fs-sm);
   font-weight: 500;
   color: var(--text-2);
 }
@@ -1018,38 +871,27 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   border-radius: var(--r-sm);
   padding: 8px 10px;
   font-family: var(--sans);
-  font-size: 13px;
+  font-size: var(--fs-md);
   color: var(--text);
 }
 .cfg-field input:focus,
 .cfg-field select:focus,
 .cfg-field textarea:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
-.cfg-field .hint,
-.cfg-check .hint { font-size: 11px; color: var(--text-3); }
-/* Séparateur de section dans un drawer body plat (pas de collapse — écran
-   Space) : même vocabulaire visuel que .conv-section (sidebar). */
-.drawer-section-title {
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-3);
-  margin: 18px 0 2px;
-}
-.cfg-toggle-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text-2); cursor: pointer; }
-.cfg-err { font-size: 11.5px; color: var(--err); }
+.cfg-field .hint { font-size: var(--fs-sm); color: var(--text-2); }
+.cfg-toggle-row { display: flex; align-items: center; gap: 8px; font-size: var(--fs-md); color: var(--text-2); cursor: pointer; }
+.cfg-err { font-size: var(--fs-sm); color: var(--err); }
 .cfg-actions { display: flex; gap: 6px; margin-top: 2px; }
 /* Vue / édition */
 .cfg-view { display: flex; flex-direction: column; gap: 8px; }
 .cfg-card.is-editing .cfg-view { display: none; }
 .cfg-edit { display: none; flex-direction: column; gap: 10px; }
 .cfg-card.is-editing .cfg-edit { display: flex; }
-.cfg-view-name { font-weight: 600; font-size: 13.5px; color: var(--text); }
-.cfg-view-url { font-size: 12px; color: var(--text-3); word-break: break-all; }
+.cfg-view-name { font-weight: 600; font-size: var(--fs-md); color: var(--text); }
+.cfg-view-url { font-size: var(--fs-sm); color: var(--text-3); word-break: break-all; }
 .cfg-view-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 /* ── Serveurs MCP : particularités ─────────────────────────────────────── */
-.mcp-status { font-size: 11.5px; color: var(--text-3); }
+.mcp-status { font-size: var(--fs-sm); color: var(--text-3); }
 .mcp-status.ok { color: var(--ok); }
 .mcp-status.err { color: var(--err); }
 .mcp-status.pending { color: var(--pending); }
@@ -1075,11 +917,11 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .mcp-upstream-row {
   display: flex; align-items: center; gap: 8px;
   margin-top: 6px; padding-left: 2px;
-  font-size: 12px;
+  font-size: var(--fs-sm);
 }
 .mcp-upstream-name { color: var(--text-2); }
 .mcp-upstream-name::before { content: '↳'; color: var(--pending); margin-right: 6px; }
-.mcp-upstream-note { color: var(--text-3); font-size: 11.5px; }
+.mcp-upstream-note { color: var(--text-2); font-size: var(--fs-sm); }
 /* Poussé à droite comme le « Modifier » de la ligne de vue, pour que les deux
    actions de la carte s'alignent au lieu de flotter chacune sous son texte. */
 .mcp-upstream-row .mcp-authorize-btn { margin-left: auto; }
@@ -1088,11 +930,11 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
    Une approbation dont la skill n'est pas présentée actuellement est grisée
    (« absent »), une skill à (ré)approuver porte la couleur d'attente. */
 .mcp-skills { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-.mcp-skills-title { font-size: 11px; color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
-.mcp-skill-row { display: flex; flex-direction: column; gap: 3px; padding-left: 2px; font-size: 12px; }
+.mcp-skills-title { font-size: var(--fs-xs); color: var(--text-3); text-transform: uppercase; letter-spacing: .04em; }
+.mcp-skill-row { display: flex; flex-direction: column; gap: 3px; padding-left: 2px; font-size: var(--fs-sm); }
 .mcp-skill-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .mcp-skill-name { color: var(--text); font-weight: 600; }
-.mcp-skill-state { color: var(--text-3); font-size: 11.5px; }
+.mcp-skill-state { color: var(--text-3); font-size: var(--fs-sm); }
 .mcp-skill-row[data-state="approved"] .mcp-skill-state,
 .mcp-skill-row[data-state="session-approved"] .mcp-skill-state { color: var(--ok); }
 .mcp-skill-row[data-state="pending"] .mcp-skill-state,
@@ -1105,14 +947,14 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .mcp-skill-row[data-state="absent"][data-awaiting="secret"] { opacity: 1; }
 .mcp-skill-row[data-awaiting="secret"] .mcp-skill-state { color: var(--pending); }
 .mcp-skill-actions { display: flex; gap: 6px; margin-left: auto; }
-.mcp-skill-desc { color: var(--text-2); font-size: 11.5px; line-height: 1.45; }
-.mcp-skill-note { color: var(--text-3); font-size: 11px; line-height: 1.45; }
+.mcp-skill-desc { color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.mcp-skill-note { color: var(--text-2); font-size: var(--fs-xs); line-height: 1.45; }
 
 /* Mots de passe volatils attendus par le proxy : rangées de la même famille
    que les skills (titre, tête, état coloré), plus la liste des services qui
    attendent la clef et le formulaire de saisie. */
 .mcp-secrets { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
-.mcp-secret-consumers { margin: 0; padding-left: 16px; color: var(--text-2); font-size: 11.5px; line-height: 1.45; }
+.mcp-secret-consumers { margin: 0; padding-left: 16px; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 
 /* Formulaire de saisie, partagé par la carte et le toast. L'identifiant reste
    dans le DOM (le gestionnaire de mots de passe l'associe au champ) mais hors
@@ -1129,7 +971,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   border-radius: var(--r-sm);
   padding: 6px 9px;
   font-family: var(--sans);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   color: var(--text);
 }
 .volatile-secret-form .volatile-secret-pw:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
@@ -1144,7 +986,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
   border-radius: var(--r-sm);
   padding: 6px 9px;
   font-family: var(--mono);
-  font-size: 12.5px;
+  font-size: var(--fs-md);
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--text);
@@ -1159,9 +1001,9 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
    (mêmes clés que l'inspecteur), puis l'action. */
 .mcp-skill-viewer-head { display: flex; flex-direction: column; gap: 8px; padding-bottom: 14px; border-bottom: 1px solid var(--border); }
 .mcp-skill-viewer-title { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
-.mcp-skill-viewer-name { font-size: 15px; font-weight: 600; color: var(--text); }
+.mcp-skill-viewer-name { font-size: var(--fs-xl); font-weight: 600; color: var(--text); }
 .mcp-skill-viewer-state {
-  font-size: 11px; padding: 1px 8px; border-radius: 999px;
+  font-size: var(--fs-xs); padding: 1px 8px; border-radius: 999px;
   border: 1px solid var(--border); color: var(--text-3);
 }
 .mcp-skill-viewer-state:empty { display: none; }
@@ -1170,25 +1012,25 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .mcp-skill-viewer-state[data-state="pending"],
 .mcp-skill-viewer-state[data-state="changed"],
 .mcp-skill-viewer-state[data-state="session-pending"] { color: var(--pending); border-color: var(--pending); }
-.mcp-skill-viewer-label { font-size: 13px; line-height: 1.45; color: var(--text); font-weight: 500; }
+.mcp-skill-viewer-label { font-size: var(--fs-md); line-height: 1.45; color: var(--text); font-weight: 500; }
 .mcp-skill-viewer-label:empty { display: none; }
-.mcp-skill-viewer-desc { font-size: 12.5px; line-height: 1.5; color: var(--text-2); }
+.mcp-skill-viewer-desc { font-size: var(--fs-md); line-height: 1.5; color: var(--text-2); }
 .mcp-skill-viewer-desc:empty { display: none; }
 .mcp-skill-viewer-meta { display: flex; flex-direction: column; gap: 2px; }
-.mcp-skill-viewer-meta .inspect-val.is-prose { font-family: inherit; font-size: 12px; color: var(--text-2); }
+.mcp-skill-viewer-meta .inspect-val.is-prose { font-family: inherit; font-size: var(--fs-sm); color: var(--text-2); }
 .mcp-skill-viewer-meta .inspect-val.is-error { color: var(--err); }
 .mcp-skill-viewer-head .mcp-skill-approve { align-self: flex-start; }
 /* Corps rendu : la typographie des skills système, sans leur filet de tête
    (la section porte déjà son titre). */
-.skill-system-content.mcp-skill-rendered { margin-top: 0; padding-top: 0; border-top: none; font-size: 12.5px; }
+.skill-system-content.mcp-skill-rendered { margin-top: 0; padding-top: 0; border-top: none; font-size: var(--fs-md); }
 .mcp-skill-annex-body { display: flex; flex-direction: column; gap: 6px; }
-.mcp-skill-annex { display: flex; align-items: center; gap: 8px; font-size: 12px; }
+.mcp-skill-annex { display: flex; align-items: center; gap: 8px; font-size: var(--fs-sm); }
 .mcp-skill-annex-uri { color: var(--text-2); word-break: break-all; }
 .mcp-skill-annex .drawer-btn { margin-left: auto; }
 .mcp-skill-annex-end { width: 100%; margin: 4px 0 8px; border: none; border-top: 1px solid var(--border); }
 
 /* ── Serveurs API : particularités ──────────────────────────────────────────── */
-.api-status { font-size: 11.5px; color: var(--text-3); }
+.api-status { font-size: var(--fs-sm); color: var(--text-3); }
 .api-status.active { color: var(--accent); }
 .api-status.disabled { color: var(--text-3); }
 /* Seul le dernier bouton (Modifier) est repoussé à droite : « Utiliser ce
@@ -1221,7 +1063,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .api-catalogue-toggle {
   display: flex; align-items: center; gap: 6px; align-self: flex-start;
   background: none; border: none; padding: 2px 0; cursor: pointer;
-  font-family: var(--sans); font-size: 12px; font-weight: 600; color: var(--text-2);
+  font-family: var(--sans); font-size: var(--fs-sm); font-weight: 600; color: var(--text-2);
 }
 .api-catalogue-toggle:hover { color: var(--text); }
 .api-catalogue-toggle svg { width: 12px; height: 12px; transform: rotate(-90deg); transition: transform 140ms var(--ease); }
@@ -1229,15 +1071,15 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .api-catalogue-count { font-weight: 400; color: var(--text-3); }
 .api-catalogue-body { display: flex; flex-direction: column; gap: 8px; }
 .api-catalogue-bar { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.api-catalogue-mode { flex: 1; min-width: 180px; font-size: 11px; color: var(--text-3); }
-.api-catalogue-note { font-size: 11.5px; color: var(--text-3); padding: 4px 2px; }
+.api-catalogue-mode { flex: 1; min-width: 180px; font-size: var(--fs-xs); color: var(--text-3); }
+.api-catalogue-note { font-size: var(--fs-sm); color: var(--text-2); padding: 4px 2px; }
 .api-catalogue-note.err { color: var(--err); }
 .api-catalogue-note .spin { width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
 .api-catalogue-filter,
 .api-catalogue-add input {
   width: 100%; box-sizing: border-box;
   background: var(--surface); border: 1px solid var(--border); border-radius: var(--r-sm);
-  padding: 6px 9px; font-family: var(--sans); font-size: 12px; color: var(--text);
+  padding: 6px 9px; font-family: var(--sans); font-size: var(--fs-sm); color: var(--text);
 }
 .api-catalogue-filter:focus,
 .api-catalogue-add input:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
@@ -1246,10 +1088,10 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 
 .api-models { width: 100%; border-collapse: collapse; table-layout: fixed; }
 .api-models th {
-  font-size: 10px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3);
+  font-size: var(--fs-2xs); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--text-3);
   text-align: left; padding: 0 4px 5px; border-bottom: 1px solid var(--border-2);
 }
-.api-models td { padding: 5px 4px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: 12px; }
+.api-models td { padding: 5px 4px; border-bottom: 1px solid var(--border); vertical-align: middle; font-size: var(--fs-sm); }
 .api-models .c { text-align: center; }
 .api-models .r { text-align: right; }
 .api-models col.c-def { width: 26px; }
@@ -1263,7 +1105,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .api-model-row.is-hidden td.ctx { opacity: .45; }
 .api-models-sep td { padding: 0; height: 0; border-bottom: 1px dashed var(--border-2); }
 .api-model-name { overflow-wrap: anywhere; color: var(--text); }
-.api-model-tag { display: inline-block; margin-left: 6px; font-size: 10.5px; color: var(--text-3); white-space: nowrap; }
+.api-model-tag { display: inline-block; margin-left: 6px; font-size: var(--fs-xs); color: var(--text-3); white-space: nowrap; }
 .api-model-tag.absent { color: var(--pending); }
 /* Modèle de la conversation affichée : même accent que le « ● Actif » de la
    fiche du serveur actif. */
@@ -1283,7 +1125,7 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .api-model-cap { display: inline-grid; place-items: center; width: 17px; height: 17px; vertical-align: middle; color: var(--text-2); }
 .api-model-cap svg { width: 13px; height: 13px; }
 .api-model-cap.no { color: var(--text-3); opacity: .35; }
-.api-model-cap.unk { color: var(--text-3); font-size: 11px; font-weight: 600; }
+.api-model-cap.unk { color: var(--text-3); font-size: var(--fs-xs); font-weight: 600; }
 .api-model-cap.manual-off { color: var(--pending); }
 
 .api-models td.ctx { font-variant-numeric: tabular-nums; color: var(--text-2); white-space: nowrap; }
@@ -1305,36 +1147,24 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .api-model-detail td { background: var(--surface); padding: 10px 12px 12px 34px; }
 .api-model-panel { display: flex; flex-direction: column; gap: 9px; }
 .api-model-field { display: flex; flex-direction: column; gap: 4px; }
-.api-model-field-label { font-size: 11px; font-weight: 500; color: var(--text-2); }
-.api-model-fixed { font-size: 12px; color: var(--text-2); }
-.api-model-hint { font-size: 11px; color: var(--text-3); }
+.api-model-field-label { font-size: var(--fs-xs); font-weight: 500; color: var(--text-2); }
+.api-model-fixed { font-size: var(--fs-sm); color: var(--text-2); }
+.api-model-hint { font-size: var(--fs-xs); color: var(--text-2); }
 .seg-group.api-model-vision { align-self: flex-start; }
-.seg-group.api-model-vision .seg { font-size: 11.5px; padding: 3px 8px; }
+.seg-group.api-model-vision .seg { font-size: var(--fs-sm); padding: 3px 8px; }
 .api-model-ctx-input {
   width: 140px; box-sizing: border-box;
   background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-sm);
-  padding: 5px 8px; font-family: var(--sans); font-size: 12px; color: var(--text);
+  padding: 5px 8px; font-family: var(--sans); font-size: var(--fs-sm); color: var(--text);
 }
 .api-model-ctx-input:focus { border-color: var(--accent-bd); box-shadow: 0 0 0 3px var(--accent-dim); outline: none; }
 .api-model-panel-acts { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
-.api-model-refusal { font-size: 11px; color: var(--err); }
-/* Serveur actif dans la catégorie Connexion : nom en gras, modèle par défaut
-   à la suite (séparateur .inline-sep, même format que le thread). */
-.active-api-server-name { font-size: 13px; font-weight: 600; color: var(--text); }
-.active-api-server-name .inline-sep { font-weight: 400; }
-.active-api-server-name .active-api-server-model { font-weight: 400; color: var(--text-2); }
-
-/* ── Skills : particularités du drawer de gestion ──────────────────────────── */
-/* Drawer plus large : édition de corps Markdown (textarea confortable), et
-   drawer « Outils exposés » (aligné sur la même largeur, lot Q). */
-.drawer-wide { width: 620px; }
-/* Tous les autres drawers (hors .drawer et .drawer-wide) : mi-chemin entre la
-   largeur de base (380px) et .drawer-wide (620px), lot Q. */
-.drawer-mid { width: 500px; }
+.api-model-refusal { font-size: var(--fs-xs); color: var(--err); }
+/* ── Skills : particularités de leur page ────────────────────────────────── */
 /* Corps Markdown de la skill : mono compact, contrairement aux inputs cfg. */
 textarea.skill-content {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.5;
   resize: vertical;
   min-height: 140px;
@@ -1343,19 +1173,18 @@ textarea.skill-content {
    vue en colonne des cartes serveurs. */
 .skill-view { flex-direction: row; align-items: center; gap: 10px; }
 .skill-view-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
-.skill-view-name { font-weight: 600; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; }
-.skill-view-slug { font-size: 11px; color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.skill-view-name { font-weight: 600; font-size: var(--fs-md); color: var(--text); overflow: hidden; text-overflow: ellipsis; }
+.skill-view-slug { font-size: var(--fs-xs); color: var(--text-3); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
 /* Skill masquée par une commande MIAOU homonyme (lot AE). Ton d'information,
    pas d'erreur : la skill fonctionne toujours (skills__read, autotrigger), seul
    son invocation slash est prise. `--err` en ferait un incident à réparer. */
 .skill-view-shadowed {
   margin-top: 4px;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   line-height: 1.45;
-  color: var(--text-3);
+  color: var(--text-2);
 }
 .skill-view-row { gap: 10px; }
-.proposal-actions { display: flex; gap: 8px; }
 
 /* Séparateur horizontal avant le groupe de skills système (buildSystemSkillCard),
    pour le distinguer visuellement des skills utilisateur qui précèdent. */
@@ -1370,7 +1199,7 @@ textarea.skill-content {
 .skill-system-badge {
   display: inline-block;
   margin-left: 6px;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 500;
   color: var(--text-3);
   background: var(--surface-3);
@@ -1389,7 +1218,7 @@ textarea.skill-content {
    séparateur qui précède le contenu Markdown rendu. */
 .skill-system-desc {
   margin-top: 10px;
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.4;
   color: var(--text-2);
 }
@@ -1397,7 +1226,7 @@ textarea.skill-content {
   margin-top: 10px;
   padding-top: 10px;
   border-top: 1px solid var(--border);
-  font-size: 11.5px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text-2);
 }
@@ -1408,16 +1237,16 @@ textarea.skill-content {
 .skill-system-content h4, .skill-system-content h5, .skill-system-content h6 {
   font-weight: 600; line-height: 1.3; margin: 12px 0 6px; color: var(--text);
 }
-.skill-system-content h1 { font-size: 13.5px; }
-.skill-system-content h2 { font-size: 12.5px; }
+.skill-system-content h1 { font-size: var(--fs-md); }
+.skill-system-content h2 { font-size: var(--fs-md); }
 .skill-system-content h3, .skill-system-content h4,
-.skill-system-content h5, .skill-system-content h6 { font-size: 11.5px; }
+.skill-system-content h5, .skill-system-content h6 { font-size: var(--fs-sm); }
 .skill-system-content ul, .skill-system-content ol { margin: 6px 0 8px; padding-left: 18px; }
 .skill-system-content li { margin-bottom: 3px; }
 .skill-system-content li::marker { color: var(--text-3); }
 .skill-system-content li > ul, .skill-system-content li > ol { margin: 3px 0 3px; }
 .skill-system-content code:not([class*="language-"]) {
-  font-family: var(--mono); font-size: 10.5px;
+  font-family: var(--mono); font-size: .88em;
   background: var(--surface-2); border: 1px solid var(--border);
   padding: 1px 4px; border-radius: 4px; color: var(--code-inline-color);
 }
@@ -1425,10 +1254,10 @@ textarea.skill-content {
   margin: 8px 0; padding: 8px 10px; border: 1px solid var(--border);
   border-radius: var(--r); overflow: auto; background: var(--code-bg);
 }
-.skill-system-content pre code { font-size: 10.5px; background: none; border: none; padding: 0; }
+.skill-system-content pre code { font-size: .92em; background: none; border: none; padding: 0; }
 .skill-system-content blockquote {
   border-left: 2px solid var(--border-2); padding: 2px 0 2px 12px;
-  margin: 8px 0; color: var(--text-3);
+  margin: 8px 0; color: var(--text-2);
 }
 .skill-system-content hr {
   border: none;
@@ -1465,12 +1294,12 @@ textarea.skill-content {
    Fiche d'UN appel : volets empilés verticalement (Requête / Réponse / Méta),
    jamais des onglets — on lit de haut en bas. Densité VOLONTAIREMENT plus forte
    que le fil : c'est une surface d'inspection, pas de lecture, et un payload
-   MCP se parcourt mieux serré. Le drawer est en .drawer-wide (620px), comme
+   MCP se parcourt mieux serré. La page est large, comme
    Outils et Skills. */
-.inspect-body { gap: 14px; font-size: 12px; }
+.inspect-body { gap: 14px; font-size: var(--fs-sm); }
 
 .inspect-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
-.inspect-crumb { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
+.inspect-crumb { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--fs-sm); }
 .inspect-crumb code {
   font-family: inherit;
   background: none;
@@ -1490,17 +1319,17 @@ textarea.skill-content {
    normale. */
 .inspect-badge-error {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--err-soft);
   border: 1px solid currentColor;
   border-radius: 4px;
   padding: 0 5px;
 }
-.inspect-intent { margin: 0; color: var(--text-2); font-size: 12px; line-height: 1.45; }
-.inspect-goal { margin: 0; display: flex; gap: 6px; align-items: baseline; color: var(--text-2); font-size: 12px; line-height: 1.45; }
+.inspect-intent { margin: 0; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
+.inspect-goal { margin: 0; display: flex; gap: 6px; align-items: baseline; color: var(--text-2); font-size: var(--fs-sm); line-height: 1.45; }
 .inspect-goal-label {
   flex: none;
-  font-size: 10px;
+  font-size: var(--fs-2xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1510,7 +1339,7 @@ textarea.skill-content {
 .inspect-section { display: flex; flex-direction: column; gap: 6px; }
 .inspect-section-title {
   margin: 0;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.06em;
@@ -1523,17 +1352,17 @@ textarea.skill-content {
   flex-shrink: 0;
   min-width: 92px;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 /* Une valeur d'argument peut être une clé d'API ou un id sans espace : sans
    break-word elle repousserait la largeur du drawer. */
 .inspect-val {
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text);
   overflow-wrap: anywhere;
 }
-.inspect-empty { margin: 0; color: var(--text-3); font-style: italic; font-size: 11px; }
+.inspect-empty { margin: 0; color: var(--text-2); font-style: italic; font-size: var(--fs-xs); }
 
 /* Attente de reponse : meme registre que `.inspect-empty` (gris, italique) et
    NON une couleur d'alerte — rien n'est anormal, l'appel est simplement en
@@ -1544,9 +1373,9 @@ textarea.skill-content {
   display: flex;
   align-items: baseline;
   gap: 7px;
-  color: var(--text-3);
+  color: var(--text-2);
   font-style: italic;
-  font-size: 11px;
+  font-size: var(--fs-xs);
 }
 /* `currentColor` : la pastille suit la couleur du texte qu'elle accompagne, donc
    les palettes et le thème clair sans qu'aucune valeur ne soit redite ici. */
@@ -1579,7 +1408,7 @@ textarea.skill-content {
    elle ne fait que la rendre moins lisible. */
 .inspect-line {
   margin: 0;
-  font-size: 12px;
+  font-size: var(--fs-sm);
   line-height: 1.5;
   color: var(--text);
   overflow-wrap: anywhere;
@@ -1593,7 +1422,7 @@ textarea.skill-content {
 .inspect-ref {
   margin: 0;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-  font-size: 11px;
+  font-size: var(--fs-xs);
   color: var(--text-3);
   overflow-wrap: anywhere;
 }
@@ -1623,8 +1452,8 @@ textarea.skill-content {
   margin: 0;
   padding-left: 8px;
   border-left: 2px solid var(--border);
-  color: var(--text-3);
-  font-size: 11px;
+  color: var(--text-2);
+  font-size: var(--fs-xs);
   line-height: 1.45;
 }
 
@@ -1649,7 +1478,7 @@ textarea.skill-content {
 .inspect-body pre code {
   max-height: 300px;
   overflow: auto;
-  font-size: 10.5px !important;
+  font-size: var(--fs-xs) !important;
   line-height: 1.55 !important;
   padding: 10px 12px !important;
 }
@@ -1688,7 +1517,7 @@ textarea.skill-content {
 .skills-mcp-note {
   margin-bottom: 10px; padding: 8px 10px;
   border: 1px solid var(--border); border-radius: var(--r);
-  font-size: 11.5px; line-height: 1.5; color: var(--text-2);
+  font-size: var(--fs-sm); line-height: 1.5; color: var(--text-2);
 }
 .skills-mcp-link {
   background: none; border: none; padding: 0; font: inherit; cursor: pointer;

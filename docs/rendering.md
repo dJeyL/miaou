@@ -422,13 +422,12 @@ déclare sur lui-même. Tout ce qui veut annuler le débordement le remet à `0p
 sur le porteur — et sur le porteur, jamais sur un ancêtre : une valeur héritée
 ne bat pas une déclaration portée par l'élément. Trois consommateurs :
 
-- **Le réglage « Élargir les grands tableaux »** (Apparence, défaut activé) :
+- **Le réglage « Élargir les grands tableaux »** (Réglages › Conversation, défaut activé) :
   `applyWideTables` (ui.js) pose `data-wide-tables="off"` sur `<html>` — même
   forme qu'`applyPalette`/`applyMotion` — et `html[data-wide-tables="off"]
   .table-bleed` neutralise. Auto-persisté par `onToggleWideTables`
-  (modèle `selectTheme`), donc **exclu de `settingsFormDirty`** : le basculer
-  n'arme pas « Enregistrer ». Ré-appliqué par le récepteur de synchro
-  multi-onglets, qui reflète aussi la case (le drawer peut être ouvert chez le
+  (modèle `selectTheme`). Ré-appliqué par le récepteur de synchro
+  multi-onglets, qui reflète aussi la case (la modale peut être ouverte chez le
   pair).
 - **Les bulles utilisateur** (`.msg.user .bubble .table-bleed`) et **les comptes
   rendus d'agent** (`.agent-result-box .table-bleed`) : **inconditionnels**, sans

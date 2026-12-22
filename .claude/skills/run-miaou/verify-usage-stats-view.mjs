@@ -17,7 +17,7 @@
 //      ouvert par-dessus réglages et serveurs ; Échap ne ferme que lui.
 //      Ce serveur n'a que des données récentes : seule « 1 semaine » est
 //      proposée, et devient l'échelle affichée.
-//   6. Bouton de Réglages › Connexion → drawer, filtre remis à « tous ».
+//   6. Entrée « Consommation » de la navigation : filtre remis à « tous ».
 //   7. Modèles homonymes (même nom servi par plusieurs serveurs, dont un
 //      supprimé) : une ligne par couple sous « Tous les serveurs », serveur en
 //      suffixe sur les seuls homonymes ; filtre modèle par nom (homonyme listé
@@ -93,12 +93,13 @@ const cellTip = (row, col) => page.evaluate(({ r, c }) => {
 }, { r: row, c: col });
 
 // ── 1. État vide ────────────────────────────────────────────────────────────
+const usageShown = () => page.evaluate(() => settingsPageShown('usage'));
 console.log('\n— 1. Aucune statistique');
 await page.evaluate(() => openUsageStats());
 await waitRendered();
 check('phrase d\'état vide, pas de tableau', await page.evaluate(() =>
   !!document.querySelector('#usage-body .usage-empty') && !document.querySelector('#usage-body .usage-table')));
-await page.evaluate(() => closeUsageStats());
+await page.evaluate(() => closeSettings());
 
 // ── Seed : jours relatifs à aujourd'hui ─────────────────────────────────────
 const today = await page.evaluate(() => localDayKey(Date.now()));
@@ -127,9 +128,9 @@ console.log('\n— 2. Palette (touche u), échelles proposées, défaut');
 await page.evaluate(() => openCommandPalette());
 await page.waitForSelector('#cmdk-overlay:not([hidden])');
 await page.keyboard.press('u');
-await page.waitForFunction(() => document.getElementById('usage-drawer').classList.contains('show'), null, { timeout: 5000 });
+await page.waitForFunction(() => settingsPageShown('usage'), null, { timeout: 5000 });
 await waitRendered();
-check('la touche u ouvre le drawer', await drawerOpen('usage-drawer'));
+check('la touche u ouvre le drawer', await usageShown());
 let labels = await pillLabels();
 check('filtres : tous serveurs, tous modèles, échelle « 1 mois » par défaut',
   labels[0] === 'Tous les serveurs' && labels[1] === 'Tous les modèles' && labels[2] === '1 mois', labels);
@@ -163,12 +164,12 @@ console.log('\n— 4. Serveur supprimé dans le filtre');
 const serverOpts = await menuOptions(0);
 check('serveurs : tous, vivants, puis supprimé sous son dernier nom',
   JSON.stringify(serverOpts) === JSON.stringify(['Tous les serveurs', 'Maison', 'Bureau', 'Dernier nom (supprimé)']), serverOpts);
-await page.evaluate(() => closeUsageStats());
+await page.evaluate(() => closeSettings());
 
 // ── 5. Glyphe de fiche serveur, empilement, Échap ───────────────────────────
 console.log('\n— 5. Glyphe « barres » d\'une fiche : filtré, empilé, Échap');
 await page.evaluate(() => { openSettings(); openApiServers(); });
-await page.waitForSelector('#api-drawer.show .api-usage');
+await page.waitForSelector('#settings.show #set-page-modeles:not([hidden]) .api-usage');
 const glyphs = await page.evaluate(() =>
   [...document.querySelectorAll('#api-list .api-usage')].filter(b => b.offsetParent !== null).length);
 check('un glyphe visible par fiche serveur', glyphs === 2, glyphs);
@@ -183,22 +184,25 @@ check('données récentes seulement : « 1 semaine », seule proposée, est affi
   && JSON.stringify(await menuOptions(2)) === JSON.stringify(['1 semaine']), labels);
 rows = await tableRows();
 check('une seule ligne (un seul modèle, pas de Total redondant)', rows.length === 1 && rows[0][0] === 'gpt', rows);
-check('ouvert PAR-DESSUS : réglages et serveurs restent ouverts',
-  await drawerOpen('drawer') && await drawerOpen('api-drawer') && await drawerOpen('usage-drawer'));
+// Plus d'empilement. Le glyphe change de PAGE dans la même modale,
+// et Échap ferme la modale entière au lieu de dépiler un tiroir.
+check('la page « Consommation » a remplacé celle des serveurs, sans second voile',
+  await usageShown() && await page.evaluate(() => document.querySelectorAll('.backdrop.show').length) === 1);
 // Attendre la FIN de la glissière (transform → none) : mesurée pendant la
 // transition, la boîte est encore hors écran et le contrôle échoue au hasard du
 // temps écoulé depuis l'ouverture (vu sous régression injectée, 2026-09-29).
-await page.waitForFunction(() => getComputedStyle(document.getElementById('usage-drawer')).transform === 'none',
+await page.waitForFunction(() => getComputedStyle(document.getElementById('settings')).transform === 'none',
   null, { timeout: 3000 }).catch(() => {});
 const onTop = await page.evaluate(() => {
-  const r = document.getElementById('usage-drawer').getBoundingClientRect();
+  const r = document.getElementById('set-page-usage').getBoundingClientRect();
   const el = document.elementFromPoint(r.left + r.width / 2, r.top + 30);
-  return !!(el && el.closest('#usage-drawer'));
+  return !!(el && el.closest('#set-page-usage'));
 });
 check('le drawer des statistiques est bien celui qu\'on voit (au-dessus des serveurs)', onTop);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(150);
-check('Échap ne ferme que les statistiques', !(await drawerOpen('usage-drawer')) && await drawerOpen('api-drawer') && await drawerOpen('drawer'));
+check('Échap ferme les réglages', !(await page.evaluate(() => settingsOpen())));
+await page.evaluate(() => openApiServers());
 const modifierAtRight = await page.evaluate(() => {
   const row = document.querySelector('#api-list .api-card .api-view-row');
   const btns = [...row.children];
@@ -206,18 +210,19 @@ const modifierAtRight = await page.evaluate(() => {
   return { last: last.textContent, gap: Math.round(row.getBoundingClientRect().right - last.getBoundingClientRect().right) };
 });
 check('« Modifier » reste le dernier bouton, collé à droite de la rangée', modifierAtRight.last === 'Modifier' && modifierAtRight.gap <= 2, modifierAtRight);
-await page.evaluate(() => closeApiServers());
+await page.evaluate(() => closeSettings());
 
 // ── 6. Entrée des réglages ──────────────────────────────────────────────────
-console.log('\n— 6. Réglages › Connexion');
-await page.locator('#drawer .btn-row button:has-text("Statistiques d\'usage")').click();
+console.log('\n— 6. Entrée « Consommation » de la navigation');
+await page.evaluate(() => openSettings());
+await page.click('.set-nav-btn[data-page="usage"]');
 await waitRendered();
 labels = await pillLabels();
-check('le bouton de Connexion ouvre le drawer, tous serveurs', await drawerOpen('usage-drawer') && labels[0] === 'Tous les serveurs', labels);
+check('l\'entrée de navigation montre la page, tous serveurs', await usageShown() && labels[0] === 'Tous les serveurs', labels);
 
 // ── 7. Modèles homonymes ────────────────────────────────────────────────────
 console.log('\n— 7. Modèles homonymes entre serveurs');
-await page.evaluate(() => closeUsageStats());
+await page.evaluate(() => closeSettings());
 // replaceUsageStatsFromImport ne fait que des `put` : c'est l'import qui vide
 // le store avant (clearIdbStore). Sans ce vidage, le jeu précédent reste.
 const reseeded = await page.evaluate(async (t) => {
@@ -260,7 +265,7 @@ check('filtre « qwen » sous tous serveurs : une ligne par serveur et le Total'
   JSON.stringify(rows.map(r => r[0])) === JSON.stringify(
     ['qwen' + NB + 'Maison', 'qwen' + NB + 'Bureau', 'qwen' + NB + 'Dernier nom (supprimé)', 'Total'])
   && nb(rows[3][2]) === 6700, rows.map(r => [r[0], r[2]]));
-await page.evaluate(() => closeUsageStats());
+await page.evaluate(() => closeSettings());
 await page.evaluate(() => openUsageStats({ serverId: 'srv-b' }));
 await waitRendered();
 rows = await tableRows();
@@ -276,7 +281,7 @@ check('filtre serveur : plus de suffixe, une seule ligne', rows.length === 1 && 
 // réassignable), ce qui rend observable le cas « fermé → aucune relecture ».
 // Rejoué contre le code d'avant : 8b, 8c et 8d rouges.
 console.log('\n— 8. Rafraîchissement en place, drawer affiché');
-await page.evaluate(() => closeUsageStats());
+await page.evaluate(() => closeSettings());
 const installSpy = (p) => p.evaluate(() => {
   window.__usageReads = 0;
   const orig = readAllUsageStats;

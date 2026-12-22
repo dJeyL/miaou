@@ -196,7 +196,7 @@ const menu7 = await menuLabels();
 const shown7 = await shown('#composer-reasoning');
 await page.evaluate(() => openContextInspector());
 const caps7 = await page.evaluate(() => { const el = $('ctx-caps-hint'); return el ? el.textContent : '(absent)'; });
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 check('7. mR : menu appris (défaut, none, high), sélecteur visible, inspecteur « appris d\'un refus »',
   JSON.stringify(menu7) === JSON.stringify(['défaut', 'none', 'high']) && shown7
     && caps7.includes('appris d\'un refus : none, high'),

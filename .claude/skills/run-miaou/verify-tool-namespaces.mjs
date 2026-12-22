@@ -109,8 +109,8 @@ check('namespace « memory » : create/update/delete',
 check('namespace « conv » présent', !!byLabel['conv']);
 check('namespace « conv » : list/get', sameSet(nsLeaf(byLabel['conv']), ['list', 'get']));
 check('namespace « resource » présent', !!byLabel['resource']);
-check('namespace « resource » : create/from_result/present/append',
-  sameSet(nsLeaf(byLabel['resource']), ['create', 'from_result', 'present', 'append']));
+check('namespace « resource » : create/from_result/present/append/edit',
+  sameSet(nsLeaf(byLabel['resource']), ['create', 'from_result', 'present', 'append', 'edit']));
 
 // La section MIAOU ne contient plus que les outils réellement plats.
 check('namespace « miaou » présent', !!byLabel['miaou']);

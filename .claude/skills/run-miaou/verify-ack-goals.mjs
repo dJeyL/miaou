@@ -425,7 +425,7 @@ const f = await page.evaluate(() => {
       tip: g ? getTip(g.querySelector('.inspect-goal-label')) : null,
       keys: Array.from(body.querySelectorAll('.inspect-key')).map(k => k.textContent),
     };
-    closeToolInspector();
+    closeDock();
     return out;
   };
   const withGoal = window.__call(1, 'g1', 'Comparaison des deux contrats');

@@ -335,7 +335,8 @@ function closeComposerLocalMenu() {
 }
 
 // Géométrie : centré sur le cadre du compositeur (plus aligné sur la pilule),
-// dans la fenêtre ; hauteur bornée à l'espace au-dessus de la pilule, le panneau
+// dans la fenêtre ; hauteur bornée à l'espace au-dessus de la pilule (ou dessous,
+// sur l'accueil : placeComposerMenu, space-page.js), le panneau
 // entier défile au-delà. En deux colonnes, celle du mode fixe la hauteur et
 // celle de droite défile (CSS).
 function placeComposerLocalMenu() {
@@ -347,7 +348,7 @@ function placeComposerLocalMenu() {
   const w = wrap.getBoundingClientRect();
   menu.style.left = localMenuLeft(w.left, w.width, a.left, menu.offsetWidth, window.innerWidth) + 'px';
   menu.style.right = 'auto';
-  menu.style.maxHeight = Math.max(160, Math.floor(a.top - 4 - LOCAL_MENU_MARGIN)) + 'px';
+  if (!placeComposerMenu(menu, true)) menu.style.maxHeight = Math.max(160, Math.floor(a.top - 4 - LOCAL_MENU_MARGIN)) + 'px';
 }
 
 if (typeof window !== 'undefined' && window.addEventListener) {

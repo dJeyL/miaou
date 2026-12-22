@@ -157,8 +157,8 @@ check('le porteur offre le défilement interne', u.holderScrolls);
 
 // ── 2. Réglage décoché ──────────────────────────────────────────────────────
 console.log('\n── Réglage décoché ──');
-await page.evaluate(() => { openSettings(); });
-await page.waitForSelector('#drawer.show', { timeout: 5000 });
+await page.evaluate(() => { openSettings('conversation'); });
+await page.waitForSelector('#settings.show', { timeout: 5000 });
 await page.waitForTimeout(300);   // glissement du drawer (translateX 220ms)
 const cbBefore = await page.evaluate(() => document.getElementById('set-wide-tables').checked);
 check('la case est cochée par défaut', cbBefore === true);
@@ -166,16 +166,12 @@ check('la case est cochée par défaut', cbBefore === true);
 // page.click dessus expire sur « element is not visible ». On clique le LABEL,
 // qui est l'affordance réelle, et pas `cb.checked = true` en JS : cette dernière
 // forme n'émet aucun `change`, donc n'appellerait jamais onToggleWideTables.
-await page.click('#drawer label.toggle:has(#set-wide-tables)');
+await page.click('#settings label.toggle:has(#set-wide-tables)');
 await page.waitForTimeout(150);
 check('le clic sur le label a bien décoché la case',
   await page.evaluate(() => document.getElementById('set-wide-tables').checked === false));
 check('le réglage est persisté immédiatement (sans Enregistrer)',
   await page.evaluate(() => loadSettings().wideTables === false));
-// « Enregistrer » ne doit pas s'armer : ce réglage est hors settingsFormDirty,
-// comme le thème.
-check('« Enregistrer » reste désactivé',
-  await page.evaluate(() => document.getElementById('save-settings-btn').disabled === true));
 await page.evaluate(() => { closeSettings(); });
 await page.waitForTimeout(300);
 

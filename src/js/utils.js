@@ -6879,33 +6879,27 @@ function toastDurationMs(level, persistent) {
 // Placement de la pile (D7, S7). Toutes les grandeurs sont MESURÉES par
 // l'appelant, en px du viewport — jamais déduites d'un breakpoint : la place à
 // droite du composer dépend de la sidebar et de --col.
-//   m = { vw, vh, inputRight, inputBottom, composerTop, drawerW, toastW, inset }
+//   m = { vw, vh, inputRight, inputBottom, composerTop, dockW, toastW, inset }
 //   - `inputRight`/`inputBottom` : bord droit et bas du champ de saisie ;
 //     `composerTop` : haut de la zone composer. Absents (null) si pas de composer.
-//   - `drawerW` : largeur du drawer ouvert, 0 sinon.
-// Rend { mode, right, bottom }. Hors drawer, la pile est TOUJOURS collée au
-// bord droit de l'écran (précision de Julien : « à droite du composer » ne
-// voulait pas dire collée à lui) ; seule sa hauteur dépend de la place :
-//   'composer'     — la place à droite du champ suffit : bas aligné sur le sien ;
-//   'edge'         — elle ne suffit pas : au-dessus du composer, en bas du fil ;
-//   'beside-drawer'— à gauche du drawer ouvert ;
-//   'over-drawer'  — la place manque à gauche du drawer : par-dessus, au bord
-//                    droit (décision Julien, AG-0).
-// La HAUTEUR ne dépend jamais du drawer : elle suit la même règle avec ou sans
-// lui, pour que la pile ne saute pas verticalement quand un drawer s'ouvre ou
-// se ferme (retour de Julien) — le drawer ne décide que du décalage horizontal.
+//   - `dockW` : largeur du volet ancré ouvert, 0 sinon.
+// Rend { mode, right, bottom }. La pile est TOUJOURS collée au bord droit de ce
+// qui reste du fil (précision de Julien : « à droite du composer » ne voulait pas
+// dire collée à lui), donc au bord gauche du volet ouvert ; sa hauteur dépend de
+// la place :
+//   'composer' — la place à droite du champ suffit : bas aligné sur le sien ;
+//   'edge'     — elle ne suffit pas : au-dessus du composer, en bas du fil ;
+//   'over-dock'— la place manque à gauche du volet : par-dessus, au bord droit.
 // Pure, testable en QuickJS.
 function toastPlacement(m) {
   const need = m.toastW + 2 * m.inset;
+  const over = m.dockW > 0 && m.vw - m.dockW < need;
+  const dock = over ? 0 : m.dockW;
   let mode, bottom;
   if (m.inputRight == null) { mode = 'edge'; bottom = m.inset; }
-  else if (m.vw - m.inputRight >= need) { mode = 'composer'; bottom = Math.max(m.inset, m.vh - m.inputBottom); }
+  else if (m.vw - dock - m.inputRight >= need) { mode = 'composer'; bottom = Math.max(m.inset, m.vh - m.inputBottom); }
   else { mode = 'edge'; bottom = Math.max(m.inset, m.vh - m.composerTop + 4); }
-  if (m.drawerW > 0) {
-    if (m.vw - m.drawerW >= need) return { mode: 'beside-drawer', right: m.drawerW + m.inset, bottom: bottom };
-    return { mode: 'over-drawer', right: m.inset, bottom: bottom };
-  }
-  return { mode: mode, right: m.inset, bottom: bottom };
+  return { mode: over ? 'over-dock' : mode, right: dock + m.inset, bottom: bottom };
 }
 
 // Fronts de santé des services (lot AG), par diff de deux instantanés pris aux

@@ -175,9 +175,8 @@ check('D : liste restaurée après effacement', await page.evaluate(() =>
 
 // ── E. Export / import ───────────────────────────────────────────────────────
 await page.evaluate(() => openSettings());
-await page.waitForSelector('#drawer.show');
-// ouvre la catégorie « Données »
-await page.locator('.set-cat-head:has-text("Données")').click();
+await page.waitForSelector('#settings.show');
+await page.click('.set-nav-btn[data-page="donnees"]');
 await page.waitForTimeout(350);
 await shot('05-donnees-category.png');
 

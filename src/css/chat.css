@@ -7,9 +7,9 @@
 /* ═══ Main ═══ */
 .main { flex: 1; display: flex; flex-direction: column; min-width: 0; position: relative; }
 
-/* Survol drag&drop pièce jointe : seul état visuel de drop, sur toute la
-   colonne chat (topbar + messages + composer, hors sidebar/drawers). */
-.main.dragover::after {
+/* Survol drag&drop pièce jointe : seul état visuel de drop de la conversation.
+   Le volet, qui a sa propre zone de dépôt, n'est pas couvert. */
+.main.dragover .chat-col::after {
   content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 50;
   box-shadow: inset 0 0 0 3px var(--accent-bd);
   background: var(--accent-dim);
@@ -1828,9 +1828,6 @@ html[data-wide-tables="off"] .table-bleed {
   user-select: none;
   pointer-events: none;
   animation: welcome-fade-in 0.5s ease-out;
-  /* Référentiel de .welcome-tip, qui est hors flux : sans lui l'astuce se
-     positionnerait contre #thread. */
-  position: relative;
 }
 @keyframes welcome-fade-in {
   from { opacity: 0; }
@@ -1840,83 +1837,34 @@ html[data-wide-tables="off"] .table-bleed {
 .welcome-title  { font-size: 21px; font-weight: 650; color: var(--text); margin-bottom: 10px; }
 .welcome-sub    { font-size: 14px; color: var(--text-2); max-width: 360px; line-height: 1.65; }
 
-/* Astuce d'accueil : sous l'écran d'accueil, plus petite que lui
-   (13px contre 14 pour .welcome-sub, qui est déjà le plus petit des trois) —
-   elle se lit après, jamais avant.
-   HORS FLUX (position: absolute) et non en quatrième enfant du flex : le bloc
-   d'accueil est centré verticalement (justify-content: center), donc un
-   élément de plus dans le flux pousserait emoji/titre/sous-titre vers le haut
-   au moment où l'astuce arrive — un sursaut visible, deux secondes après
-   l'affichage. Hors flux, le trio garde exactement sa position et l'astuce
-   apparaît sans rien déplacer. */
+/* Astuce de l'accueil épuré, sous la zone de saisie (.home-tip,
+   space-page.css), plus petite que l'accueil : elle se lit après. Elle prend la
+   hauteur restante sans jamais déplacer la saisie, et le JS retire des phrases,
+   ou renonce, quand la place manque (renderWelcomeTipFitted, ui.js) ;
+   `overflow: hidden` couvre l'instant entre un redimensionnement et sa prise en
+   compte. */
 .welcome-tip {
-  position: absolute;
-  /* Ancrée en BAS, au plus près du composer : l'astuce se lit après l'accueil,
-     donc elle gagne à s'en écarter. Les deux bords verticaux sont posés en
-     même temps — la boîte s'étire alors du plancher du trio d'accueil
-     (50% + 92px, sa position d'avant) jusqu'au bas de la colonne, et
-     `justify-content: flex-end` y pousse le texte contre le composer.
-     Poser `bottom` SEUL aurait laissé une astuce de trois ou quatre lignes
-     remonter sur le sous-titre quand la fenêtre est courte ; avec la boîte
-     bornée en haut, c'est l'espace disponible qui se réduit et le texte reste
-     au fond sans jamais franchir le trio. */
-  top: calc(50% + 92px);
-  bottom: 20px;
-  display: flex;
-  flex-direction: column;
-  justify-content: flex-end;
-  /* Filet de dernier recours seulement : c'est le JS qui décide de ne pas
-     afficher (ni même générer) une astuce faute de place, et qui retire celle
-     déjà posée quand la fenêtre rétrécit — cf. WELCOME_TIP_MIN_ROOM_PX dans
-     ui.js, dont le calcul reprend les trois nombres ci-dessus. Reste ici pour
-     couvrir l'instant entre un redimensionnement et sa prise en compte.
-     Masqué plutôt que scrollable : l'astuce est bornée en hauteur et s'élague
-     par la fin (fitWelcomeTipByDroppingLines), un ascenseur y serait une
-     fausse affordance. */
+  height: 100%;
   overflow: hidden;
-  /* La BOÎTE reste inerte, ce sont ses enfants qui prennent le clic (règle plus
-     bas). Elle s'étire du plancher du trio jusqu'au composer et pousse le texte
-     au fond : tout ce qui est AU-DESSUS du texte lui appartient quand même, et
-     la rendre cliquable donnait une cible allant du message de bienvenue à
-     l'astuce — plusieurs centaines de pixels de vide. La hauteur d'étirement
-     sert au positionnement et à l'élagage, pas à la zone de clic ; les enfants,
-     eux, épousent le texte. */
+  text-align: center;
+  /* La boîte est inerte, seul le texte prend le clic (règle plus bas). */
   pointer-events: none;
-  /* Transition sur la seule opacité : l'encart se pose avec un fondu qui finit
-     à 0.85 (cf. keyframe dédiée), le survol le remonte à 1 — le même cran que
-     le fondu d'arrivée, donc aucun nouveau palier à accorder. */
+  /* Le fondu finit à 0.85, le survol remonte à 1. */
   transition: opacity 160ms var(--ease);
-  /* Pleine largeur de la colonne (.thread, bornée par --col) : mêmes bords que
-     le composer juste dessous. Le padding de .welcome-screen ne compte pas — un
-     élément absolu se positionne contre la padding box. */
-  left: 0;
-  right: 0;
   font-size: 13px;
   line-height: 1.6;
   color: var(--text-2);
   opacity: 0.85;
-  /* Keyframe DÉDIÉE, et non welcome-fade-in : celle-ci finit à opacity 1, alors
-     que l'astuce se repose à 0.85. Le fondu montait donc jusqu'à 1 avant de
-     retomber d'un cran net à la fin de l'animation. Une keyframe qui s'arrête
-     à la valeur de repos supprime la marche ; retoucher welcome-fade-in aurait
-     touché .welcome-screen, qui finit bien à 1. */
+  /* Keyframe DÉDIÉE : welcome-fade-in finit à 1, d'où une marche à l'arrivée. */
   animation: welcome-tip-fade-in 0.5s ease-out;
 }
 @keyframes welcome-tip-fade-in {
   from { opacity: 0; }
   to   { opacity: 0.85; }
 }
-/* Cible du clic ET porteur de l'infobulle : `.welcome-tip-content`, seul enfant,
-   qui enveloppe tête et corps et épouse la hauteur du texte — la zone sensible
-   colle donc à ce qui est visible, là où le conteneur s'étire jusqu'au message
-   de bienvenue. Porter l'infobulle sur la boîte l'ancrait en haut de ce vide,
-   à des centaines de pixels du texte. `.welcome-screen` pose
-   `pointer-events: none` sur tout son sous-arbre (le trio d'accueil n'est pas
-   interactif) : sans cette réactivation, aucun listener ne tirerait.
-   `user-select` de même : citer l'astuce à la main reste possible, et le texte
-   d'un encart qu'on peut cliquer ne doit pas fuir sous la souris.
-   `display: block` : un <span> qui contient des blocs a une boîte de hit-test
-   (et une boîte d'ancrage) qui n'épouse pas ses lignes. */
+/* Cible du clic ET porteur de l'infobulle : épouse le texte, là où la boîte
+   prend toute la hauteur. `display: block` : un <span> qui contient des blocs a
+   une boîte de hit-test qui n'épouse pas ses lignes. */
 .welcome-tip-content {
   display: block;
   pointer-events: auto;

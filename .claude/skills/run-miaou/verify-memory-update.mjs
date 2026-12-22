@@ -101,7 +101,7 @@ const ids = await page.evaluate(({ OLD, NEIGHBOUR, PROFILE }) => {
 }, { OLD, NEIGHBOUR, PROFILE });
 
 // La liste de l'Espace, ouverte AVANT l'échange — c'est elle qu'on regardait.
-await page.evaluate(() => selectSpaceTab('memories'));
+await page.evaluate(() => openSpacePage('memories'));
 const listText = () => page.evaluate(() => $('space-memory-list').textContent);
 const listVisible = await page.evaluate(() => $('space-memory-list').getClientRects().length > 0);
 check('prémisse : liste des souvenirs de l\'Espace visible', listVisible);
@@ -168,7 +168,7 @@ await page.reload();
 await boot();
 const s2 = await stored();
 check('stockage : nouveau contenu persisté', s2[ids.target] === NEW, s2[ids.target]);
-await page.evaluate(() => selectSpaceTab('memories'));
+await page.evaluate(() => openSpacePage('memories'));
 const t2 = await listText();
 check('liste après reload : nouveau contenu', t2.includes(NEW) && !t2.includes(OLD), t2);
 

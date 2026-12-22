@@ -570,11 +570,9 @@ function usageStackGeometry(values, vmax, h, gap) {
 // chaque enregistrement commité, de cet onglet ou d'un autre (message
 // `usage-updated`, cf. docs/multitab-sync.md) — `scheduleUsageStatsRefresh`.
 //
-// Points d'entrée : palette (touche `u`), réglages › Connexion, le glyphe
-// « barres » de chaque fiche serveur, qui ouvre le drawer filtré sur ce
-// serveur, et celui de chaque ligne de son tableau des modèles, filtré en plus
-// sur le modèle. Ouvert par-dessus les drawers des réglages et des serveurs sans les
-// fermer (empilement, Échap les dépile un par un — trackDrawer, ui.js).
+// Points d'entrée : palette (touche `u`), Réglages › Consommation, le glyphe
+// « barres » de chaque fiche serveur (filtré sur ce serveur) et celui de chaque
+// ligne de son tableau des modèles (filtré en plus sur le modèle).
 let _usageRecords = [];
 let _usageFilter = { serverId: null, model: null };
 // Valeur de pilule pour « tous » : une chaîne qu'aucun id de serveur ni nom de
@@ -586,7 +584,7 @@ const USAGE_ALL = '\u0000all';
 let _usageScaleChoice = null;
 let _usageSeq = 0;
 
-async function openUsageStats(opts) {
+function openUsageStats(opts) {
   const o = opts || {};
   // `model` (glyphe d'une ligne du tableau des modèles) : filtre par nom, comme la
   // pilule. Un modèle sans statistiques retombe sur « tous » au rendu.
@@ -594,12 +592,16 @@ async function openUsageStats(opts) {
     serverId: typeof o.serverId === 'string' ? o.serverId : null,
     model: typeof o.model === 'string' && o.model ? o.model : null,
   };
-  $('usage-drawer').classList.add('show');
-  $('usage-backdrop').classList.add('show');
+  openSettings('usage');
+}
+
+// Lecture et rendu, à chaque arrivée sur la page (settings.js) : le filtre posé
+// par une porte d'entrée, ou celui laissé là, vaut.
+async function loadUsageStats() {
   const body = $('usage-body');
   $('usage-filters').innerHTML = '';
   body.textContent = 'Lecture des statistiques…';
-  // Jeton de séquence : un drawer refermé puis rouvert pendant la lecture fait
+  // Jeton de séquence : une page quittée puis rouverte pendant la lecture fait
   // abandonner le rendu devenu obsolète (piège 24, relire après l'await).
   const seq = ++_usageSeq;
   let recs;
@@ -630,8 +632,7 @@ function scheduleUsageStatsRefresh() {
     USAGE_REFRESH_DELAY_MS);
 }
 async function refreshUsageStatsIfShown() {
-  const drawer = $('usage-drawer');
-  if (!drawer || !drawer.classList.contains('show')) return;
+  if (!settingsPageShown('usage')) return;
   if ($('usage-filters') && $('usage-filters').querySelector('.model-menu.show')) {
     scheduleUsageStatsRefresh();
     return;
@@ -642,19 +643,15 @@ async function refreshUsageStatsIfShown() {
   let recs;
   try { recs = await readAllUsageStats(); }
   catch (e) { return; }   // l'affichage en place reste valable ; la prochaine écriture retentera
-  if (seq !== _usageSeq || !drawer.classList.contains('show')) return;
+  if (seq !== _usageSeq || !settingsPageShown('usage')) return;
   _usageRecords = recs || [];
-  const scroller = drawer.querySelector('.drawer-body');
+  const scroller = $('set-page-usage');
   const top = scroller ? scroller.scrollTop : 0;
   renderUsageStats();
   if (scroller) scroller.scrollTop = top;
 }
 
-function closeUsageStats() {
-  _usageSeq++;
-  $('usage-drawer').classList.remove('show');
-  $('usage-backdrop').classList.remove('show');
-}
+function cancelUsageStatsRead() { _usageSeq++; }
 
 function renderUsageStats() {
   const filtersEl = $('usage-filters');
@@ -937,9 +934,8 @@ function placeUsageMarkerLabels(wrap) {
 
 // Redessine le graphe seul, à la nouvelle largeur du corps du drawer.
 function refreshUsageChart() {
-  const drawer = $('usage-drawer');
   const body = $('usage-body');
-  if (!_usageChartArgs || !drawer || !drawer.classList.contains('show') || !body) return;
+  if (!_usageChartArgs || !settingsPageShown('usage') || !body) return;
   const old = body.querySelector('.usage-chart');
   if (!old) return;
   const w = body.clientWidth;

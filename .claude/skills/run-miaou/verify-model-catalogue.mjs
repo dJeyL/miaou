@@ -295,7 +295,7 @@ const s10 = await server(page, 'srv-a');
 check('10. formulaire enregistré après un ajout écrit pendant son ouverture : l\'ajout survit, défaut intact',
   s10.handcraftedModels.join() === 'hand-1,from-tab-2' && s10.model === 'm-def', { hand: s10.handcraftedModels, model: s10.model });
 await page2.close();
-await page.evaluate(() => closeApiServers());
+await page.evaluate(() => closeSettings());
 
 // ── 11-12. composer ──────────────────────────────────────────────────────────
 await page.evaluate(() => {

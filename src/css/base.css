@@ -153,6 +153,17 @@
      (proportions, hauteur d'x), comme les deux teintes d'une palette. */
   --sans: 'Hanken Grotesk', system-ui, sans-serif;
   --mono: 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+  /* Échelle de texte du HABILLAGE (barre latérale, tiroirs, composer, menus,
+     toasts) : six tailles, là où des demi-pixels en faisaient quatorze. Une taille
+     neuve se choisit ici, jamais au demi-pixel. Le FIL n'y est pas (chat.css,
+     tools.css) : ses tailles sont recopiées dans EXPORT_CSS (export.js), et les
+     changer d'un seul côté ferait diverger l'export de l'écran. */
+  --fs-2xs: 10px;
+  --fs-xs:  11px;
+  --fs-sm:  12px;
+  --fs-md:  13px;
+  --fs-lg:  14px;
+  --fs-xl:  16px;
   --col: 720px;
   --sidebar-w: 264px;   /* largeur ouverte, redimensionnable (264 → 528) et persistée */
   /* valeurs dérivées, surchargées par le thème clair */
@@ -161,11 +172,9 @@
   --table-stripe:          rgba(255,255,255,.012);
   --code-bg:               hsl(var(--hue) var(--sat-code) var(--l-code));
   --code-head-bg:          var(--surface);
-  /* Fond de la sidebar : token PROPRE, pas --surface directement. En sombre
-     il vaut exactement --surface (l'écart avec --bg y suffit déjà) ; le thème
-     clair le descend d'un palier parce que ses paliers sont resserrés et que
-     la colonne ne se détachait plus de la zone de conversation. Un token à
-     part évite de déplacer s1, partagé par les bulles, drawers et tool-acks. */
+  /* Fond de la sidebar : token PROPRE, pas --surface directement. Il vaut
+     --surface dans les deux thèmes ; un token à part permet de déplacer la
+     colonne sans toucher s1, partagé par les bulles, drawers et tool-acks. */
   --sidebar-bg:            var(--surface);
   --code-inline-color:     hsl(var(--code-hue) var(--accent-sat) 79%);
   /* Identité de marque : le nom « MIAOU » garde SA couleur quelle que soit la

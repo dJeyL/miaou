@@ -167,7 +167,7 @@ check('Animations "Normales" : motionReduced() false', await page.evaluate(() =>
 
 // Réglage visible dans le drawer Apparence
 await page.evaluate(() => openSettings());
-await page.waitForSelector('#drawer.show');
+await page.waitForSelector('#settings.show');
 await page.waitForTimeout(200);
 check('drawer Apparence : seg-group #motion-mode présent avec 3 options', await page.evaluate(() =>
   document.querySelectorAll('#motion-mode .seg').length === 3));

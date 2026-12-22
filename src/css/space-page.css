@@ -1,0 +1,193 @@
+/* ── space-page.css ────────────────────────────────────────────────────────
+   Accueil d'une conversation neuve (space-page.js). `data-home` sur la colonne :
+     absent : un fil est affiché, tout ce qui suit est masqué ;
+     "calm" : accueil épuré de Général, zone de saisie au centre ;
+     "page" : page de l'Espace, la colonne entière défile.
+   La zone de saisie garde sa place dans le DOM : seule la mise en page change.
+   ────────────────────────────────────────────────────────────────────────── */
+
+.space-head, .home-tip, .space-body { display: none; }
+
+/* ── Accueil épuré ── Deux ressorts, au-dessus et au-dessous de la saisie : elle
+   ne bouge ni quand l'astuce arrive, ni quand le champ grandit d'une ligne. */
+.chat-col[data-home="calm"] .messages { flex: 1 1 0; }
+.chat-col[data-home="calm"] .welcome-screen { justify-content: flex-end; padding-bottom: 14px; }
+.chat-col[data-home="calm"] .home-tip { display: block; flex: 1.15 1 0; min-height: 0; padding: 26px 24px 20px; }
+.home-tip .welcome-tip { max-width: 56ch; margin: 0 auto; }
+
+/* ── Page de l'Espace ── */
+.chat-col[data-home="page"] { display: block; overflow-y: auto; scrollbar-gutter: stable both-edges; }
+.chat-col[data-home="page"] .space-head,
+.chat-col[data-home="page"] .space-body { max-width: calc(var(--col) + 48px); margin: 0 auto; padding-left: 24px; padding-right: 24px; transition: max-width var(--col-resize) var(--ease); }
+.chat-col[data-home="page"] .space-head { display: flex; align-items: center; gap: 14px; padding-top: 30px; }
+.space-head-text { flex: 1; min-width: 0; }
+.space-name {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin-left: -7px;
+  padding: 1px 7px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -.01em;
+  line-height: 1.25;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  outline: none;
+  transition: background 130ms var(--ease), border-color 130ms var(--ease);
+}
+.space-name[contenteditable="true"] { cursor: text; }
+.space-name[contenteditable="true"]:hover { background: var(--surface-2); }
+.space-name[contenteditable="true"]:focus { background: var(--surface-2); border-color: var(--border-2); text-overflow: clip; }
+.space-head p { font-size: var(--fs-sm); color: var(--text-2); }
+
+/* Mot d'accueil : une ligne au-dessus de la saisie, plus un écran. */
+.chat-col[data-home="page"] .messages { overflow: visible; padding: 18px 24px 2px; scrollbar-gutter: auto; }
+.chat-col[data-home="page"] .welcome-screen { flex-direction: row; justify-content: center; align-items: baseline; gap: 8px; padding: 0 2px; }
+.chat-col[data-home="page"] .welcome-emoji { font-size: 18px; margin: 0; }
+.chat-col[data-home="page"] .welcome-title { font-size: var(--fs-md); margin: 0; white-space: nowrap; }
+.chat-col[data-home="page"] .welcome-sub { font-size: var(--fs-md); max-width: none; line-height: 1.5; }
+.chat-col[data-home="page"] .composer { background: none; padding-bottom: 10px; position: relative; z-index: 2; }
+/* `isolation` : les z-index internes (critère de tri actif) restent sous les menus
+   de la zone de saisie, qui s'ouvrent par-dessus ce contenu. */
+.chat-col[data-home="page"] .space-body { display: block; isolation: isolate; padding-top: 8px; padding-bottom: 40px; }
+
+.space-tabs { display: flex; border-bottom: 1px solid var(--border); overflow-x: auto; scrollbar-width: none; }
+.space-tab { flex-shrink: 0; margin-bottom: 0; }
+.space-tab em { margin-left: 5px; font-style: normal; font-weight: 400; color: var(--text-2); }
+.space-tab em:empty { display: none; }
+.space-tab.has-draft::after { content: ''; display: inline-block; width: 6px; height: 6px; margin-left: 6px; border-radius: 50%; background: var(--pending); vertical-align: middle; }
+.space-panel { padding-top: 14px; }
+.space-panel > .hint { display: block; margin-bottom: 12px; }
+.space-body .hint, .dock .hint { font-size: var(--fs-sm); color: var(--text-2); line-height: 1.5; }
+.space-body .field textarea { min-height: 150px; }
+.space-body .btn-ghost { padding: 7px 12px; font-size: var(--fs-sm); }
+.space-body .set-savebar .btn-primary { margin: 0; padding: 7px 14px; font-size: var(--fs-sm); }
+.link-btn { padding: 0; background: none; border: none; font: inherit; color: inherit; text-decoration: underline; text-decoration-color: var(--border-2); text-underline-offset: 3px; cursor: pointer; }
+.link-btn:hover { color: var(--text); }
+
+/* Menus de la zone de saisie qui ne tiennent pas au-dessus (placeComposerMenu). */
+#composer-model-menu.opens-down,
+#composer-mcp-menu.opens-down,
+#composer-local-menu.opens-down,
+#composer-reasoning-menu.opens-down { top: calc(100% + 4px); bottom: auto; }
+#skill-ac.opens-down { top: calc(100% + 8px); bottom: auto; }
+
+/* ── Vignette ── La teinte vient de l'Espace, clarté et saturation du thème. */
+.space-tile {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  font-size: var(--fs-md);
+  font-weight: 700;
+  line-height: 1;
+  background: hsl(var(--sh) 38% 28%);
+  color: hsl(var(--sh) 65% 84%);
+}
+.space-tile.big { width: 44px; height: 44px; border-radius: 12px; font-size: 21px; }
+html[data-theme="light"] .space-tile { background: hsl(var(--sh) 42% 80%); color: hsl(var(--sh) 55% 24%); }
+.space-hues { display: flex; flex-wrap: wrap; gap: 7px; }
+.space-hue {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: hsl(var(--sh) 45% 48%);
+  cursor: pointer;
+}
+html[data-theme="light"] .space-hue { background: hsl(var(--sh) 50% 66%); }
+.space-hue.active { box-shadow: 0 0 0 2px var(--bg), 0 0 0 4px var(--accent); }
+
+/* Lignes « par espace » (Réglages › Mémoire). */
+.space-rows { display: flex; flex-direction: column; }
+.space-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 9px 8px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  font-family: var(--sans);
+  font-size: var(--fs-md);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+.space-row:last-child { border-bottom: none; }
+.space-row:hover { background: var(--surface-2); }
+.space-row .space-opt-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.space-row small { font-size: var(--fs-sm); color: var(--text-2); }
+.space-row svg { color: var(--text-3); }
+
+/* ── Bibliothèque ── Des lignes, pas des cartes ; le même panneau dans la page et
+   dans le volet, plus serré ici. */
+.space-files-panel { border-radius: var(--r); }
+.space-files-panel.dragover { box-shadow: 0 0 0 2px var(--accent-bd); background: var(--accent-dim); }
+.library-toolbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.library-toolbar.is-empty > :not(.library-add) { display: none; }
+.set-search.library-filter { flex: 1 1 80px; min-width: 0; margin: 0; padding: 5px 9px; }
+.library-add { margin-left: auto; }
+#space-files-list { gap: 0; }
+#space-files-list .mem-item {
+  flex-direction: row;
+  align-items: flex-start;
+  gap: 12px;
+  padding: 10px 6px;
+  background: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+}
+#space-files-list .mem-item:hover { background: var(--surface-2); }
+.file-ext {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 34px;
+  height: 34px;
+  margin-top: 1px;
+  border-radius: 7px;
+  background: var(--surface-3);
+  font-family: var(--mono);
+  font-size: var(--fs-2xs);
+  color: var(--text-2);
+}
+.file-main { flex: 1; min-width: 0; }
+.file-main .mem-content.file-name-edit { font-weight: 600; }
+.file-main .mem-sub.file-meta { color: var(--text-2); }
+/* Actions en retrait : elles n'appellent le regard qu'au survol de la ligne. */
+.file-main .drawer-btns { margin-top: 6px; flex-wrap: wrap; }
+.file-main .drawer-btns .drawer-btn { background: none; border-color: transparent; padding: 3px 8px; margin-left: -8px; opacity: .8; }
+.file-main .drawer-btns .drawer-btn + .drawer-btn { margin-left: 0; }
+.mem-item:hover .file-main .drawer-btn { opacity: 1; background: var(--surface-3); }
+.mem-item .file-main .drawer-btn.armed { opacity: 1; background: var(--err); }
+.space-files-drop {
+  margin-top: 12px;
+  padding: 14px;
+  border: 1px dashed var(--border-2);
+  border-radius: 10px;
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  text-align: center;
+  pointer-events: none;
+}
+#library-filter-empty { padding: 12px 6px; }
+
+@media (max-width: 767px) {
+  .chat-col[data-home="page"] .space-head,
+  .chat-col[data-home="page"] .space-body,
+  .chat-col[data-home="page"] .messages { padding-left: 16px; padding-right: 16px; }
+  .chat-col[data-home="page"] .space-head { padding-top: 20px; }
+  .chat-col[data-home="page"] .welcome-screen { flex-wrap: wrap; }
+  .space-body .field textarea, .library-filter input, .space-name { font-size: 16px; }
+  .set-row .seg-group { max-width: 100%; }
+}

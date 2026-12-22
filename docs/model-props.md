@@ -336,7 +336,7 @@ Ce qu'en font les consommateurs :
   remise à zéro peut suivre l'ouverture de peu.
 - **Envoi.** `streamCompletion` s'abstient d'un niveau absent des choix
   connus (`reasoningEffortDeclaredOk` sur `knownReasoningEfforts`). Ça
-  couvre le défaut global des Paramètres, qui n'est jamais remis à zéro, et les
+  couvre le défaut global des Réglages, qui n'est jamais remis à zéro, et les
   agents. Les motifs sont mesurés : OpenRouter accepte en silence un niveau
   valide mais non déclaré (`minimal` sur un modèle qui ne le liste pas), et
   `gpt-oss` raisonne malgré un `none` qu'il ne déclare pas.

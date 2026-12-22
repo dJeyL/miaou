@@ -290,7 +290,7 @@ function refusedReasoningEfforts(url, model) {
 function reasoningEffortRefusalsExhaust(refused) {
   return REASONING_EFFORT_STATIC_LEVELS.every(l => (refused || []).includes(l));
 }
-// Niveaux de la liste statique du composer et des Paramètres, quand le modèle
+// Niveaux de la liste statique du composer et des Réglages, quand le modèle
 // ne déclare rien. Source unique : le menu en dérive (`REASONING_EFFORT_OPTIONS`).
 const REASONING_EFFORT_STATIC_LEVELS = ['none', 'low', 'medium', 'high'];
 const REASONING_EFFORT_OPTIONS = [{ value: '', label: 'défaut' }]

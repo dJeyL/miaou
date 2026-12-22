@@ -2192,6 +2192,7 @@ async function openConversation(id, reveal) {
   // ni vider le peer state — d'où le garde `id !== currentConvId`.
   const switching = id !== currentConvId;
   if (switching) {
+    onDockConversationChange();   // dock.js : le détail d'un appel se ferme
     // Les bilans d'allègement décrivent un geste fait sur la conversation qu'on
     // QUITTE : les laisser les collerait au hint de la suivante, avec le drawer
     // ouvert. Sous `switching` à dessein — une re-hydratation rappelle
@@ -2330,7 +2331,7 @@ function resetToEmpty() {
   ++_openConvSeq;
   clearCompactionUndoneBanner();   // l'avis décrit la conversation qu'on quitte (ui.js)
   // Soft-lock : on quitte la conv affichée (le cas échéant) vers l'accueil.
-  if (currentConvId) { announceConvClosed(currentConvId); resetPeerState(); }
+  if (currentConvId) { announceConvClosed(currentConvId); resetPeerState(); onDockConversationChange(); }
   // L'écran part à l'accueil : une génération en vol sur la conv quittée perd
   // sa bulle (vidée juste en dessous) mais continue (lot T-1b).
   detachGenerationFromScreen(streamGenerationFor(currentConvId));
@@ -2416,6 +2417,7 @@ function resetToEmpty() {
 // `openConversation` reste réservé aux ré-hydratations (récepteur de synchro),
 // qui ne quittent aucune conversation.
 function selectConv(id, reveal) {
+  closeSettings();   // un toast ou la palette y mènent aussi : le fil doit se voir
   if (id === currentConvId) {
     // Déjà ouverte : rien à charger, mais un appel « reveal » (palette) doit
     // quand même ramener la conv en vue (centrée, comme à l'ouverture).
@@ -2472,7 +2474,11 @@ function moveSelectedConversations(targetSpaceId) {
   else renderConvList();
 }
 
-function newConversation() {
+// `keepPage` : vrai pour la page d'un Espace (openSpacePage) ; « Nouvelle » ramène
+// Général à son accueil épuré.
+function newConversation(keepPage) {
+  if (keepPage !== true) _spacePageWanted = false;
+  closeSettings();   // elle couvrirait l'accueil demandé (palette, raccourci)
   const leaving = currentConvId;
   resetToEmpty();
   const ta = $('composer-text');
@@ -2781,53 +2787,6 @@ function persistConvTitle(convId, title, autoTitled) {
   if (entry && entry.title !== title) saveSummary(convId, Object.assign({}, entry, { title: title }));
 }
 
-// ── Réglages ────────────────────────────────────────────────────────────────
-function onSaveSettings() {
-  const obj = {
-    systemPrompt: $('set-system').value,
-    highlight: $('set-highlight').checked,
-    summaryInjectionMode: pendingSummaryInjectionMode,
-    theme: pendingTheme,
-    showModelSelector: $('set-modelselector').checked,
-    reasoningEffort: $('set-reasoning-effort').value,
-    showReasoningSelector: $('set-reasoningselector').checked,
-    showMcpSelector: $('set-mcpselector').checked,
-    intentTracing: $('set-intent-tracing').checked,
-    toolSteps: $('set-tool-steps').checked,
-    earlyTitle: $('set-early-title').checked,
-    didYouKnow: $('set-did-you-know').checked,
-    // REMISE à true quand le titrage précoce est désactivé, pas seulement
-    // forcée à la lecture : sinon un `false` réglé du temps où le précoce était
-    // actif dort en base et RESSURGIT au ré-activage, alors que le réglage doit
-    // repartir armé. Deux porteurs d'état, celui qu'on lit et celui qui dort —
-    // c'est le défaut qu'on refuse ici.
-    retitleAfterReply: $('set-early-title').checked ? $('set-retitle-after-reply').checked : true,
-    describeFiles: $('set-describe-files').checked,
-    libraryManifestInContext: $('set-library-manifest').checked,
-    exportInteractive: $('set-export-interactive').checked,
-  };
-  // Masquer ou réafficher un sélecteur du composer endort ou réveille ce qu'il
-  // porte (`mcpDisabledFor`, `convModelInEffect`, `convReasoningEffortInEffect`) :
-  // outils, consignes, modèle ou description d'`agent__spawn` du prochain envoi
-  // changent, le manifeste du dernier envoi ne décrit plus le contexte.
-  const before = loadSettings();
-  const selectorToggled = (before.showMcpSelector !== false) !== obj.showMcpSelector
-    || !!before.showModelSelector !== obj.showModelSelector
-    || !!before.showReasoningSelector !== obj.showReasoningSelector;
-  saveSettings(obj);
-  if (selectorToggled) _lastContextManifest = null;
-  updateSettingsDirty();   // formulaire = persisté → bouton redésactivé
-  highlightEnabled = obj.highlight;
-  syncConfigured();
-  syncModelUI();        // labels + visibilité du sélecteur (selon cache déjà chargé)
-  syncReasoningUI();     // visibilité + valeur du sélecteur de raisonnement
-  syncMcpSelectorUI();   // visibilité + libellé du sélecteur MCP (réglage showMcpSelector)
-  prefetchModels();     // (re)charge la liste si besoin, puis re-sync
-  rerenderCurrentThread();   // ré-applique/retire la coloration
-  syncContextCounter();
-  closeSettings();
-}
-
 // Charge la liste des modèles du serveur ACTIF (cache de session) puis met à
 // jour l'UI. Échec silencieux : le sélecteur reste masqué, le modèle par défaut
 // reste utilisé. Les AUTRES serveurs ne sont pas interrogés ici : leur liste est
@@ -3090,7 +3049,6 @@ function onSaveApiCard(cardEl, originalId) {
     if (saved) setActiveApiServerId(saved.id);
   }
   renderApiServers();
-  syncActiveApiServerUI();
   syncConfigured();
   syncModelUI();
   prefetchModels();
@@ -3106,7 +3064,6 @@ function onDeleteApiCard(cardEl, id) {
     if (remaining.length) setActiveApiServerId(remaining[0].id);
   }
   renderApiServers();
-  syncActiveApiServerUI();
   syncConfigured();
   syncModelUI();
   prefetchModels();
@@ -3119,7 +3076,6 @@ function onUseApiServer(id) {
   // tours tool_calls) partirait avec un modèle inconnu du nouvel endpoint.
   setConvModel('');
   renderApiServers();
-  syncActiveApiServerUI();
   syncConfigured();
   syncModelUI();
   prefetchModels();   // cache par id (_modelsById) : re-fetch seulement si ce serveur est inconnu
@@ -3140,7 +3096,6 @@ function applyApiServerModelsPatch(serverId, compute) {
   refreshApiCatalogue(serverId, { animate: true });
   // Le défaut peut avoir changé : libellé de la connexion, et modèle effectif
   // d'une conversation sans modèle choisi.
-  syncActiveApiServerUI();
   syncModelUI();
   return '';
 }
@@ -6294,13 +6249,14 @@ async function init() {
   // Modale de silence (stall.js) : clavier, focus de fenêtre, adieu aux pairs.
   initStallDialog();
   const s = loadSettings();
-  $('set-system').value = s.systemPrompt || '';
+  loadSystemPromptField(s);
   $('set-highlight').checked = s.highlight !== false;
   highlightEnabled = s.highlight !== false;
   $('set-pin-sent-message').checked = s.pinSentMessage !== false;
   $('set-wide-tables').checked = s.wideTables !== false;
   $('set-conv-model').checked = !!s.showConvModel;
   applyWideTables(s.wideTables !== false);
+  applyComposerHint(s.showComposerHint !== false);
   $('set-merge-turns').checked = s.mergeAssistantTurns !== false;
   applyMergeTurns(s.mergeAssistantTurns !== false);
   $('set-modelselector').checked = !!s.showModelSelector;
@@ -6318,32 +6274,19 @@ async function init() {
   prefetchFontLots();   // lots inactifs, pendant que l'overlay de boot masque l'écran
   setMotionUI(s.motion || 'system');
   applyMotion(s.motion || 'system');
-  syncActiveApiServerUI();
   syncModelUI();
   syncReasoningUI();
   syncMcpSelectorUI();
 
   // Colonne de texte d'une .check-row cliquable (cf. onCheckRowLabelClick,
-  // ui.js). Délégation sur document et non sur #drawer : la structure est
-  // générique et vaut pour tout drawer qui l'emploierait.
+  // ui.js). Délégation sur document et non sur la modale : la structure est
+  // générique et vaut partout où on l'emploierait.
   document.addEventListener('click', onCheckRowLabelClick);
 
-  // Dirty-tracking du bouton « Enregistrer » : délégation input/change sur le
-  // drawer (couvre champs texte et toggles) ; les chemins programmatiques sans
-  // événement appellent updateSettingsDirty() directement (cf. ui.js).
-  $('drawer').addEventListener('input', updateSettingsDirty);
-  $('drawer').addEventListener('change', updateSettingsDirty);
-  updateSettingsDirty();
-
-  // Catégories du drawer réglages : overflow visible (.settled) seulement une
-  // fois la transition d'ouverture terminée, pour que les .model-menu absolus
-  // ne soient pas clippés sans montrer le contenu déborder pendant l'animation.
-  document.querySelectorAll('#drawer .set-cat-body').forEach((b) => {
-    b.addEventListener('transitionend', (e) => {
-      if (e.target !== b || e.propertyName !== 'grid-template-rows') return;
-      b.classList.toggle('settled', b.classList.contains('open'));
-    });
-  });
+  // Réglages : chaque interrupteur s'applique au changement ; le prompt, lui,
+  // se compare à la frappe (cf. settings.js).
+  $('settings').addEventListener('change', (e) => onSettingChange(e.target));
+  $('set-system').addEventListener('input', syncSystemPromptDraft);
 
   renderConvList();
   resetToEmpty();
@@ -6361,6 +6304,9 @@ async function init() {
   // quand l'historique non vide va ouvrir la sidebar).
   $('app').classList.add('booted');
   initSidebarResize();
+  initDock();
+  wireSpaceName();
+  discardStaleFreshSpaces();
   applyColWidth(loadSettings().colWidth);   // largeur de colonne persistée (cran)
   initComposerModelLabelFit();
   initConvModelLabelFit();

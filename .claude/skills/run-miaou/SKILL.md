@@ -78,13 +78,12 @@ cd -
 ```
 
 This opens `dist/miaou.html` via `file://`, waits for the composer to be
-ready, opens the Settings drawer (`#drawer.show`), waits out the
-`translateX` slide-in transition, scrolls to the skills-confirmation
-toggle, screenshots, and reports any browser console errors (non-zero
+ready, opens the Settings modal (`#settings.show`) on its « Outils » page,
+waits out the fade, scrolls to a toggle, screenshots, and reports any browser console errors (non-zero
 exit if any). It is a smoke test for the most fragile surface in this
-app: the Settings drawer's hand-written HTML (`check-row`/`label-col`
+app: the Settings modal's hand-written HTML (`check-row`/`label-col`
 divs nest by hand — a single unclosed tag has previously broken the
-entire drawer's flex layout silently, with no console error).
+entire page's flex layout silently, with no console error).
 
 Pass `--headed` to watch it run instead of headless:
 
@@ -154,11 +153,10 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   mistake silence for failure — verify with
   `node -e "console.log(require('playwright').chromium.executablePath())"`
   or just run the driver.
-- **The Settings drawer slides in via CSS `transform: translateX(100%) → none`
-  (220ms).** Screenshotting right after `waitForSelector('#drawer.show')`
-  catches it mid-transition (drawer rendered, but pushed off-screen so
-  only a sliver shows). Add a short `waitForTimeout` after the selector
-  resolves, before the screenshot.
+- **The dock opens by animating its width (200ms), the Settings modal by
+  fading in.** Screenshotting or measuring right after `openDock(…)` catches it
+  mid-transition: wait for `dock.offsetWidth === _dockW` (docs/dock.md), and for
+  `#settings` to have a computed `opacity` of 1.
 - **A transition breaks assertions too, not only screenshots** — and there the
   fixed delay is a race rather than a blur. `animateGroupPanelSwap` only sets
   `hidden` on the outgoing ack panel when its transition ends (~220ms), so a
@@ -998,6 +996,32 @@ domain the diff touches. A failure there is not noise to be silenced — decide
 case by case whether it is a genuine regression (fix the code) or a legitimately
 changed premise (fix the script, and say so in the commit).
 
+## Replaying many verifies: run them from a COPY of the tree
+
+Most scripts hard-code `dist/miaou.html` of the tree they live in. A full replay
+takes 10 to 25 minutes, and for all that time `python3 build.py` in the working
+tree would swap the bundle under the scripts still running: the reds that follow
+describe no version at all. Copy the tree first, build there, run there; the
+working tree stays free to edit. Paid on 2026-12-22: the first replay of a
+multi-step lot was launched in place, and no build was possible until it ended.
+
+```bash
+W=/tmp/miaou-replay; mkdir -p "$W/logs"
+rsync -a --delete --exclude .git --exclude node_modules ./ "$W/miaou/"
+ln -sfn "$PWD/.claude/skills/run-miaou/node_modules" "$W/miaou/.claude/skills/run-miaou/node_modules"
+ln -sfn "$(cd .. && pwd)/miaou-mcp-servers" "$W/miaou-mcp-servers"   # verifies that spawn a real proxy
+cd "$W/miaou" && python3 build.py && cd .claude/skills/run-miaou
+ls verify-*.mjs | grep -v verify-proxy-update | xargs -P 6 -I{} sh -c \
+  'node {} > '"$W"'/logs/{}.log 2>&1; echo $? > '"$W"'/logs/{}.rc'
+grep -Lx 0 "$W"/logs/*.rc   # the reds
+```
+
+- Six at a time on 8 cores. `verify-proxy-update.mjs` takes about ten minutes
+  against a real proxy: run it on its own.
+- Clear `logs/` between replays, or a stale `.rc` reads as a result.
+- To tell a pre-existing red from a new one, make a second copy from
+  `git archive <commit before the change>` and replay only the reds there.
+
 ## Replaying the whole suite: scripts rot, and they rot in four ways
 
 The rules above are about the script being written now. This one is about the
@@ -1091,5 +1115,5 @@ turns four checks red.
 - **`Error: browserType.launch: Executable doesn't exist`**: Chromium
   wasn't downloaded. Re-run `npx playwright install chromium` from
   `.claude/skills/run-miaou/`.
-- **Screenshot shows only a thin sliver of the drawer at the right edge**:
-  the `translateX` transition hadn't finished — see Gotchas above.
+- **Screenshot shows only a thin sliver of the dock at the right edge**:
+  its width transition hadn't finished — see Gotchas above.

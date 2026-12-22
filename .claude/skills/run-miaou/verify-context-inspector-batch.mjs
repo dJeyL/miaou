@@ -109,7 +109,7 @@ console.log(`  info  tokens début=${roundTrip.manifestTokensAtStart} fin=${roun
 
 // ── C. Hint à trois états ────────────────────────────────────────────────────
 await page.evaluate(() => openContextInspector());
-await page.waitForSelector('#ctx-drawer.show');
+await page.waitForSelector('#dock.show');
 await page.waitForTimeout(200);
 const hintRealSend = await page.evaluate(() => document.getElementById('ctx-source-hint').textContent);
 // Depuis Bbis (usage API réel), le hint distingue « tokens rapportés par
@@ -121,11 +121,11 @@ await shot('01-hint-real-send.png');
 
 // Simule un rechargement d'historique (openConversation remet _lastContextManifest à null)
 // sur une conversation NON VIDE.
-await page.evaluate(() => { closeContextInspector(); });
+await page.evaluate(() => { closeDock(); });
 await page.click('.conv-title:text("Météo Brest via outil MCP")');
 await page.waitForTimeout(300);
 await page.evaluate(() => openContextInspector());
-await page.waitForSelector('#ctx-drawer.show');
+await page.waitForSelector('#dock.show');
 await page.waitForTimeout(200);
 const hintReloadedNonEmpty = await page.evaluate(() => document.getElementById('ctx-source-hint').textContent);
 check('C : hint distingue "pas d\'envoi depuis rechargement" (conversation non vide)',
@@ -133,16 +133,16 @@ check('C : hint distingue "pas d\'envoi depuis rechargement" (conversation non v
 await shot('02-hint-reloaded-nonempty.png');
 
 // Conversation réellement vide (nouvelle conversation, jamais envoyée).
-await page.evaluate(() => { closeContextInspector(); newConversation(); });
+await page.evaluate(() => { closeDock(); newConversation(); });
 await page.waitForTimeout(200);
 await page.evaluate(() => openContextInspector());
-await page.waitForSelector('#ctx-drawer.show');
+await page.waitForSelector('#dock.show');
 await page.waitForTimeout(200);
 const hintEmpty = await page.evaluate(() => document.getElementById('ctx-source-hint').textContent);
 check('C : hint distingue "conversation vide" (aucun message du tout)',
   hintEmpty === 'Simulation du prochain envoi (aucun message dans cette conversation).');
 await shot('03-hint-empty-conv.png');
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 
 // ── D. Label 'Images jointes' non dupliqué ──────────────────────────────────
 // Une image ne repart en content-parts `image_url` QUE pendant le tour
@@ -150,7 +150,7 @@ await page.evaluate(() => closeContextInspector());
 // après) : aucune conversation persistée/seedée n'exerce donc plus cette
 // ligne. On simule directement ce tour-en-cours sur currentThread, comme le
 // ferait buildAttachedMessageContent avant collapse.
-await page.evaluate(() => { closeContextInspector(); newConversation(); });
+await page.evaluate(() => { closeDock(); newConversation(); });
 await page.waitForTimeout(200);
 const imgRow = await page.evaluate(() => {
   currentThread.push({
@@ -171,7 +171,7 @@ check('D : ligne "Images jointes" présente dans la table', !!imgRow);
 check('D : note "très approximatif" apparaît UNE seule fois (pas de doublon)',
   !!imgRow && (imgRow.match(/très approximatif/g) || []).length === 1);
 await shot('04-images-row-no-duplicate.png');
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 
 // ── E. Fenêtre de contexte par défaut de build (BUILD_DEFAULT_CONTEXT_WINDOW) ──
 const buildDefault = await page.evaluate(() => ({

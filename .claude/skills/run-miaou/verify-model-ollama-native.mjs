@@ -180,7 +180,7 @@ await page.waitForTimeout(200);
 const w5 = await winInfo('llama3');
 await safe(() => openContextInspector(), null, null);
 const line5 = await safe(() => { const el = $('ctx-window-hint'); return el ? el.textContent : '(absent)'; }, null, '(absent)');
-await safe(() => closeContextInspector(), null, null);
+await safe(() => closeDock(), null, null);
 check('5. après un échange : /api/ps relu, 32768 servie cette session, dite à l\'inspecteur',
   count('O /api/ps') === 2 && w5.value === 32768 && w5.source === 'served-now'
     && line5.replace(/\s/g, '').includes('32768') && line5.includes('pendant cette session'),
@@ -219,7 +219,7 @@ check('9. glyphe de la fiche : liste, tags, ps et show relus une fois chacun',
   hasGlyph && after9.models === before9.models + 1 && after9.tags === before9.tags + 1
     && after9.ps === before9.ps + 1 && after9.show === before9.show + 1,
   JSON.stringify({ hasGlyph, before9, after9 }));
-await page.evaluate(() => closeApiServers());
+await page.evaluate(() => closeSettings());
 
 // ── 10 ───────────────────────────────────────────────────────────────────────
 await page.evaluate(() => onUseApiServer('srvM'));

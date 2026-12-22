@@ -22,8 +22,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
    `servername__`. `parseToolName(name)` (utils, pur) splitte sur le **PREMIER**
    `__` uniquement — un `toolName` distant peut lui-même contenir `__`, un
    `split('__')` naïf le corromprait. `groupByNamespace` (pur) projette le nom
-   canonique en `{namespace, bareName}` pour le sous-drawer « Voir les outils
-   exposés » — rien n'est stocké, tout dérive du nom. Le tri d'affichage
+   canonique en `{namespace, bareName}` pour le page Outils des Réglages — rien n'est stocké, tout dérive du nom. Le tri d'affichage
    (namespaces en trois familles, puis outils alpha par `bareName` dans chaque
    groupe) vit dans `renderToolsList` (ui.js), purement présentationnel :
    `groupByNamespace` reste en ordre d'apparition.
@@ -175,7 +174,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
     valable pour ce bearer-là.
 11. **Le sous-écran « Serveurs MCP » est un drawer à part** (`#mcp-drawer`, cartes
     éditables construites en `createElement`/`textContent`), pas une ligne de plus
-    dans le drawer Paramètres déjà chargé. `validateMcpServerName` (pur) refuse
+    dans des Réglages déjà chargés. `validateMcpServerName` (pur) refuse
     espace, `__`, `miaou`, et les doublons.
 
 11b. **Serveurs pré-configurés au build (`mcp_servers` / `mcp_server` de
@@ -750,7 +749,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       (« Consignes des serveurs MCP »), avec sa couleur dans `CTX_PALETTE`.
       Aucun réglage : le bloc est vide quand personne ne publie, donc zéro token
       dépensé pour le cas majoritaire.
-    - **Lisible à l'écran** : le sous-drawer « Voir les outils exposés » affiche
+    - **Lisible à l'écran** : la page Réglages › Outils affiche
       la consigne **en tête de la section du serveur qu'elle couvre**
       (`buildToolNsInstructions`, ui.js), rendue en Markdown. L'index
       `mcpInstructionsByPrefix` (utils.js, pure) est clefé par le **préfixe
@@ -1044,9 +1043,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       (`pruneProxyUpdates`) ; un serveur en erreur garde son entrée — un proxy
       qui redémarre n'a pas perdu sa mise à jour.
     - **Surfaces** (critère de `docs/toasts.md` : l'état sur la surface
-      passive, le front en toast). **Réglages › Application** porte l'état
-      durable, serveur par serveur (`syncProxyUpdateSurface`, rendu à chaque
-      lecture et à l'ouverture des réglages) : texte de l'état
+      passive, le front en toast). La **carte du serveur** (Réglages › Serveurs
+      MCP) porte l'état durable (`appendProxyUpdateSlot` à la construction de la
+      carte, `syncProxyUpdateSurface` en place à chaque lecture) : texte de l'état
       (`proxyUpdateStateText`, la cause en clair puis `detail` et `remedy` du
       proxy), sujets des nouveaux commits, « Mettre à jour » si applicable,
       « Vérifier maintenant » (`refresh: true`, que le proxy borne à une sonde
@@ -1054,7 +1053,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       `proxy-update:<nom>`) propose une mise à jour disponible, une fois par
       cible et par session (`proxyUpdateToastAction`) : fermé à la croix, il ne
       revient que si une AUTRE cible paraît. Action « Mettre à jour » si
-      applicable, sinon « Réglages › Application » (arbre sale, proxy non
+      applicable, sinon la carte du serveur (arbre sale, proxy non
       supervisé). Seule une lecture LISIBLE qui ne propose plus rien le retire :
       un proxy injoignable ne dit pas que la mise à jour a disparu.
     - **Déclenchement** (`applyProxyUpdate`) : `apply` avec la cible AFFICHÉE,
@@ -1342,25 +1341,20 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       relance — on re-sonde au tour suivant. Un retour arrière vers un proxy
       antérieur à l'ère moderne finit donc en « pas revenu », coût assumé.
     - **Surfaces** (même critère que la mise à jour : l'état sur la surface
-      passive, le front en toast). **Réglages › Application**, champ
-      « Serveurs MCP : mise à jour et redémarrage », une rangée par serveur
-      qui déclare l'une des deux extensions (`syncProxyUpdateSurface`) : sous
-      l'état de la mise à jour, la ligne de config
+      passive, le front en toast). Sur la même **carte du serveur**, sous l'état
+      de la mise à jour, la ligne de config
       (`proxyLifecycleStateText` : inchangée depuis le démarrage <heure>,
       modifiée : <chemins> et le reste compté, invalide : <cause>, état
       inconnu brut ; « redémarrage à faire à la main » sans superviseur ; et,
       quand une mise à jour qui redémarre est proposée, qu'elle prendra aussi
       la config). Bouton « Redémarrer » TOUJOURS présent sous superviseur,
       config modifiée ou non (le redémarrage volontaire est un geste en soi) ;
-      « Vérifier maintenant » relit les deux extensions. **Carte du serveur**
-      (drawer Serveurs MCP, `appendProxyRestartButton` appelé par
-      `buildMcpCard`, à côté de la reconnexion) : « Redémarrer » si la carte
-      déclare l'extension et que le proxy est relançable. Les cartes ne sont
-      re-rendues que quand ce bouton change (signature des serveurs, de
-      `restartable` et du geste en cours, dans `syncProxyUpdateSurfaces`).
+      « Vérifier maintenant » relit les deux extensions. Le bloc est remplacé
+      en place (`fillProxyUpdateSlot`) : une lecture cadencée ne reconstruit
+      pas les cartes.
       **Toast** persistant (clé `proxy-lifecycle:<nom>`, thème `update`) :
       `changed` → « Configuration du proxy MCP modifiée », action
-      « Redémarrer » (ou vers Réglages › Application sans superviseur) ;
+      « Redémarrer » (ou vers la carte du serveur sans superviseur) ;
       `invalid` → erreur, sans action, cause gardée. Une fois par modification
       (`proxyLifecycleToastAction`). **Écart au plan, assumé** : le proxy ne
       publie pas l'empreinte de sa config, seulement les chemins ; la
@@ -1508,7 +1502,7 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       restaient coupés sans aucune surface pour le montrer. Une conversation
       commencée pendant le masquage fige `[]` à son premier enregistrement,
       comme toute conversation garde la sélection de son premier message. La
-      bascule invalide `_lastContextManifest` (`onSaveSettings`, et chez les
+      bascule invalide `_lastContextManifest` (`afterComposerSelectorToggle`, et chez les
       pairs `apply-settings`).
     - **Cache KV** : la sélection change le message système et `tools` d'une
       conversation au geste seulement — invalidation ponctuelle (piège 16).

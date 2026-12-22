@@ -95,6 +95,16 @@ await boot();
   await page.screenshot({ path: path.join(outDir, '01-trois-niveaux-composer.png') });
 }
 
+// Sur l'accueil, la zone de saisie n'est pas au bas de la colonne : la pile va
+// dans le coin. Les placements qui suivent se mesurent devant un fil.
+{
+  const home = await page.evaluate(() => ({ mode: document.getElementById('toasts').dataset.placement, gap: innerHeight - document.getElementById('toasts').getBoundingClientRect().bottom }));
+  check('accueil : dans le coin, pas à mi-hauteur', home.mode === 'edge' && Math.abs(home.gap - 16) <= 1, JSON.stringify(home));
+  await page.evaluate(() => { saveConversation({ id: 'c-place', title: 'Fil', timestamp: Date.now(), messages: [{ role: 'user', content: 'a', ts: 1 }, { role: 'assistant', content: 'b', ts: 2, model: 'm' }], spaceId: DEFAULT_SPACE_ID }); selectConv('c-place'); });
+  await page.waitForFunction(() => homeMode() === null && !!document.querySelector('#thread .msg.assistant'));
+  await page.waitForTimeout(300);
+}
+
 // ── 3. Placement mesuré : à droite du composer (1700 px) ─────────────────────
 {
   const r = await page.evaluate(() => {
@@ -126,47 +136,40 @@ await boot();
   await page.screenshot({ path: path.join(outDir, '02-bord-droit-1280.png') });
 }
 
-// ── 5. Drawer ouvert : à gauche du drawer (S7) ───────────────────────────────
+// ── 5. Volet ouvert : la pile se colle à son bord gauche ─────────────────────
 {
-  const bottomBefore = await page.evaluate(() => document.getElementById('toasts').getBoundingClientRect().bottom);
-  await page.evaluate(() => openSettings());
-  await page.waitForTimeout(400);
+  await page.evaluate(() => openContextInspector());
+  await page.waitForFunction(() => document.getElementById('dock').offsetWidth >= _dockW - 1);
+  await page.waitForTimeout(300);
   const r = await page.evaluate(() => {
     const host = document.getElementById('toasts').getBoundingClientRect();
-    const drawer = document.getElementById('drawer').getBoundingClientRect();
-    const t = document.querySelector('#toasts .toast');
+    const dock = document.getElementById('dock').getBoundingClientRect();
+    const composer = document.querySelector('.composer').getBoundingClientRect();
     const hit = document.elementFromPoint(host.left + 40, host.bottom - 12);
-    return { mode: document.getElementById('toasts').dataset.placement, hostRight: host.right, drawerLeft: drawer.left,
-      hostBottom: host.bottom, hitInToast: !!(hit && hit.closest('#toasts')) };
+    return { mode: document.getElementById('toasts').dataset.placement, hostRight: host.right, dockLeft: dock.left,
+      hostBottom: host.bottom, composerTop: composer.top, hitInToast: !!(hit && hit.closest('#toasts')) };
   });
-  check('drawer ouvert : même hauteur qu\'avant l\'ouverture (pas de saut vertical)', Math.abs(r.hostBottom - bottomBefore) <= 1,
-    `${r.hostBottom.toFixed(1)} vs ${bottomBefore.toFixed(1)}`);
-  check('drawer ouvert : placement « beside-drawer »', r.mode === 'beside-drawer', r.mode);
-  check('pile à gauche du drawer, marge 16 (±1)', Math.abs(r.drawerLeft - r.hostRight - 16) <= 1, (r.drawerLeft - r.hostRight).toFixed(1));
-  check('au-dessus du backdrop : le toast reçoit le pointeur', r.hitInToast);
-  await page.screenshot({ path: path.join(outDir, '03-drawer-ouvert.png') });
-  await page.evaluate(() => closeSettings());
-  await page.waitForTimeout(400);
-  const back = await page.evaluate(() => document.getElementById('toasts').dataset.placement);
-  check('drawer refermé : la pile revient au bord droit', back === 'edge', back);
+  check('volet ouvert : placement « edge », au-dessus du composer rétréci', r.mode === 'edge' && r.hostBottom <= r.composerTop, r.mode);
+  check('pile à gauche du volet, marge 16 (±1)', Math.abs(r.dockLeft - r.hostRight - 16) <= 1, (r.dockLeft - r.hostRight).toFixed(1));
+  check('le toast reçoit le pointeur', r.hitInToast);
+  await page.screenshot({ path: path.join(outDir, '03-volet-ouvert.png') });
 }
 
-// ── 6. Drawer trop large pour la place à sa gauche : par-dessus ──────────────
+// ── 6. Pas la place à gauche du volet : par-dessus ───────────────────────────
 {
-  await page.setViewportSize({ width: 900, height: 800 });
-  await page.evaluate(() => openTools());
+  await page.setViewportSize({ width: 700, height: 800 });
   await page.waitForTimeout(400);
   const r = await page.evaluate(() => {
     const host = document.getElementById('toasts').getBoundingClientRect();
-    return { mode: document.getElementById('toasts').dataset.placement, hostRight: host.right, vw: innerWidth,
-      drawerW: document.getElementById('tools-drawer').offsetWidth };
+    return { mode: document.getElementById('toasts').dataset.placement, hostRight: host.right, vw: innerWidth };
   });
-  check('900 px, drawer large : placement « over-drawer »', r.mode === 'over-drawer', `${r.mode}, drawer ${r.drawerW}`);
+  check('700 px, volet plein écran : placement « over-dock »', r.mode === 'over-dock', r.mode);
   check('par-dessus, collé au bord droit', Math.abs(r.vw - r.hostRight - 16) <= 1);
-  await page.screenshot({ path: path.join(outDir, '04-par-dessus-drawer.png') });
-  await page.evaluate(() => closeTools());
+  await page.evaluate(() => closeDock());
   await page.setViewportSize({ width: 1700, height: 900 });
   await page.waitForTimeout(400);
+  const back = await page.evaluate(() => document.getElementById('toasts').dataset.placement);
+  check('volet refermé, fenêtre large : retour à droite du composer', back === 'composer', back);
 }
 
 // ── 7. Remplacement par clé (option B) et plafond (S6) ───────────────────────
@@ -347,7 +350,7 @@ const state = (p) => p.evaluate(() => ({
   check('levée diffusée : l\'autre onglet aussi, toast retiré', !lb.full && !/miaou-storage/.test(lb.cls) && !lb.toast, JSON.stringify(lb));
   await peer.screenshot({ path: path.join(outDir, '07-pair-avant-levee.png') }).catch(() => {});
 }
-// Clic → Réglages › Données, catégorie dépliée.
+// Clic → Réglages, page « Données ».
 {
   await armQuota(true);
   await page.evaluate(() => putResource({ id: 'res_ag_quota2', conversationId: 'c-ag', name: 'y.bin', data: new ArrayBuffer(8) }).catch(() => {}));
@@ -357,12 +360,11 @@ const state = (p) => p.evaluate(() => ({
   await page.click('#toasts .toast[data-key="storage-quota"] .toast-body');
   await page.waitForTimeout(600);
   const r = await page.evaluate(() => {
-    const head = document.querySelector('#drawer .set-cat-head[data-cat="donnees"]');
-    const hr = head.getBoundingClientRect();
-    return { drawer: document.getElementById('drawer').classList.contains('show'), open: head.classList.contains('open'),
+    const hr = document.getElementById('storage-report').getBoundingClientRect();
+    return { drawer: document.getElementById('settings').classList.contains('show'), open: settingsPageShown('donnees'),
       inView: hr.top >= 0 && hr.bottom <= innerHeight };
   });
-  check('clic du toast de quota : réglages ouverts sur « Données » dépliée et visible', r.drawer && r.open && r.inView, JSON.stringify(r));
+  check('clic du toast de quota : réglages ouverts sur la page « Données », visible', r.drawer && r.open && r.inView, JSON.stringify(r));
   await page.screenshot({ path: path.join(outDir, '09-reglages-donnees.png') });
   await page.evaluate(() => { closeSettings(); setStorageFull(false, false); });
   await page.waitForTimeout(400);

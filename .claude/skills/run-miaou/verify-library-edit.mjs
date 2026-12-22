@@ -543,9 +543,9 @@ const r13c = await page.evaluate(async (t) => {
   saveConversation({ id: conv, title: 'purge', timestamp: 1, messages: [], spaceId: sid });
   const r = await callInternalTool('files__edit', { id: f.ref, edits: [{ old: 'Rivoli', new: 'Opéra' }], expected_sha256: f.sha }, { convId: conv, spaceId: sid });
   const before = (await getLibraryVersionsByTarget(f.id)).length;
-  openSpaceScreen(sid);
+  openSpacePageOf(sid, 'settings');
   document.getElementById('space-delete-btn').classList.add('armed');
-  await onDeleteSpaceScreen();
+  onDeleteSpace();
   for (let i = 0; i < 100 && getSpace(sid); i++) await new Promise(r2 => setTimeout(r2, 30));
   await new Promise(r2 => setTimeout(r2, 150));
   return { edit: r.content[0].text, before, spaceGone: !getSpace(sid), after: (await getLibraryVersionsByTarget(f.id)).length };

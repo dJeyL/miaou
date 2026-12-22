@@ -116,6 +116,9 @@ Figtree/Fira Code).
 - **Aide intégrée** : le modèle sait ce qu'est MIAOU et ce qu'il sait faire, et
   consulte une aide utilisateur rédigée à la main plutôt que de confabuler sur
   « comment je joins un fichier ? » ou « c'est quoi les Espaces ? ».
+- **Volet à côté du fil** : contexte envoyé au modèle, fichiers de l'Espace ou
+  détail d'un appel d'outil, sans quitter la conversation — cf.
+  [docs/dock.md](docs/dock.md).
 - Écran d'accueil aléatoire à chaque nouvelle conversation, avec une astuce
   tirée de l'aide (réglable, `did_you_know`) — cliquable pour la faire
   développer.
@@ -174,8 +177,8 @@ Figtree/Fira Code).
   au nom du site, qui dit si la page a réellement été lue dans la conversation
   — cf. [docs/tools.md](docs/tools.md).
 - Souvenirs persistants : le modèle écrit sur instruction explicite, ou demande
-  confirmation pour un fait inféré. Gestion directe possible dans le drawer ; les
-  souvenirs actifs sont réinjectés dans le contexte à chaque envoi.
+  confirmation pour un fait inféré. Gestion directe possible sur la page de
+  l'Espace et dans les Réglages ; les souvenirs actifs sont réinjectés dans le contexte à chaque envoi.
 - Chaque appel d'outil produit une ligne d'ack visible dans le thread :
   annulable pour les écritures mémoire, informative pour les lectures.
 - **But des appels** : une suite d'appels est titrée par étapes (« Recherche
@@ -191,7 +194,10 @@ Figtree/Fira Code).
   conversations, pièces jointes et souvenirs. Le modèle ne voit et ne peut agir
   que sur le contenu du Space actif. Un scope **profil** existe au-dessus, pour
   les souvenirs qui doivent rester valables partout.
-- Chaque Space peut porter une **description** libre, qui vient compléter le
+- Chaque Space a sa **page** : conversation à démarrer, fichiers, souvenirs,
+  résumés, instructions et réglages, avec une couleur pour le repérer — cf.
+  [docs/space-page.md](docs/space-page.md).
+- Chaque Space peut porter ses **instructions**, qui viennent compléter le
   prompt système sans le remplacer.
 - Chaque Space inclut par défaut le prompt système utilisateur des réglages, et
   peut s'en passer (sauf « Général »).
@@ -205,7 +211,7 @@ Figtree/Fira Code).
   `docs/spaces.md`).
 - Un fichier de bibliothèque se **renomme en place**, au clic sur son nom — même
   geste que le titre d'une conversation.
-- La liste se **trie** par nom, date ou taille, dans les deux sens, et passe en
+- La liste se **filtre**, se **trie** par nom, date ou taille, dans les deux sens, et passe en
   **vue concise** sans les descriptions.
 - Un fichier déposé est **décrit automatiquement** pour que le modèle sache s'il
   vaut la peine d'être ouvert. Quand il n'y a pas de texte à extraire — PDF
@@ -216,7 +222,7 @@ Détail : [docs/spaces.md](docs/spaces.md).
 
 **Skills**
 
-- Fragments d'instructions Markdown réutilisables, gérés dans un drawer dédié :
+- Fragments d'instructions Markdown réutilisables, gérés dans les Réglages :
   slug, nom, description et corps Markdown, avec un toggle d'activation.
 - **Invocation par slash** : taper `/slug` dans le composer injecte le corps de
   la skill dans le message envoyé, avec autocomplétion au fil de la frappe. Le
@@ -240,7 +246,7 @@ Détail : [docs/skills.md](docs/skills.md).
 - MIAOU est un **client/agrégateur MCP** : en plus de ses outils internes, il
   délègue les appels qu'il ne sait pas servir à un ou plusieurs serveurs MCP
   distants. Pour le modèle il n'y a qu'un seul registre.
-- Configuration dans un sous-écran dédié : nom (= préfixe), URL (transport streamable-http), jeton
+- Configuration dans les Réglages : nom (= préfixe), URL (transport streamable-http), jeton
   bearer optionnel, timeout (en secondes), listes blanche/noire d'outils. Un serveur
   injoignable n'expose aucun outil, le reste continue de fonctionner.
 - Un serveur tombé, en attente d'un mot de passe ou d'une autorisation est
@@ -297,8 +303,10 @@ Détail : [docs/mcp.md](docs/mcp.md).
 
 **Réglages**
 
+- Une seule fenêtre, une page par sujet, une **recherche**, et des réglages qui
+  s'appliquent aussitôt — cf. [docs/settings.md](docs/settings.md).
 - URL, clef, modèle (liste via l'API), prompt système, thème, coloration, mode
-  d'injection des résumés, panneau descriptif des outils exposés au modèle.
+  d'injection des résumés, liste descriptive des outils exposés au modèle.
 - Apparence à trois axes indépendants : luminosité, palette de couleurs et lot de
   fontes — cf. [docs/palettes.md](docs/palettes.md) et [docs/fonts.md](docs/fonts.md).
 - Sélecteur de modèle par conversation (optionnel, masqué par défaut) : change le
@@ -378,8 +386,8 @@ est faite au seul point de lecture.
   n'est ajouté **qu'une fois**, et jamais si une carte pointe déjà sur la même
   URL (quel que soit son nom) : un utilisateur existant ne reçoit que les
   serveurs qu'il n'a pas, son serveur actif est inchangé, et une carte
-  supprimée ensuite ne revient pas. La clef se saisit dans le drawer
-  Paramètres, ou se livre comme pour MCP : `authorization_token_env` nomme la
+  supprimée ensuite ne revient pas. La clef se saisit dans les
+  Réglages, ou se livre comme pour MCP : `authorization_token_env` nomme la
   variable d'environnement qui la porte au moment du build (jamais de clef en
   clair ici, le build le refuse ; cf. `docs/build.md`). L'ancienne forme
   `api_url` / `api_model` (un seul serveur, « Par défaut ») reste acceptée,

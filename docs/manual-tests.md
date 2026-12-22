@@ -161,15 +161,12 @@ pas de `fetch` réel sous QuickJS. Les chemins réseau, DOM et la boucle
     raisonnement », ouvrir le dropdown du champ Modèle et la pilule de
     raisonnement → les menus débordent de la catégorie **sans être coupés**
     (overflow rétabli après la transition d'ouverture).
-18. **Bouton Enregistrer conditionnel** : à l'ouverture des réglages, le bouton
-    est grisé (désactivé). Modifier n'importe quel champ persisté à
-    l'enregistrement (URL, clef, modèle — y compris via le dropdown —, prompt
-    utilisateur, un toggle, le niveau de raisonnement via la pilule, le mode
-    « Conversations passées ») → le bouton s'active ; revenir à la valeur
-    d'origine → il se re-grise. Changer le **thème** ne l'active pas
-    (auto-persisté). Enregistrer → bouton re-grisé. Modifier un champ, fermer
-    le drawer sans enregistrer, rouvrir → la saisie est toujours là et le
-    bouton toujours actif.
+18. **Application immédiate** : dans les Réglages, basculer un interrupteur,
+    changer le raisonnement par défaut ou le mode « Conversations passées » →
+    pris en compte aussitôt, gardé après rechargement. Page Instructions :
+    taper dans le prompt utilisateur → une barre propose Annuler et Enregistrer ;
+    fermer sans enregistrer, rouvrir → la saisie est toujours là, un point la
+    signale dans la navigation.
 19. **Bouton copier sur les messages** : sur une bulle **user**, survoler → un
     bouton copier apparaît à côté du bouton éditer ; cliquer copie le texte tel
     que tapé (identique au contenu affiché) dans le presse-papier, feedback
@@ -226,7 +223,7 @@ pas de `fetch` réel sous QuickJS. Les chemins réseau, DOM et la boucle
 Banc d'essai : `mcp_bench.py` (extrait dans le projet `miaou-mcp-servers`).
 Lancer depuis ce projet puis pointer MIAOU sur `http://127.0.0.1:8767/mcp`.
 
-17. **Ajout & validation d'un serveur** : Paramètres → Serveurs MCP → Ajouter.
+17. **Ajout & validation d'un serveur** : Réglages → Serveurs MCP → Ajouter.
     La carte n'a pas de champ transport (streamable-http seul). Tenter `name = miaou`, un nom
     avec espace, avec `__`, ou un doublon → message d'erreur, pas d'enregistrement.
     Enregistrer `bench` → la carte passe « ● connecté — N outils ».
@@ -352,7 +349,7 @@ Vérifier IndexedDB dans DevTools → Application → IndexedDB → `miaou` → 
 
 ## Skills (stage 1)
 
-34. **CRUD + cache** : Paramètres → Skills → Nouvelle skill. Saisir slug `revue`,
+34. **CRUD + cache** : Réglages → Skills → Nouvelle skill. Saisir slug `revue`,
     nom, description, un corps Markdown ; Enregistrer. La carte apparaît en vue.
     Recharger la page → la skill est toujours là (IDB). Désactiver le toggle de la
     carte → état persisté au reload. « Modifier » → la textarea se repeuple avec le
@@ -518,10 +515,7 @@ Vérifier IndexedDB dans DevTools → Application → IndexedDB → `miaou` → 
     bouton revient à son état initial, aucune donnée n'a été modifiée ; refaire
     la sélection du fichier et cliquer deux fois de suite → le remplacement
     s'applique et la page recharge.
-49. **Boutons non liés au dirty/Enregistrer** : ouvrir Réglages, cliquer
-    « Exporter les données » → le bouton « Enregistrer » du drawer reste
-    désactivé (aucun champ de formulaire n'a été modifié) — l'export n'active
-    pas la mécanique dirty.
+49. (Retiré : les Réglages n'ont plus de bouton « Enregistrer » commun.)
 49bis. **Import d'un fichier v1 sur une base peuplée** (lot U-4). Un export
     produit par une version de MIAOU antérieure au lot U porte `"version": 1` et
     ses conversations sous `localStorage`, ses résumés en objet indexé. Le
@@ -664,11 +658,11 @@ multimodaux) pour les tests 50-51 ; 52-53 ne nécessitent qu'un texte quelconque
     `staleSession` ; deux POST visibles dans Network, un seul ack).
 57. **Spaces — création et switch (lot C).** Depuis la sidebar, cliquer le
     sélecteur de Space (« Général » par défaut) → menu déroulant. Cliquer
-    « + Nouvel espace » → l'écran Space s'ouvre directement, renommer (ex.
-    « Perso ») et Enregistrer. Revenir au sélecteur : le nouveau Space
-    apparaît dans la liste. Cliquer dessus (pas le crayon) → bascule vers ce
+    « + Nouvel espace » → sa page s'ouvre, nom sélectionné : taper « Perso »,
+    Entrée. Revenir au sélecteur : le nouveau Space
+    apparaît dans la liste. Cliquer dessus → bascule vers ce
     Space : la sidebar se vide (aucune conversation), le fil se réinitialise
-    (écran d'accueil), le badge topbar (sidebar repliée) affiche le nom du
+    (page de l'Espace), le badge topbar (sidebar repliée) affiche le nom du
     nouveau Space. Revenir au default Space (« Général ») → le badge
     disparaît (exception assumée, brief C, UI).
 58. **Spaces — herméticité bidirectionnelle.** Dans « Général », créer une
@@ -685,35 +679,32 @@ multimodaux) pour les tests 50-51 ; 52-53 ne nécessitent qu'un texte quelconque
     modèle de mémoriser un fait (`memory__create`, chemin direct). Basculer
     vers « Général » : le souvenir ne doit apparaître ni dans l'injection de
     contexte ni dans l'onglet « Souvenirs » de « Général ». Retourner dans
-    « Perso », ouvrir l'onglet sidebar « Souvenirs » (`selectSpaceTab('memories')`,
-    plus le drawer Space depuis la migration onglets) → le souvenir est listé
+    « Perso », ouvrir la page de l'Espace, onglet « Souvenirs » → le souvenir est listé
     avec un bouton « Promouvoir en profil ». Cliquer dessus → le souvenir
     disparaît de la liste de « Perso »
-    et apparaît dans Paramètres → Profil (drawer réglages, onglet renommé).
+    et apparaît dans Réglages → Mémoire (Profil).
     Vérifier qu'il est désormais injecté quel que soit le Space actif.
-60. **Spaces — description ajoutée, pas substituée (brief C corrigé).** Dans
-    Paramètres, renseigner un prompt système global non vide. Ouvrir l'écran
-    d'un Space, renseigner une description, Enregistrer. Envoyer un message
+60. **Spaces — instructions ajoutées, pas substituées.** Dans
+    Réglages › Instructions, renseigner un prompt utilisateur non vide. Ouvrir la
+    page d'un Space, onglet Instructions, en écrire, Enregistrer. Envoyer un message
     dans ce Space et inspecter la requête réseau (payload du message
-    `system`) : le prompt global ET la description du Space doivent tous les
+    `system`) : le prompt global ET les instructions du Space doivent tous les
     deux être présents (concaténés, séparateur `---`), jamais l'un à la place
-    de l'autre. Basculer vers un Space sans description → seul le prompt
-    global apparaît. Décocher ensuite « Prompt système utilisateur » dans
-    l'écran du Space, Enregistrer : le payload ne porte plus que la
-    description, l'inspecteur affiche « Prompt utilisateur (exclu par
-    l'Espace) » à 0, et Paramètres › Prompts système nomme le Space sous le
+    de l'autre. Basculer vers un Space sans instructions → seul le prompt
+    global apparaît. Décocher ensuite « Inclure le prompt utilisateur »
+    sur le même onglet : le payload ne porte plus que les instructions, l'inspecteur affiche « Prompt utilisateur (exclu par
+    l'Espace) » à 0, et Réglages › Instructions nomme le Space sous le
     champ. Dans Général, l'interrupteur est coché, grisé, non cliquable.
 61. **Spaces — suppression avec cascade.** Créer un Space de test avec
-    au moins une conversation et un souvenir. Ouvrir son écran → bouton
-    « Supprimer cet espace » affiche les comptes (ex. « Supprimer (1 conv.,
-    1 souvenir) »). Premier clic arme le bouton, second clic dans la fenêtre
+    au moins une conversation et un souvenir. Page de l'Espace, onglet
+    Réglages : la ligne « Supprimer l'espace » dit ce qu'il emporte. Premier clic arme le bouton, second clic dans la fenêtre
     confirme : le Space, ses conversations (et leurs pièces jointes IDB) et
     ses souvenirs scopés disparaissent ; si c'était le Space actif, bascule
     automatique vers « Général ». Un souvenir profil créé en parallèle doit
     rester intact. Vérifier qu'aucun bouton de suppression n'existe sur
-    l'écran du default Space.
+    la page du default Space.
 62. **Spaces — export/import round-trip.** Créer un second Space avec du
-    contenu, exporter (Paramètres → Données). Importer ce fichier (remplace
+    contenu, exporter (Réglages → Données). Importer ce fichier (remplace
     tout l'état local) : vérifier que le second Space, ses conversations et
     ses souvenirs scopés reviennent identiques, et que le Space actif
     persisté (`miaou-active-space`) est cohérent après le `location.reload()`
@@ -778,14 +769,14 @@ multimodaux) pour les tests 50-51 ; 52-53 ne nécessitent qu'un texte quelconque
 
 65. **Inspecteur de contexte (brief B)** : le compteur `≈ N tok` apparaît dans
     le composer. Activer plusieurs serveurs MCP + skills autotrigger + quelques
-    souvenirs → le total augmente visiblement. Ouvrir le drawer (clic sur le
+    souvenirs → le total augmente visiblement. Ouvrir le volet (clic sur le
     compteur) : les segments de la barre empilée et les lignes de la table
     doivent sommer au total affiché. Envoyer un message → le drawer rouvert
     affiche l'en-tête « dernier envoi réel » (pas simulation). Changer de
     conversation ou de Space → le compteur retombe sur une simulation (en-tête
     « simulation du prochain envoi »). Joindre une image → une ligne « Images
     jointes (très approximatif) » apparaît, comptée à une constante fixe (pas
-    au poids du base64). Sur la fiche du serveur (Paramètres → Serveurs API),
+    au poids du base64). Sur la fiche du serveur (Réglages → Modèles),
     renseigner une fenêtre de contexte pour le modèle courant d'un serveur qui
     ne la déclare pas → le compteur affiche un `%` et passe ambre au-delà de
     80 % d'occupation, et l'inspecteur nomme la source « saisie pour ce
@@ -965,8 +956,8 @@ porte `filename=flux-oauth.mmd` (exercice du nommage d'export).
     double-clic = retour à l'état initial (fit centré).
 
 82. **Lightbox — fermetures** : Escape ferme la lightbox et NE ferme rien
-    d'autre (rouvrir avec un drawer Settings ouvert derrière : premier Esc =
-    lightbox, deuxième = drawer). Clic sans mouvement sur le fond sombre hors
+    d'autre (rouvrir avec les Réglages ouverts derrière : premier Esc =
+    lightbox, deuxième = Réglages). Clic sans mouvement sur le fond sombre hors
     diagramme ferme ; un drag qui se termine sur le fond ne ferme PAS. Le
     bouton × ferme. Les boutons SVG/PNG de la lightbox téléchargent les mêmes
     fichiers que ceux de la vue.
@@ -1064,8 +1055,7 @@ invalide).
      n'ouvrent PAS la palette.
 
 100. **Mode raccourci (touches orange)** : à l'ouverture (champ vide), chaque
-     ligne racine porte un badge de touche à gauche (N, F, M, K, E, `,`, P, R, G,
-     S, C, T, H, D, W), teinté orange. Placeholder « Taper un raccourci, ou Espace
+     ligne racine porte un badge de touche à gauche (N, F, M…), teinté orange. Placeholder « Taper un raccourci, ou Espace
      pour filtrer… ». Appuyer une lettre (ex. `S`) lance la commande (Serveurs
      MCP) sans Entrée et ferme la palette.
 
@@ -1139,7 +1129,7 @@ le heartbeat) — couvre 104/105 en synthétique ; le reste est manuel.
      (le dernier ack) avec le même agrandissement vertical ; déplier le détail
      du slot compact puis laisser arriver un nouvel ack → il arrive déjà
      déplié (héritage) ; recharger la conversation → groupe reconstruit sans
-     animation, compact par défaut. Réglage **Animations** (Paramètres →
+     animation, compact par défaut. Réglage **Animations** (Réglages →
      Apparence) : `Réduites` coupe le ticker ET l'agrandissement vertical
      (bascule instantanée) ; `Système` suit `prefers-reduced-motion` du
      système (basculer la préférence OS pendant que MIAOU est ouvert doit
@@ -1414,7 +1404,7 @@ Sur un **Ollama** (URL en `/v1`, derrière un proxy qui laisse passer CORS) :
 
 Les purs (`normalizeLibraryName`, `libraryRevealTargets`, `sortLibraryEntries`) sont couverts
 en QuickJS ; ce qui suit touche IndexedDB, le DOM et la synchro, et se vérifie à
-la main. Onglet « Fichiers » du panneau d'Espace ; IndexedDB dans DevTools →
+la main. Onglet « Fichiers » de la page de l'Espace, ou du volet ; IndexedDB dans DevTools →
 Application → `miaou` → `resources`.
 
 1. **Renommage pendant une description.** Réglage de description automatique
@@ -1538,7 +1528,7 @@ Réglage coché (défaut) :
 4. **Coupures.** Glisser un message pendant la réponse : deux groupes, chacun
    avec son en-tête, « Régénérer » sur celui du dernier. Une frontière de
    compaction coupe aussi.
-5. **Décocher** (Paramètres) : le fil revient à une bulle par étape, en direct
+5. **Décocher** (Réglages) : le fil revient à une bulle par étape, en direct
    compris, et dans un second onglet ouvert sur la même conversation.
 
 ## Infobulles (lot AH)
@@ -1548,7 +1538,7 @@ ce qui suit demande un lecteur d'écran, des préférences système ou l'œil.
 
 1. **VoiceOver.** Activer VoiceOver (⌘F5), tabuler sur quelques boutons-icônes
    (paramètres, nouvelle conversation, trombone, envoi, loupe d'un ack) : chacun
-   est annoncé par son nom (« Paramètres »…), pas par « bouton » seul. Sur la
+   est annoncé par son nom (« Réglages »…), pas par « bouton » seul. Sur la
    pilule du modèle, le nom lu est le modèle, suivi de l'infobulle en
    description ; sur la pilule d'agents, le compte (« 2 agents »).
 2. **Bouton désactivé.** Lancer un agent, ouvrir le mode déplacement dans la

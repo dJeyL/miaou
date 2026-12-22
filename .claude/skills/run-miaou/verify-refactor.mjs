@@ -124,11 +124,11 @@ check('conv-del : désarmé après timeout, rien supprimé', !afterDisarm.armed 
 
 // ── 6. Réglages + serveurs API (cartes cfg) ──────────────────────────────────
 await page.evaluate(() => openSettings());
-await page.waitForSelector('#drawer.show');
+await page.waitForSelector('#settings.show');
 await page.waitForTimeout(350);
 await shot('04-settings.png');
 await page.evaluate(() => { closeSettings(); openApiServers(); });
-await page.waitForSelector('#api-drawer.show');
+await page.waitForSelector('#settings.show #set-page-modeles:not([hidden])');
 await page.waitForTimeout(350);
 const api = await page.evaluate(() => ({
   cards: document.querySelectorAll('#api-list .cfg-card').length,
@@ -148,14 +148,14 @@ await page.waitForTimeout(150);
 check('pilule : menu ouvert avec coche sur la valeur courante', await page.evaluate(() =>
   !!document.querySelector('#api-list .cfg-card.is-editing .cfg-pill-select .model-menu.show .model-opt.selected')));
 await shot('06-cfg-pill.png');
-await page.evaluate(() => document.getElementById('api-drawer')
+await page.evaluate(() => document.getElementById('set-page-modeles')
   .dispatchEvent(new MouseEvent('click', { bubbles: true })));
 await page.waitForTimeout(150);
 check('pilule : fermée au clic ailleurs', await page.evaluate(() =>
   !document.querySelector('#api-list .cfg-pill-select .model-menu.show')));
 
-await page.evaluate(() => { closeApiServers(); openMcpServers(); });
-await page.waitForSelector('#mcp-drawer.show');
+await page.evaluate(() => { closeSettings(); openMcpServers(); });
+await page.waitForSelector('#settings.show #set-page-mcp:not([hidden])');
 await page.waitForTimeout(350);
 await page.evaluate(() => addMcpServerCard());
 const mcpCard = await page.evaluate(() => {
@@ -172,8 +172,8 @@ check('MCP : carte neuve rendue en édition (champ URL présent)', mcpCard.card 
 check('MCP : aucun champ transport sur la carte', !mcpCard.transportInput && mcpCard.pills === 0);
 
 // ── 8. Skills : cartes seedées + suppression armée « Confirmer ? » ──────────
-await page.evaluate(() => { closeMcpServers(); openSkills(); });
-await page.waitForSelector('#skills-drawer.show');
+await page.evaluate(() => { closeSettings(); openSkills(); });
+await page.waitForSelector('#settings.show #set-page-skills:not([hidden])');
 await page.waitForTimeout(350);
 const skills = await page.evaluate(() => document.querySelectorAll('#skill-list .cfg-card').length);
 // Les 2 skills seedées (`revue`, `cr`) + les skills SYSTÈME upsertées au
@@ -197,7 +197,7 @@ check('skill-del : désarmé, libellé restauré, rien supprimé', await page.ev
   document.querySelectorAll('#skill-list .cfg-card').length === n, 2 + sysSkillCount));
 
 // ── 9. Thème clair (résolu en JS) ────────────────────────────────────────────
-await page.evaluate(() => { closeSkills(); selectTheme('light'); });
+await page.evaluate(() => { closeSettings(); selectTheme('light'); });
 await page.click('.conv-title:text("Multi-outils : mémoire + historique")');
 await page.waitForTimeout(300);
 check('thème : data-theme=light posé', await page.evaluate(() =>

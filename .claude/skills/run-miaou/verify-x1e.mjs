@@ -673,7 +673,7 @@ console.log('\n— F. Interjection dans le fil d\'un agent');
 
 // La section E laisse le drawer des outils OUVERT : il recouvre le composer,
 // et `send()` (fill + Enter) taperait dans le vide.
-await page.evaluate(() => { if (typeof closeTools === 'function') closeTools(); });
+await page.evaluate(() => { if (typeof closeSettings === 'function') closeSettings(); });
 await page.waitForTimeout(250);
 await newConv();
 await page.evaluate(() => { window.__gates = {}; window.__released = {}; window.__sent = []; });

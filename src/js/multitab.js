@@ -228,7 +228,7 @@ function applySyncDecision(d) {
       syncSpaceUI();
       renderConvList();
       // L'inclusion du prompt utilisateur a pu changer pour le Space actif :
-      // pilule et inspecteur à jour, mention des Paramètres aussi. Manifeste du
+      // pilule et inspecteur à jour, mention des Réglages aussi. Manifeste du
       // dernier envoi gardé pendant une génération (syncContextAfterMcpChange).
       syncContextAfterMcpChange();
       syncUserPromptSpacesHint();
@@ -401,7 +401,6 @@ function applySyncedSettings(keys) {
   // Serveurs API / serveur actif : re-render cartes + sélecteur composer + pilule.
   if (set.has('api-servers') || set.has('active-api-server')) {
     loadApiServers();
-    syncActiveApiServerUI();
     if (typeof renderApiServers === 'function') renderApiServers();
     syncModelUI();
   }
@@ -465,6 +464,10 @@ function applySyncedSettings(keys) {
   if (set.has('fonts')) { applyFonts(s.fonts || 'graphite'); setFontsUI(s.fonts || 'graphite'); }
   if (set.has('motion')) { applyMotion(s.motion || 'system'); setMotionUI(s.motion || 'system'); }
   if (set.has('colWidth')) applyColWidth(s.colWidth);   // applyColWidth resynchronise déjà les boutons
+  if (set.has('showComposerHint')) {
+    applyComposerHint(s.showComposerHint !== false);
+    $('set-composer-hint').checked = s.showComposerHint !== false;
+  }
   if (set.has('highlight')) highlightEnabled = s.highlight !== false;
   // Auto-persisté (onToggleWideTables), donc à ré-appliquer ET à refléter dans
   // la case : le drawer peut être ouvert chez le pair, comme pour les segments
@@ -499,6 +502,9 @@ function applySyncedSettings(keys) {
     if (cbPin) cbPin.checked = on;
     if (!on) clearThreadTailSpace();
   }
+  // Modale ouverte ici : ses cases relisent l'état persisté (un brouillon de
+  // prompt est gardé).
+  if (settingsOpen()) syncSettingsForm();
   // Autres clés (systemPrompt, sélecteurs…) : effet au prochain
   // envoi/rendu, rien à ré-appliquer en direct. La pilule de contexte se
   // recalcule au prochain syncContextCounter.

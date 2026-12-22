@@ -53,15 +53,15 @@ const boot = async () => {
   await page.waitForSelector('#composer-text');
   await page.waitForFunction(() => { const o = document.getElementById('boot-overlay'); return document.querySelector('.boot-done') && getComputedStyle(o).opacity === '0'; });
 };
-const settled = () => page.waitForFunction(() => { const d = $('ctx-drawer'); const t = getComputedStyle(d).transform; return d.classList.contains('show') && (t === 'none' || t === 'matrix(1, 0, 0, 1, 0, 0)'); });
+const settled = () => page.waitForFunction(() => { const d = $('dock'); return d.classList.contains('show') && Math.abs(d.offsetWidth - _dockW) < 1; });
 const openInspector = async () => { await page.evaluate(() => openContextInspector()); await settled(); };
-const closeInspector = () => page.evaluate(() => closeContextInspector());
+const closeInspector = () => page.evaluate(() => closeDock());
 const rows = () => page.evaluate(() => Object.fromEntries([...document.querySelectorAll('#ctx-table .ctx-check')].map(c => [c.dataset.source,
   { checked: c.checked, disabled: c.disabled, off: c.closest('tr').classList.contains('ctx-row-excluded'), cells: [...c.closest('tr').cells].slice(1).map(t => t.textContent), opacity: getComputedStyle(c).opacity }])));
 const click = source => page.click(`#ctx-table .ctx-check[data-source="${source}"]`);
 const funnel = () => page.evaluate(() => $('ctx-counter-filter').getClientRects().length > 0);
 const viaPalette = async () => {
-  await page.evaluate(() => closeContextInspector());
+  await page.evaluate(() => closeDock());
   await page.keyboard.press('Meta+k');
   await page.waitForSelector('.cmdk-item');
   await page.keyboard.press('Space');
@@ -131,7 +131,7 @@ if (shots) {
   for (const theme of ['dark', 'light']) {
     await page.evaluate(t => selectTheme(t), theme);
     await page.waitForTimeout(400);
-    await page.locator('#ctx-drawer').screenshot({ path: path.join(shots, `ctx-filter-${theme}.png`) });
+    await page.locator('#dock').screenshot({ path: path.join(shots, `ctx-filter-${theme}.png`) });
     await closeInspector(); await page.waitForTimeout(400);
     await page.locator('.composer-selectors').screenshot({ path: path.join(shots, `ctx-filter-pill-${theme}.png`) });
     await openInspector();
@@ -140,7 +140,7 @@ if (shots) {
 // I
 const geo = await page.evaluate(() => {
   const x = [...document.querySelectorAll('#ctx-table .ctx-swatch')].map(e => Math.round(e.getBoundingClientRect().left * 2) / 2);
-  const t = $('ctx-table').getBoundingClientRect(), d = $('ctx-drawer').getBoundingClientRect();
+  const t = $('ctx-table').getBoundingClientRect(), d = $('dock').getBoundingClientRect();
   return { xs: [...new Set(x)], n: x.length, inside: t.left >= d.left && t.right <= d.right };
 });
 check('I pastilles alignées, tableau contenu', geo.n > 5 && geo.xs.length === 1 && geo.inside, geo);

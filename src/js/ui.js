@@ -1,5 +1,5 @@
 /* ── ui.js ─────────────────────────────────────────────────────────────────
-   Couche DOM : rendu des messages, sidebar, drawers, dropdown modèle, bannière
+   Couche DOM : rendu des messages, sidebar, réglages, dropdown modèle, bannière
    mémoire, indicateur d'activité, gestion des souvenirs. Aucune logique
    d'orchestration (qui vit dans main.js) ni réseau (api.js).
    ────────────────────────────────────────────────────────────────────────── */
@@ -121,6 +121,8 @@ function showWelcome(exceptTitle) {
   // rendu de l'astuce (deux secondes plus tard, puis à chaque redimensionnement)
   // n'a plus accès à l'écran tiré — il ne reçoit que son nœud hôte.
   _welcomeTipHead.set(el, { emoji: w.tipEmoji, head: w.tipHead });
+  $('home-tip').textContent = '';   // l'astuce de l'accueil remplacé
+  syncHome(true);
   scheduleDidYouKnow(el);
 }
 
@@ -144,17 +146,14 @@ let _didYouKnowTimer = null;
 // peut avoir envoyé un message (thread rendu, welcome retiré) ou re-tiré un
 // welcome. `isConnected` répond aux deux cas d'un coup — un nœud retiré du DOM
 // le perd, y compris quand un AUTRE welcome l'a remplacé.
-// Place disponible pour l'astuce, en pixels : hauteur de l'écran d'accueil
-// moins son plancher (le bas du trio emoji/titre/sous-titre, calc(50% + 92px)
-// en CSS) moins la marge basse contre le composer. Mesurée sur l'hôte plutôt
-// que dérivée de window.innerHeight : la topbar, le composer déployé et le
-// zoom du navigateur entrent tous dans l'écart entre les deux, et une
-// media query en aurait ignoré la totalité.
-// Les trois nombres sont ceux de `.welcome-tip` dans chat.css — les changer
-// d'un côté impose de les changer de l'autre ; il n'existe pas de canal par
-// lequel le JS lise un calc() CSS.
-function welcomeTipRoomPx(hostEl) {
-  return hostEl.getBoundingClientRect().height / 2 - 92 - 20;
+// Place disponible pour l'astuce, en pixels : hauteur de son logement
+// (`#home-tip`, sous la zone de saisie de l'accueil épuré) moins ses marges,
+// celles de space-page.css. Mesurée, jamais dérivée de window.innerHeight : la
+// topbar, le composer déployé et le zoom entrent tous dans l'écart. Nulle hors
+// de l'accueil épuré, où il n'y a pas d'astuce.
+function welcomeTipRoomPx() {
+  if (homeMode() !== 'calm') return 0;
+  return $('home-tip').getBoundingClientRect().height - 26 - 20;
 }
 
 // Place minimale pour ESPÉRER une astuce : la tête d'introduction plus une
@@ -211,7 +210,7 @@ function fitWelcomeTipByDroppingLines(tipEl) {
 function renderWelcomeTipFitted(hostEl, tip, animate) {
   _welcomeTipLastRoom.set(hostEl, Math.round(welcomeTipRoomPx(hostEl)));
   renderDidYouKnow(hostEl, tip);
-  const posed = hostEl.querySelector('.welcome-tip');
+  const posed = $('home-tip').querySelector('.welcome-tip');
   if (!posed) return;
   if (!animate) posed.style.animation = 'none';
   if (!fitWelcomeTipByDroppingLines(posed)) posed.remove();
@@ -220,7 +219,7 @@ function renderWelcomeTipFitted(hostEl, tip, animate) {
 function scheduleDidYouKnow(hostEl) {
   if (_didYouKnowTimer) { clearTimeout(_didYouKnowTimer); _didYouKnowTimer = null; }
   if (typeof generateDidYouKnowTip !== 'function') return;   // sources non buildées (tests)
-  if (!loadSettings().didYouKnow) return;
+  if (!loadSettings().didYouKnow || homeMode() !== 'calm') return;
   _didYouKnowTimer = setTimeout(async () => {
     _didYouKnowTimer = null;
     if (!hostEl.isConnected) return;
@@ -271,8 +270,7 @@ const _welcomeTipLastRoom = new WeakMap();
 // escHtml impératif : `tip` est d'origine modèle (piège 21).
 function renderDidYouKnow(hostEl, tip) {
   _welcomeTipText.set(hostEl, tip);
-  const old = hostEl.querySelector('.welcome-tip');
-  if (old) old.remove();
+  $('home-tip').textContent = '';
   const el = document.createElement('div');
   el.className = 'welcome-tip';
   // escHtml par phrase : `tip` est d'origine modèle (piège 21). Le découpage
@@ -289,9 +287,7 @@ function renderDidYouKnow(hostEl, tip) {
   // l'hôte n'en porte pas (écran posé par un chemin qui n'en fournirait pas).
   const head = _welcomeTipHead.get(hostEl) || { emoji: '💡', head: 'Le savais-tu ?' };
   // Tête et corps sous un porteur commun qui épouse le texte : c'est lui qui
-  // prend clic et infobulle, jamais `el`, qui s'étire du trio d'accueil
-  // jusqu'au composer — une bulle ancrée sur la boîte étirée flottait en haut
-  // de ce vide, à des centaines de pixels du texte.
+  // prend clic et infobulle, jamais `el`, qui occupe toute la largeur.
   el.innerHTML =
     '<span class="welcome-tip-content">' +
       '<span class="welcome-tip-head">' +
@@ -311,7 +307,7 @@ function renderDidYouKnow(hostEl, tip) {
   // de plus y disputerait la place au contenu.
   setTip(content, 'Demander à développer');
   content.addEventListener('click', () => askToDevelopWelcomeTip(hostEl));
-  hostEl.appendChild(el);
+  $('home-tip').appendChild(el);
 }
 
 // Pré-remplit le composer d'une demande de développement de l'astuce affichée,
@@ -2063,8 +2059,7 @@ function clearThreadTailSpace() {
   if (spacer) spacer.style.height = '';
 }
 
-// Persisté immédiatement (modèle onToggleWideTables), donc exclu de
-// settingsFormDirty. Décocher retire l'espace en place ; cocher n'a d'effet
+// Persisté immédiatement (modèle onToggleWideTables). Décocher retire l'espace en place ; cocher n'a d'effet
 // qu'au prochain envoi.
 function onTogglePinSentMessage() {
   const on = $('set-pin-sent-message').checked;
@@ -2344,8 +2339,7 @@ function applyMergeTurns(enabled) {
   else document.documentElement.removeAttribute('data-merge-turns');
 }
 
-// Persisté immédiatement (modèle onToggleWideTables), donc exclu de
-// settingsFormDirty. Le fil est re-rendu : le panneau de raisonnement de la
+// Persisté immédiatement (modèle onToggleWideTables). Le fil est re-rendu : le panneau de raisonnement de la
 // tête de groupe (renderThread) et le bouton de régénération
 // (syncLastAssistantActions) dépendent du regroupement.
 function onToggleMergeTurns() {
@@ -3157,6 +3151,7 @@ function renderThread(msgs) {
   thread.innerHTML = '';
   syncConfirmOverlay();   // une carte de question vient d'être détruite avec le fil
   if (!msgs || msgs.length === 0) { showWelcome(prevWelcome || undefined); return; }
+  syncHome();   // avant toute mesure de défilement : la mise en page change
   // Les acks précèdent dans currentThread l'assistant qu'ils ont nourri ; on les
   // tamponne pour les replacer DANS sa bulle (en-tête, acks, réponse), cohérent
   // avec le rendu live. Repli en blocs autonomes s'ils ne précèdent pas un
@@ -3322,7 +3317,12 @@ function syncConvDownloadBtn() {
 // fil, donc il ne laisse aucune trace.
 function appendUserMessage(text, ts, attachments, agentResult) {
   const welcome = $('thread').querySelector('.welcome-screen');
-  if (welcome) welcome.remove();
+  if (welcome) {
+    const from = composerTopPx();
+    welcome.remove();
+    syncHome();
+    animateComposerFrom(from);
+  }
   const el = buildMsg('user', text, undefined, undefined, ts, undefined, undefined, attachments, agentResult);
   $('thread').appendChild(el);
   highlightUnder(el);
@@ -4129,13 +4129,19 @@ function armThenRun(btn, onConfirm, armedLabel, armedTitle) {
   // `setTip` de l'armement réaffiche la bulle sous le pointeur (lot AH) :
   // c'est ce qui rend l'armement visible après le clic qui l'a masquée.
   btn._origTitle = getTip(btn);
+  btn._origLabel = null;
   if (armedLabel != null) { btn._origLabel = btn.textContent; btn.textContent = armedLabel; }
   setTip(btn, armedTitle || 'Cliquer à nouveau pour confirmer');
-  btn._disarmTimer = setTimeout(() => {
-    btn.classList.remove('armed');
-    if (armedLabel != null && btn._origLabel != null) btn.textContent = btn._origLabel;
-    setTip(btn, btn._origTitle || '');
-  }, ARM_DELETE_MS);
+  btn._disarmTimer = setTimeout(() => disarmBtn(btn), ARM_DELETE_MS);
+}
+// Rend un bouton armé à son repos : à l'échéance, ou plus tôt si ce qu'il vise a
+// changé sous lui (page d'Espace, space-page.js).
+function disarmBtn(btn) {
+  if (!btn.classList.contains('armed')) return;
+  clearTimeout(btn._disarmTimer);
+  btn.classList.remove('armed');
+  if (btn._origLabel != null) btn.textContent = btn._origLabel;
+  setTip(btn, btn._origTitle || '');
 }
 
 // Handler global de la poubelle sidebar (référencé en onclick= inline).
@@ -4403,6 +4409,7 @@ function onToggleConvModel() {
 }
 
 function renderConvList() {
+  syncSpaceCounts();
   const list = $('conv-list');
   const animate = _convListAnim;
   _convListAnim = false;
@@ -5398,10 +5405,12 @@ function dismissInterjectionChip(id, dir) {
 // n'a délibérément AUCUN handler propre : il est un descendant de #main-col,
 // donc un drop sur la barre de saisie y bulle déjà. Un handler local en plus
 // attachait le fichier deux fois (une par handler du chemin de bulle).
+// Un dépôt au-dessus de la bibliothèque (volet, ou page de l'Espace) lui
+// appartient : ses propres handlers le traitent, celui-ci s'efface.
 function onMainDragOver(e) {
   e.preventDefault();
   const main = $('main-col');
-  if (main) main.classList.add('dragover');
+  if (main) main.classList.toggle('dragover', !e.target.closest('.space-files-panel, .dock'));
 }
 function onMainDragLeave(e) {
   const main = $('main-col');
@@ -5411,6 +5420,7 @@ function onMainDrop(e) {
   e.preventDefault();
   const main = $('main-col');
   if (main) main.classList.remove('dragover');
+  if (e.target.closest('.space-files-panel, .dock')) return;
   const files = e.dataTransfer && e.dataTransfer.files;
   if (files && files.length) handleAttachFiles(files);
 }
@@ -5628,55 +5638,38 @@ document.addEventListener('click', (e) => {
 // « au-dessus ». 0) la lightbox Mermaid (overlay plein écran au-dessus de tout,
 // lot E3) — 1) une dropdown ouverte (mêmes cibles que le clic extérieur
 // ci-dessus) — 2) le mode déplacement de conversations (_moveMode), s'il est
-// actif — 3) le drawer/écran le plus récemment ouvert (pile explicite :
-// certains écrans s'empilent volontairement sur un autre déjà ouvert, ex.
-// openApiServers depuis le drawer Settings — sans pile, Escape fermait
-// toujours le premier de la liste au lieu du sommet réellement affiché) —
-// 4) en dernier recours, la sidebar (la referme si ouverte, sinon la réaffiche
-// — spec Julien, 2026-07-09 : rien d'autre à faire, Esc redonne l'accès au
-// slider plutôt que d'être un no-op). Aucun de ces niveaux n'avait de gestion
-// clavier avant ce correctif (à l'exception de la sidebar, mobile uniquement
-// — étendue ici au desktop).
-let _drawerStack = [];
+// actif — 3) la surface la plus récemment ouverte (pile explicite : sans elle,
+// Échap fermait la première d'une liste fixe au lieu du sommet affiché), qui
+// peut d'abord reculer d'un cran en interne (sous-page des Réglages) — 4) en
+// dernier recours, la sidebar (la referme si ouverte, sinon la réaffiche : rien
+// d'autre à faire, Échap redonne l'accès au panneau).
+let _drawerStack = [];   // [{ close, step }], sommet en dernier
+// « Drawer », ici et dans les commentaires d'autres fichiers : la surface qui
+// porte l'écran cité, page des Réglages ou onglet du volet (dock.js). Les tiroirs
+// d'origine n'existent plus.
 // Enveloppe chaque paire open*/close* de drawer : l'ouverture pousse sur la
 // pile (dédoublonnée — rouvrir un écran déjà au sommet ne l'empile pas deux
 // fois), la fermeture — quelle qu'en soit la cause (bouton, backdrop, Escape)
 // — la retire où qu'elle se trouve dans la pile (fermeture hors-ordre possible
 // via un bouton "Annuler" direct, pas seulement Escape).
-function trackDrawer(openFn, closeFn) {
+// `stepFn` (optionnel) : tenté par Échap avant la fermeture ; rend vrai s'il a
+// reculé d'un cran, la surface restant alors ouverte et au sommet. `shownFn`
+// (optionnel) : une surface ouverte mais effacée pour l'instant (onglet Fichiers
+// du volet, sur la page de l'Espace) est sautée par Échap.
+function trackDrawer(openFn, closeFn, stepFn, shownFn) {
+  const forget = () => { _drawerStack = _drawerStack.filter(e => e.close !== closeFn); };
   return {
     open: (...args) => {
-      _drawerStack = _drawerStack.filter(fn => fn !== closeFn);
-      _drawerStack.push(closeFn);
+      forget();
+      _drawerStack.push({ close: closeFn, step: stepFn || null, shown: shownFn || null });
       return openFn(...args);
     },
     close: (...args) => {
-      _drawerStack = _drawerStack.filter(fn => fn !== closeFn);
+      forget();
       return closeFn(...args);
     },
   };
 }
-const _tSettings = trackDrawer(openSettings, closeSettings);
-openSettings = _tSettings.open; closeSettings = _tSettings.close;
-const _tSummary = trackDrawer(openSummaryDrawer, closeSummaryDrawer);
-openSummaryDrawer = _tSummary.open; closeSummaryDrawer = _tSummary.close;
-const _tCtx = trackDrawer(openContextInspector, closeContextInspector);
-openContextInspector = _tCtx.open; closeContextInspector = _tCtx.close;
-const _tTools = trackDrawer(openTools, closeTools);
-openTools = _tTools.open; closeTools = _tTools.close;
-const _tSpace = trackDrawer(openSpaceScreen, closeSpaceScreen);
-openSpaceScreen = _tSpace.open; closeSpaceScreen = _tSpace.close;
-const _tMcp = trackDrawer(openMcpServers, closeMcpServers);
-openMcpServers = _tMcp.open; closeMcpServers = _tMcp.close;
-const _tMcpSkill = trackDrawer(openMcpSkillViewer, closeMcpSkillViewer);
-openMcpSkillViewer = _tMcpSkill.open; closeMcpSkillViewer = _tMcpSkill.close;
-const _tApi = trackDrawer(openApiServers, closeApiServers);
-openApiServers = _tApi.open; closeApiServers = _tApi.close;
-const _tSkills = trackDrawer(openSkills, closeSkills);
-openSkills = _tSkills.open; closeSkills = _tSkills.close;
-const _tUsage = trackDrawer(openUsageStats, closeUsageStats);
-openUsageStats = _tUsage.open; closeUsageStats = _tUsage.close;
-
 // ── Command palette (Ctrl/Cmd+K, lot F) ─────────────────────────────────────
 // Overlay type Spotlight : input de filtrage + liste navigable au clavier. Le
 // registre est déclaratif (COMMANDS) — ajouter une commande = ajouter une
@@ -5815,14 +5808,18 @@ const COMMANDS = [
     run: () => { closeCommandPalette(); openSettings(); } },
   { id: 'memory', key: 'p', label: 'Ouvrir les souvenirs (profil)', keywords: ['memory', 'souvenirs', 'mémoire', 'profil'],
     run: () => { closeCommandPalette(); openMemoryDrawer(); } },
+  { id: 'space-page', key: 'o', label: 'Ouvrir la page de l’espace', keywords: ['espace', 'space', 'fichiers', 'souvenirs', 'instructions', 'page'],
+    run: () => { closeCommandPalette(); openSpacePage(); } },
+  { id: 'space-files', key: 'l', label: 'Fichiers de l’espace', keywords: ['bibliothèque', 'fichiers', 'files', 'library', 'volet'],
+    run: () => { closeCommandPalette(); closeSettings(); if (homeMode() === 'page') openSpacePage('files'); else openDock('files'); } },
   { id: 'summaries', key: 'r', label: 'Ouvrir les résumés', keywords: ['summaries', 'résumés', 'historique'],
-    run: () => { closeCommandPalette(); openSummaryDrawer('summaries'); } },
+    run: () => { closeCommandPalette(); openSpacePage('summaries'); } },
   { id: 'skills-drawer', key: 'g', label: 'Gérer les skills', keywords: ['skills', 'gestion'],
     run: () => { closeCommandPalette(); openSkills(); } },
   { id: 'mcp', key: 's', label: 'Serveurs MCP', keywords: ['mcp', 'serveurs', 'outils distants'],
     run: () => { closeCommandPalette(); openMcpServers(); } },
   { id: 'context', key: 'c', label: 'Inspecteur de contexte', keywords: ['context', 'contexte', 'tokens'],
-    run: () => { closeCommandPalette(); openContextInspector(); } },
+    run: () => { closeCommandPalette(); closeSettings(); openContextInspector(); } },
   // Sans touche à dessein : mode avancé, atteint en le cherchant.
   { id: 'context-filter', label: 'Filtrer les sections du contexte (avancé)', keywords: ['context', 'contexte', 'filtre', 'filter', 'sections', 'prompt', 'système'],
     hint: () => contextFilterActive() ? 'activé' : '',
@@ -6216,10 +6213,11 @@ function closeTopDropdownViaEscape() {
   return true;
 }
 function closeTopDrawerViaEscape() {
-  if (!_drawerStack.length) return false;
-  const top = _drawerStack[_drawerStack.length - 1];
-  _drawerStack = _drawerStack.slice(0, -1);
-  top();
+  const top = _drawerStack.filter(e => !e.shown || e.shown()).pop();
+  if (!top) return false;
+  if (top.step && top.step()) return true;
+  _drawerStack = _drawerStack.filter(e => e !== top);
+  top.close();
   return true;
 }
 function exitMoveModeViaEscape() {
@@ -6752,6 +6750,7 @@ function toggleComposerModelMenu() {
   const input = composerModelMenuSkeleton(menu).input;
   input.value = '';
   _composerModelKb = -1;
+  placeComposerMenu(menu);   // avant l'ancrage : il dépend de la hauteur
   renderComposerModelOptions();   // ancre déjà la ligne active dans la vue
   menu.classList.add('show');
   // Focus sur le filtre : possible dès maintenant parce que ce menu devient
@@ -6969,7 +6968,6 @@ function pickComposerModel(m, serverId) {
   if (serverId && serverId !== activeId) {
     setActiveApiServerId(serverId);
     renderApiServersIfOpen();
-    syncActiveApiServerUI();
     syncConfigured();
   }
   setConvModel(m);   // override conv + persistance + syncModelUI
@@ -7069,6 +7067,7 @@ function toggleComposerReasoningMenu() {
   if (menu.classList.contains('show')) { menu.classList.remove('show'); return; }
   if (isComposerReadonly()) return;   // cf. toggleComposerModelMenu (X-1f)
   renderComposerReasoningOptions();
+  placeComposerMenu(menu);
   menu.classList.add('show');
 }
 
@@ -7094,14 +7093,15 @@ function pickComposerReasoningEffort(v) {
 
 // Même composant (bouton pilule + .model-menu), pour le choix du DÉFAUT GLOBAL
 // dans les settings — pas d'override de conversation ici. La valeur vit dans le
-// hidden input #set-reasoning-effort, lu tel quel par onSaveSettings() comme les
-// autres champs du formulaire ; rien n'est persisté avant l'enregistrement.
+// hidden input #set-reasoning-effort ; persisté au choix.
 function toggleSettingsReasoningMenu() {
   const menu = $('set-reasoning-menu');
   if (!menu) return;
   if (menu.classList.contains('show')) { menu.classList.remove('show'); return; }
   renderSettingsReasoningOptions();
   menu.classList.add('show');
+  // Dernière ligne de la page : le menu s'ouvre sous le bord visible.
+  menu.scrollIntoView({ block: 'nearest', behavior: motionReduced() ? 'auto' : 'smooth' });
 }
 
 function renderSettingsReasoningOptions() {
@@ -7121,7 +7121,9 @@ function pickSettingsReasoningEffort(v) {
   $('set-reasoning-effort').value = v;
   syncSettingsReasoningLabel();
   $('set-reasoning-menu').classList.remove('show');
-  updateSettingsDirty();
+  saveSettings({ reasoningEffort: v });
+  syncReasoningUI();
+  syncContextCounter();
 }
 
 // Ré-affiche le label du bouton depuis la valeur courante du hidden input —
@@ -7134,69 +7136,7 @@ function syncSettingsReasoningLabel() {
   $('set-reasoning-btn').classList.toggle('is-default', !v);
 }
 
-// ── Settings drawer ─────────────────────────────────────────────────────────
-// Accordéon des catégories (référencé en onclick= inline) : même mécanique que
-// les namespaces du drawer outils. `.settled` (overflow visible, nécessaire aux
-// .model-menu absolus) est posée par le transitionend câblé dans init() — jamais
-// ici, pour que le clip tienne pendant toute la transition d'ouverture.
-// Ouvre les réglages sur une catégorie désignée par sa clé (`data-cat` de son
-// en-tête, index.html), la déplie et la fait défiler en vue. Cible du clic des
-// toasts de quota (« Données »).
-function openSettingsCategory(key) {
-  openSettings();
-  const head = document.querySelector('#drawer .set-cat-head[data-cat="' + key + '"]');
-  if (!head) return;
-  if (!head.classList.contains('open')) toggleSettingsCat(head);
-  setTimeout(function() { head.scrollIntoView({ block: 'start', behavior: motionReduced() ? 'auto' : 'smooth' }); }, 240);
-}
-
-function toggleSettingsCat(head) {
-  const body = head.nextElementSibling;
-  const opening = !head.classList.contains('open');
-  document.querySelectorAll('#drawer .set-cat-head.open').forEach(function(h) {
-    if (h === head) return;
-    h.classList.remove('open');
-    h.nextElementSibling.classList.remove('open', 'settled');
-  });
-  head.classList.toggle('open', opening);
-  body.classList.toggle('open', opening);
-  if (!opening) body.classList.remove('settled');
-}
-
-// Vrai si le formulaire diverge des réglages persistés, sur les seuls champs
-// enregistrés par onSaveSettings() ET pas déjà auto-persistés ailleurs. Le thème
-// est exclu (selectTheme sauve immédiatement). summaryInjectionMode est comparé
-// en live à loadSettings() : la bannière peut le persister pendant que le drawer
-// est ouvert, la comparaison reste juste.
-function settingsFormDirty() {
-  const s = loadSettings();
-  return $('set-system').value !== (s.systemPrompt || '')
-    || $('set-highlight').checked !== (s.highlight !== false)
-    || pendingSummaryInjectionMode !== (s.summaryInjectionMode || 'propose')
-    || $('set-modelselector').checked !== !!s.showModelSelector
-    || $('set-reasoning-effort').value !== (s.reasoningEffort || '')
-    || $('set-reasoningselector').checked !== !!s.showReasoningSelector
-    || $('set-mcpselector').checked !== (s.showMcpSelector !== false)
-    || $('set-intent-tracing').checked !== !!s.intentTracing
-    || $('set-tool-steps').checked !== (s.toolSteps !== false)
-    || $('set-early-title').checked !== !!s.earlyTitle
-    || $('set-did-you-know').checked !== !!s.didYouKnow
-    || $('set-retitle-after-reply').checked !== effectiveRetitleAfterReply(s)
-    || $('set-describe-files').checked !== (s.describeFiles !== false)
-    || $('set-library-manifest').checked !== !!s.libraryManifestInContext
-    || $('set-export-interactive').checked !== (s.exportInteractive !== false);
-}
-
-// Active « Enregistrer » seulement si quelque chose est à enregistrer. Appelé
-// par délégation input/change sur le drawer (câblée dans init) et explicitement
-// par les chemins programmatiques qui n'émettent pas d'événement
-// (pickSettingsReasoningEffort, selectSummaryInjectionMode, onSaveSettings).
-function updateSettingsDirty() {
-  syncRetitleUI();   // libellé/éditabilité du retitrage AVANT la comparaison (il peut forcer la case)
-  const btn = $('save-settings-btn');
-  if (btn) btn.disabled = !settingsFormDirty();
-}
-
+// ── Formulaire des Réglages (coquille : settings.js) ────────────────────────
 // Le réglage « titre après la première réponse » est SUBORDONNÉ au titrage
 // précoce, et sa présentation change avec lui — pas seulement son état :
 //
@@ -7208,9 +7148,8 @@ function updateSettingsDirty() {
 //   déjà écrit. D'où le changement de libellé — « régénéré » dit qu'un titre
 //   sera écrasé, ce que « Titre après la première réponse » ne dit pas.
 //
-// Appelée depuis updateSettingsDirty, donc sur le MÊME chemin que la délégation
-// input/change du drawer : la bascule de `set-early-title` la déclenche sans
-// handler dédié, et openSettings en hérite aussi.
+// Appelée par la bascule de `set-early-title` (SETTING_TOGGLES, settings.js) et
+// à chaque relecture du formulaire (syncSettingsForm).
 const RETITLE_LABEL_ALONE = 'Titre après la première réponse';
 const RETITLE_LABEL_AFTER_EARLY = 'Titre régénéré après la première réponse';
 const RETITLE_HINT_ALONE = "Le titre est généré en fin d'échange, quand la réponse est connue.";
@@ -7232,7 +7171,7 @@ function syncRetitleUI() {
   if (hint) hint.textContent = early ? RETITLE_HINT_AFTER_EARLY : RETITLE_HINT_ALONE;
 }
 
-// ── État des lieux du stockage (drawer Paramètres › Données) ────────────────
+// ── État des lieux du stockage (Réglages › Données) ────────────────
 // Rendu du rapport produit par collectStorageReport(). Le chiffre principal est
 // la somme MESURÉE par MIAOU (exacte), rapportée au quota du navigateur ;
 // estimate().usage n'est pas utilisé (cf. la note en tête de la section « État
@@ -7286,19 +7225,19 @@ function refreshStorageReport() {
   });
 }
 
-// Mention sous le prompt système utilisateur (Paramètres) : quels Espaces
+// Mention sous le prompt système utilisateur (Réglages) : quels Espaces
 // s'en passent. Pure ; les noms viennent de `spacesExcludingUserPrompt`.
 function userPromptSpacesHint(excludedNames) {
   const names = (excludedNames || []).map(n => '«\u00a0' + n + '\u00a0»');
   if (!names.length) {
-    return 'Inclus dans tous les espaces. Chacun, sauf Général, peut s\'en passer depuis ses propriétés.';
+    return 'Inclus dans tous les espaces. Chacun, sauf Général, peut s\'en passer, sur sa page.';
   }
   const list = names.length === 1
     ? names[0]
     : names.slice(0, -1).join(', ') + ' et ' + names[names.length - 1];
   const tail = names.length === 1
-    ? ', qui s\'en passe (réglage de ses propriétés).'
-    : ', qui s\'en passent (réglage de leurs propriétés).';
+    ? ', qui s\'en passe (réglage sur sa page).'
+    : ', qui s\'en passent (réglage sur leur page).';
   return 'Inclus dans tous les espaces sauf ' + list + tail;
 }
 
@@ -7307,58 +7246,8 @@ function syncUserPromptSpacesHint() {
   if (el) el.textContent = userPromptSpacesHint(spacesExcludingUserPrompt(loadSpaces()));
 }
 
-function openSettings() {
-  const s = loadSettings();
-  syncUserPromptSpacesHint();
-  setSummaryInjectionModeUI(s.summaryInjectionMode);   // valeur courante (peut changer via la bannière)
-  setThemeUI(s.theme || 'system');
-  setPaletteUI(s.palette || 'ambre');
-  setFontsUI(s.fonts || 'graphite');
-  setMotionUI(s.motion || 'system');
-  $('set-intent-tracing').checked = !!s.intentTracing;
-  $('set-tool-steps').checked = s.toolSteps !== false;
-  $('set-early-title').checked = !!s.earlyTitle;
-  $('set-did-you-know').checked = !!s.didYouKnow;
-  $('set-retitle-after-reply').checked = effectiveRetitleAfterReply(s);
-  $('set-describe-files').checked = s.describeFiles !== false;
-  $('set-library-manifest').checked = !!s.libraryManifestInContext;
-  $('set-export-interactive').checked = s.exportInteractive !== false;
-  // Auto-persisté et donc modifiable hors du formulaire (autre onglet) : relu à
-  // l'ouverture, comme les segments ci-dessus.
-  $('set-pin-sent-message').checked = s.pinSentMessage !== false;
-  $('set-merge-turns').checked = s.mergeAssistantTurns !== false;
-  $('set-wide-tables').checked = s.wideTables !== false;
-  const pre = $('root-prompt-pre');
-  if (pre && !pre.dataset.loaded) {
-    pre.innerHTML = renderMd(rootSystemPromptDisplay(), { refs: false });
-    pre.dataset.loaded = '1';
-  }
-  const lbl = $('build-ts-label');
-  if (lbl) {
-    lbl.textContent = BUILD_TS
-      ? 'Build : ' + new Date(BUILD_TS * 1000).toLocaleString(undefined, { dateStyle: 'short', timeStyle: 'medium' })
-      : '';
-  }
-  refreshStorageReport();  // asynchrone : le bloc se remplit après ouverture
-  syncInstallSurface();    // catégorie Application : dépend du contexte (pwa.js)
-  syncProxyUpdateSurface(); // catégorie Application : mise à jour des serveurs MCP (mcp-update.js)
-  updateSettingsDirty();   // des saisies non enregistrées peuvent survivre à une fermeture
-  $('drawer').classList.add('show');
-  $('backdrop').classList.add('show');
-}
-function closeSettings() {
-  $('drawer').classList.remove('show');
-  $('backdrop').classList.remove('show');
-  // Referme le menu du sélecteur de raisonnement des réglages s'il est resté
-  // ouvert. (L'ancien $('model-menu') — champ modèle global supprimé au passage
-  // aux cartes serveurs — levait une TypeError à chaque fermeture du drawer.)
-  const rm = $('set-reasoning-menu');
-  if (rm) rm.classList.remove('show');
-}
-
 // ── Catégorie « Données » : export / import complet (feature E) ─────────────
-// Ces boutons agissent immédiatement (pas branchés sur settingsFormDirty/
-// onSaveSettings, cf. brief). Le récapitulatif d'import affiche les compteurs
+// Le récapitulatif d'import affiche les compteurs
 // et un bouton d'application arm-then-confirm (remplacement intégral =
 // destructif) ; l'orchestration (lecture fichier, application) vit dans main.js.
 
@@ -7430,16 +7319,18 @@ const SUMMARY_INJECTION_HINTS = {
   never:   "Aucune recherche ni injection automatique des conversations passées.",
 };
 
-let pendingSummaryInjectionMode = 'propose';
 function setSummaryInjectionModeUI(mode) {
-  pendingSummaryInjectionMode = mode || 'propose';
+  const cur = mode || 'propose';
   document.querySelectorAll('#summary-injection-mode .seg').forEach(b => {
-    b.classList.toggle('active', b.getAttribute('data-mode') === pendingSummaryInjectionMode);
+    b.classList.toggle('active', b.getAttribute('data-mode') === cur);
   });
   const hint = $('summary-injection-hint');
-  if (hint) hint.textContent = SUMMARY_INJECTION_HINTS[pendingSummaryInjectionMode] || '';
+  if (hint) hint.textContent = SUMMARY_INJECTION_HINTS[cur] || '';
 }
-function selectSummaryInjectionMode(mode) { setSummaryInjectionModeUI(mode); updateSettingsDirty(); }
+function selectSummaryInjectionMode(mode) {
+  setSummaryInjectionModeUI(mode);
+  saveSettings({ summaryInjectionMode: mode });
+}
 
 // ── Thème ────────────────────────────────────────────────────────────────────
 const THEME_HINTS = {
@@ -7548,7 +7439,7 @@ const PALETTE_LABELS = { ambre: 'Ambre', encre: 'Encre', foret: 'Forêt' };
 const PALETTE_HINTS = {
   ambre: "Orange chaud sur gris froids (palette d'origine).",
   encre: "Bleu franc sur bleu-nuit, gris-bleu en clair.",
-  foret: "Vert jade sur gris-vert profonds, lin en clair.",
+  foret: "Vert jade sur gris-vert profonds, gris-vert pâle en clair.",
 };
 
 let pendingPalette = 'ambre';
@@ -7721,8 +7612,7 @@ function applyWideTables(enabled) {
   else document.documentElement.removeAttribute('data-wide-tables');
 }
 
-// Persisté immédiatement (modèle selectTheme/selectMotion) et donc EXCLU de
-// settingsFormDirty : le basculer ne doit pas armer « Enregistrer ».
+// Persisté immédiatement (modèle selectTheme/selectMotion).
 function onToggleWideTables() {
   const on = $('set-wide-tables').checked;
   applyWideTables(on);
@@ -7742,19 +7632,20 @@ function onToggleWideTables() {
 function onCheckRowLabelClick(e) {
   const col = e.target.closest && e.target.closest('.check-row .label-col');
   if (!col) return;
-  if (e.target.closest('a, button, input, select, textarea')) return;
+  if (e.target.closest('a, button, input, select, textarea, details')) return;
   const sel = window.getSelection && window.getSelection();
   if (sel && !sel.isCollapsed && col.contains(sel.anchorNode)) return;
   const input = col.closest('.check-row').querySelector('.toggle input[type="checkbox"]');
   if (!input || input.disabled) return;
   input.checked = !input.checked;
   // `checked` posé par script n'émet rien : le change explicite réveille les
-  // onchange inline (onToggleHighlight…) ET la délégation de dirty-tracking.
+  // onchange inline (onToggleHighlight…) ET la délégation d'onSettingChange.
   input.dispatchEvent(new Event('change', { bubbles: true }));
 }
 
 function onToggleHighlight() {
   highlightEnabled = $('set-highlight').checked;
+  saveSettings({ highlight: highlightEnabled });
   rerenderCurrentThread();   // jamais renderThread nu : cf. lot T-1b (bulle vive)
 }
 
@@ -7848,18 +7739,6 @@ function clearCompactionUndoneBanner() {
   if (el) el.classList.remove('show');
 }
 
-// ── Drawer combiné Résumés / Souvenirs ─────────────────────────────────────
-function openSummaryDrawer(tab) {
-  switchMemoryTab(tab || 'summaries');
-  $('summary-drawer').classList.add('show');
-  $('summary-backdrop').classList.add('show');
-}
-function openMemoryDrawer() { openSummaryDrawer('memories'); }
-function closeSummaryDrawer() {
-  $('summary-drawer').classList.remove('show');
-  $('summary-backdrop').classList.remove('show');
-}
-
 // ── Inspecteur de contexte (brief B) ────────────────────────────────────────
 // Palette fixe par source, cohérente barre/table. L'ordre des segments n'est
 // PAS décidé ici mais par buildContextManifest (utils.js), qui émet ses entrées
@@ -7896,7 +7775,7 @@ const CTX_EXPLAIN = {
   skills_doctrine: 'La consigne qui explique au modèle ce qu\'est une skill et quand en déclencher une.',
   codeblock_doctrine: 'La consigne de mise en forme des réponses : blocs de code et encadrés.',
   calc_doctrine: 'La consigne qui demande au modèle de confier ses calculs au bac à sable plutôt que de les faire de tête.',
-  user_prompt: 'Les instructions système saisies dans les Paramètres. La description de l\'Espace actif est comptée à part, avec le bloc Espace.',
+  user_prompt: 'Les instructions système saisies dans les Réglages. Celles de l\'Espace actif sont comptées à part, avec le bloc Espace.',
   context_date_model: 'La date et l\'heure courantes, et le modèle utilisé.',
   memories_profile: 'Les souvenirs de portée générale, valables dans tous les Espaces.',
   // Seule entrée à plusieurs états : ce que le bloc dit de sa bibliothèque
@@ -7904,7 +7783,7 @@ const CTX_EXPLAIN = {
   // (cf. CTX_EXPLAIN_SPACE_VARIANTS et `contextExplainFor` juste en dessous).
   // La valeur ici est celle du cas bibliothèque vide, qui sert aussi de défaut
   // pour que le test d'alignement continue de lire une string.
-  space: 'Tout ce qui décrit l\'Espace actif : sa description et les souvenirs qui lui sont rattachés.',
+  space: 'Tout ce qui décrit l\'Espace actif : ses instructions et les souvenirs qui lui sont rattachés.',
   summaries: 'Les résumés de conversations passées jugés pertinents pour ce message.',
   local_restores: 'Les écritures de fichiers que l\'utilisateur a défaites ou refaites depuis le tour précédent, dites une fois au modèle.',
   skills_context: 'La liste des skills à déclenchement automatique, avec leur description — pas leur contenu.',
@@ -7926,8 +7805,8 @@ const CTX_EXPLAIN = {
 // une substitution partielle redeviendrait muette au premier reword de
 // CTX_EXPLAIN.space, sans que rien ne le signale.
 const CTX_EXPLAIN_SPACE_VARIANTS = {
-  manifest: 'Tout ce qui décrit l\'Espace actif : sa description, les souvenirs qui lui sont rattachés, et la liste complète des fichiers de sa bibliothèque — nom, type, taille et description, mais pas leur contenu.',
-  note: 'Tout ce qui décrit l\'Espace actif : sa description, les souvenirs qui lui sont rattachés, et le nombre de fichiers de sa bibliothèque — la liste est servie au modèle à sa demande.',
+  manifest: 'Tout ce qui décrit l\'Espace actif : ses instructions, les souvenirs qui lui sont rattachés, et la liste complète des fichiers de sa bibliothèque — nom, type, taille et description, mais pas leur contenu.',
+  note: 'Tout ce qui décrit l\'Espace actif : ses instructions, les souvenirs qui lui sont rattachés, et le nombre de fichiers de sa bibliothèque — la liste est servie au modèle à sa demande.',
 };
 
 // Les états du bloc <miaou_skills_context> (`skillsContextForm`) : les skills
@@ -7941,7 +7820,7 @@ const CTX_EXPLAIN_SKILLS_CONTEXT_VARIANTS = {
 
 // L'état « exclu » du prompt utilisateur (`userPromptForm`) : l'Espace actif
 // s'en passe, la ligne pèse zéro. Phrase entière, même règle que plus haut.
-const CTX_EXPLAIN_USER_PROMPT_EXCLUDED = 'Les instructions système saisies dans les Paramètres ne sont pas envoyées : l\'Espace actif s\'en passe (réglage de ses propriétés).';
+const CTX_EXPLAIN_USER_PROMPT_EXCLUDED = 'Les instructions système saisies dans les Réglages ne sont pas envoyées : l\'Espace actif s\'en passe (réglage sur sa page, onglet Instructions).';
 
 // L'état « complété » du bloc d'identité (`identityForm`) : le build y ajoute
 // un texte propre au déploiement (`identity_addendum`). Phrase entière, même
@@ -8052,8 +7931,7 @@ function syncContextCounter() {
   // streaming) : le rafraîchir en même temps que la pilule, sinon son contenu
   // reste figé sur l'état au moment de l'ouverture jusqu'à une fermeture/
   // réouverture manuelle.
-  const drawer = $('ctx-drawer');
-  if (drawer && drawer.classList.contains('show')) renderContextInspector();
+  if (dockShown('ctx')) renderContextInspector();
 
   // Glyphe de compaction sur la pilule : même point de synchro que le reste du
   // compteur, donc même cadence (points send-relevant, jamais de polling).
@@ -8285,15 +8163,10 @@ function syncEvacuateAffordance() {
 
 function openContextInspector() {
   // Les bilans sont le compte rendu d'un clic, pas un état de la conversation :
-  // rouvrir le drawer repart des hints nominaux.
+  // rouvrir l'onglet repart des hints nominaux.
   clearReclaimReports();
   renderContextInspector();
-  $('ctx-drawer').classList.add('show');
-  $('ctx-backdrop').classList.add('show');
-}
-function closeContextInspector() {
-  $('ctx-drawer').classList.remove('show');
-  $('ctx-backdrop').classList.remove('show');
+  openDock('ctx');
 }
 
 // ── Fenêtre de contexte : libellés (lot AF) ─────────────────────────────────
@@ -8548,18 +8421,6 @@ function renderContextInspector() {
   syncCompactionAffordance();
 }
 
-function switchMemoryTab(tab) {
-  document.querySelectorAll('#summary-drawer .drawer-tab').forEach(b => {
-    b.classList.toggle('active', b.dataset.tab === tab);
-  });
-  const sp = $('summary-tab-panel');
-  const mp = $('memory-tab-panel');
-  if (sp) sp.classList.toggle('hidden', tab !== 'summaries');
-  if (mp) mp.classList.toggle('hidden', tab !== 'memories');
-  if (tab === 'summaries') renderSummaryList();
-  else renderMemoryList();
-}
-
 // Scopée au Space actif (piège 18) : la liste raconte la MÊME histoire que
 // l'injection, qui filtre déjà par `spaceConvIds` (searchSummaries, api.js).
 // Afficher un résumé d'un autre Space ferait miroiter une entrée qui n'entrera
@@ -8567,6 +8428,7 @@ function switchMemoryTab(tab) {
 // Corollaire : le Space de chaque entrée n'a plus à être affiché (il est
 // constant), et « Ouvrir » peut appeler `selectConv` sans `followSpace`.
 function renderSummaryList() {
+  syncSpaceCounts();
   const wrap = $('summary-list');
   wrap.innerHTML = '';
   const all = loadSummaries();
@@ -8613,15 +8475,30 @@ function renderSummaryList() {
   }
 }
 
+// Réglages › Mémoire, « Par espace » : combien de souvenirs, et le chemin vers eux.
+async function renderMemorySpaces() {
+  const box = $('memory-spaces');
+  const rows = [];
+  for (const s of sortedSpacesByName(loadSpaces())) {
+    const c = await spaceCounts(s.id);
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'space-row';
+    b.innerHTML = spaceTileHtml(s) + `<span class="space-opt-name">${escHtml(s.name || '')}</span>` +
+      `<small>${escHtml(spaceCountText(c.memories, 'souvenir', 'souvenirs'))}</small>` + ICON_CHEVRON_RIGHT;
+    b.addEventListener('click', () => openSpacePageOf(s.id, 'memories'));
+    rows.push(b);
+  }
+  box.replaceChildren(...rows);
+}
+
 function deleteSummaryItem(id) { suppressSummary(id); renderSummaryList(); }
 
 // Ouvre la conversation d'un résumé depuis le drawer. La liste étant scopée au
 // Space actif, la conversation y est par construction : pas de `followSpace`.
-// Ne ferme AUCUN drawer (décision Julien) : ce drawer s'empile volontiers sur
-// Paramètres (`_drawerStack`), donc n'en fermer qu'un déboucherait sur celui du
-// dessous — le fil resterait masqué. C'est tout ou rien ; on choisit rien, et
-// l'utilisateur ferme au backdrop ou à Escape quand il veut voir la conversation.
+// La modale se ferme : elle couvre le fil qu'on vient de demander.
 function openSummaryConv(id) {
+  closeSettings();
   selectConv(id, true);
 }
 
@@ -8674,16 +8551,6 @@ async function restoreSummaryItem(id) {
 }
 
 // ── Panneau des outils ──────────────────────────────────────────────────────
-function openTools() {
-  renderToolsList();
-  $('tools-drawer').classList.add('show');
-  $('tools-backdrop').classList.add('show');
-}
-function closeTools() {
-  $('tools-drawer').classList.remove('show');
-  $('tools-backdrop').classList.remove('show');
-}
-
 // Sous-drawer « Voir les outils exposés » : groupé par namespace, nom NU
 // affiché sous l'en-tête du préfixe. Projection pure du nom canonique — rien n'est
 // stocké : groupByNamespace splitte sur le 1er `__`.
@@ -8838,6 +8705,10 @@ function syncSpaceUI() {
   const space = getSpace(activeSpaceId) || { name: 'Général' };
   const label = $('space-select-label');
   if (label) label.textContent = space.name || 'Général';
+  const tile = $('space-select-tile');
+  if (tile) tile.innerHTML = spaceTileHtml(space);
+  syncSpaceCounts();
+  if (homeMode() === 'page') renderSpacePage();
   const badge = $('topbar-space-badge');
   if (badge) {
     badge.textContent = space.name || '';
@@ -9058,35 +8929,7 @@ function syncActivityBadges() {
   syncAppBadge();
 }
 
-// ── Onglets sidebar « Conversations / Fichiers / Souvenirs » (remplace le
-//    drawer Space pour la gestion fichiers/souvenirs) ────────────────────────
-// Une seule zone visible à la fois (swap complet, pas 3 zones scroll
-// indépendantes). Conversations reste seul à porter la recherche et le
-// mode déplacement — changer d'onglet en sort proprement (symétrique au
-// changement de Space, cf. pickSpace).
-let _spaceTab = 'conversations';
-
-function selectSpaceTab(tab) {
-  if (tab !== 'conversations') exitMoveModeIfActive();
-  _spaceTab = tab;
-  $('space-tab-conversations').classList.toggle('active', tab === 'conversations');
-  $('space-tab-files').classList.toggle('active', tab === 'files');
-  $('space-tab-memories').classList.toggle('active', tab === 'memories');
-  $('sidebar-search').hidden = tab !== 'conversations';
-  $('conv-list').hidden = tab !== 'conversations';
-  $('space-files-panel').hidden = tab !== 'files';
-  $('space-memories-panel').hidden = tab !== 'memories';
-  if (tab === 'files') { clearSpaceFilesError(); renderSpaceFilesList(activeSpaceId); }
-  else if (tab === 'memories') renderMemoryList('space-memory-list', activeSpaceId);
-}
-
-// Force le retour sur Conversations : appelé au switch/reset de Space, pour
-// ne pas laisser l'utilisateur face à la bibliothèque d'un Space qu'il vient
-// de quitter (spec Julien, 2026-07-08).
-function resetSpaceTab() {
-  selectSpaceTab('conversations');
-}
-
+// ── Sélecteur d'Espace ───────────────────────────────────────────────────────
 function toggleSpaceMenu() {
   const menu = $('space-menu');
   if (!menu) return;
@@ -9121,30 +8964,19 @@ function renderSpaceMenu() {
     const opt = document.createElement('div');
     opt.className = 'model-opt' + (s.id === activeSpaceId ? ' selected' : '');
     opt.innerHTML =
-      `<span class="space-opt-name">${escHtml(s.name || '')}</span>` +
-      `<button type="button" class="space-opt-edit"${tipAttrs('Modifier l\'espace')}>` +
-      `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h9M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>` +
-      `</button>` +
+      spaceTileHtml(s) +
+      `<span class="space-opt-text"><span class="space-opt-name">${escHtml(s.name || '')}</span><small></small></span>` +
       `<span class="check">✓</span>`;
+    spaceCounts(s.id).then(c => { opt.querySelector('small').textContent = spaceContentLabel(c); });
     // Pastille par ligne d'Espace : la RÈGLE EST UNIQUE — chaque Espace
     // effectivement concerné la porte. « Déplacement » et « dédoublement » ne
     // sont pas deux traitements au choix mais les deux apparences de cette même
     // règle selon le nombre d'Espaces concernés.
-    opt.insertBefore(activityBadgeEl(spaceBadgeState(s.id)),
-                     opt.querySelector('.space-opt-edit'));
+    opt.insertBefore(activityBadgeEl(spaceBadgeState(s.id)), opt.querySelector('.check'));
     // Toute la ligne cliquable (pas seulement le texte/check) : le padding de
     // .model-opt n'est couvert par aucun enfant, un clic dessus ne déclenchait
     // rien avant ce correctif (Julien, 2026-07-08 — « il faut cliquer 2 fois »).
-    opt.onmousedown = (ev) => {
-      if (ev.target.closest('.space-opt-edit')) return;
-      ev.preventDefault();
-      pickSpace(s.id);
-    };
-    opt.querySelector('.space-opt-edit').onmousedown = (ev) => {
-      ev.preventDefault(); ev.stopPropagation();
-      menu.classList.remove('show');
-      openSpaceScreen(s.id);
-    };
+    opt.onmousedown = (ev) => { ev.preventDefault(); pickSpace(s.id); };
     menu.appendChild(opt);
   }
   const newOpt = document.createElement('div');
@@ -9179,9 +9011,13 @@ function pickSpace(id) {
   // (décision Cter, 2026-07-07) : sortir du mode est le geste le plus sûr,
   // symétrique à la sortie du mode sélection (changer d'intention met fin au mode sélection).
   exitMoveModeIfActive();
+  closeSettings();
   const leaving = currentConvId;
+  const leavingSpace = activeSpaceId;
   activeSpaceId = id;
   setActiveSpaceId(id);
+  _spacePageWanted = false;   // Général revient sur son accueil épuré
+  if (leavingSpace !== id) _spaceTab = 'files';
   // Fire-and-forget (résolution après resetToEmpty) : rafraîchit la pilule une fois
   // la bibliothèque du nouveau Space chargée, même écart que dans init() (main.js).
   loadSpaceLibrary(id).then(() => {
@@ -9193,8 +9029,8 @@ function pickSpace(id) {
   animateNextConvList();
   resetToEmpty();
   syncSpaceUI();
-  resetSpaceTab();
   $('space-menu').classList.remove('show');
+  discardFreshSpace(leavingSpace);   // jamais touché et vide : il disparaît (space-page.js)
   summarizeIfNeeded(leaving);
   armIdleSummaryTimer();
   if (isMobileLayout()) closeSidebarMobile();
@@ -9213,7 +9049,7 @@ function followSpace(id) {
     syncContextCounter();
   });
   syncSpaceUI();
-  resetSpaceTab();
+  if (dockShown('files')) showDockFiles();
   animateNextConvList();
   renderConvList();
   _lastContextManifest = null;   // la conv suivie change de Space : contexte affiché périmé (piège 16/18)
@@ -9221,268 +9057,11 @@ function followSpace(id) {
   armIdleSummaryTimer();
 }
 
-// Crée le Space, bascule dessus immédiatement (sinon l'utilisateur reste dans
-// l'ancien Space en éditant à l'aveugle celui qu'il vient de créer), puis
-// ouvre son écran avec le nom pré-sélectionné (focus + select) pour que la
-// première frappe remplace directement le nom générique.
-// Le Space est persisté AVANT l'ouverture de l'écran (pickSpace exige un Space
-// existant) : abandonner l'écran sans enregistrer laisserait donc un « Nouvel
-// espace » fantôme. `_spaceDraftId` marque ce Space comme provisoire ; il est
-// consommé par onSaveSpaceScreen (premier enregistrement = le Space devient
-// réel) et honoré par closeSpaceScreen (sortie sans save = rollback). Ne PAS
-// remplacer ce mécanisme par un report du upsertSpace après saisie : la bascule
-// immédiate est une spec (éditer le Space courant, pas à l'aveugle depuis
-// l'ancien).
-let _spaceDraftId = null;
-
-function createSpaceAndOpen() {
-  const id = genSpaceId();
-  const previous = activeSpaceId;
-  upsertSpace({ id, name: 'Nouvel espace' });
-  _spaceDraftId = id;
-  _spaceDraftPrevSpaceId = previous;
-  pickSpace(id);
-  openSpaceScreen(id);
-  const nameInput = $('space-name-input');
-  if (nameInput) { nameInput.focus(); nameInput.select(); }
-}
-
-// Space actif au moment de la création — cible du retour si le brouillon est
-// abandonné (ne jamais retomber sur DEFAULT_SPACE_ID en dur : l'utilisateur
-// serait déplacé hors du Space d'où il vient).
-let _spaceDraftPrevSpaceId = null;
-
-// Annule un brouillon de Space jamais enregistré : suppression sèche (aucune
-// cascade — un Space créé il y a quelques secondes n'a ni conversation, ni
-// souvenir, ni fichier) puis retour au Space d'origine. No-op si le Space
-// courant n'est pas un brouillon.
-function discardSpaceDraftIfAny() {
-  const id = _spaceDraftId;
-  if (!id) return;
-  _spaceDraftId = null;
-  const back = _spaceDraftPrevSpaceId || DEFAULT_SPACE_ID;
-  _spaceDraftPrevSpaceId = null;
-  deleteSpaceEntry(id);
-  if (activeSpaceId === id) pickSpace(getSpace(back) ? back : DEFAULT_SPACE_ID);
-  renderSpaceMenu();
-  syncSpaceUI();
-}
-
-// ── Écran Space (sous-drawer, pattern MCP) ───────────────────────────────────
-let _spaceScreenId = null;
-
-function openSpaceScreen(id) {
-  const space = getSpace(id);
-  if (!space) return;
-  _spaceScreenId = id;
-  $('space-drawer-title').textContent = space.name || 'Espace';
-  $('space-name-input').value = space.name || '';
-  $('space-description-input').value = space.description || '';
-  $('space-save-btn').disabled = true;
-  $('space-err').setAttribute('hidden', '');
-  const isDefault = id === DEFAULT_SPACE_ID;
-  syncSpaceUserPromptToggle(space);
-  _spaceLibDraft = effectiveLibraryMode(null, space);
-  syncSpaceLibraryModeUI();
-  $('space-name-input').disabled = isDefault;
-  $('space-delete-btn').hidden = isDefault;
-  $('space-delete-title').hidden = isDefault;
-  if (!isDefault) syncSpaceDeleteLabel(id);
-  $('space-drawer').classList.add('show');
-  $('space-backdrop').classList.add('show');
-}
-
-// Point de sortie UNIQUE de l'écran (croix, backdrop, Escape via trackDrawer) :
-// le rollback du brouillon s'y greffe une seule fois, pas sur chaque câblage.
-// onSaveSpaceScreen consomme _spaceDraftId avant d'appeler ici, donc un
-// enregistrement ne déclenche jamais la suppression.
-function closeSpaceScreen() {
-  $('space-drawer').classList.remove('show');
-  $('space-backdrop').classList.remove('show');
-  _spaceScreenId = null;
-  discardSpaceDraftIfAny();
-}
-
-const SPACE_USER_PROMPT_HINT = 'Les instructions saisies dans Paramètres\u00a0› Prompts système. Désactivé, cet espace s\'en passe\u00a0: seule sa description complète le prompt racine.';
-const SPACE_USER_PROMPT_HINT_DEFAULT = 'Toujours inclus dans Général, l\'espace par défaut\u00a0: pour s\'en passer ici, vider le prompt dans les Paramètres.';
-
-// Interrupteur « prompt système utilisateur » de l'écran Espace. Lu par le
-// prédicat unique (`spaceIncludesUserPrompt`) : coché pour un Espace sans le
-// champ, et pour le default Space, où il est figé (ligne entière grisée, cf.
-// .check-row.is-locked) avec la raison dans le hint plutôt qu'une absence.
-function syncSpaceUserPromptToggle(space) {
-  const cb = $('space-user-prompt-input');
-  if (!cb) return;
-  const isDefault = !!space && space.id === DEFAULT_SPACE_ID;
-  cb.checked = spaceIncludesUserPrompt(space);
-  cb.disabled = isDefault;
-  const row = cb.closest('.check-row');
-  if (row) row.classList.toggle('is-locked', isDefault);
-  const hint = $('space-user-prompt-hint');
-  if (hint) hint.textContent = isDefault ? SPACE_USER_PROMPT_HINT_DEFAULT : SPACE_USER_PROMPT_HINT;
-}
-
-// Mode de la bibliothèque dans l'écran Espace (lot AZ-2) : brouillon `{ spaceMode,
-// max }` jusqu'à « Enregistrer », comme le reste du formulaire. Le défaut est
-// ramené au plafond au moment du choix, pour qu'on voie ce qui sera écrit
-// (normalizeSpace le ramène aussi à l'écriture).
-let _spaceLibDraft = null;
-function syncSpaceLibraryModeUI() {
-  if (!_spaceLibDraft) return;
-  const rank = libraryModeRank;
-  const paint = (groupId, value, lockAbove) => {
-    const g = $(groupId);
-    if (!g) return;
-    g.querySelectorAll('.seg').forEach(b => {
-      b.classList.toggle('active', b.dataset.mode === value);
-      b.disabled = !!lockAbove && rank(b.dataset.mode) > rank(lockAbove);
-    });
-  };
-  paint('space-lib-mode', _spaceLibDraft.spaceMode, _spaceLibDraft.max);
-  paint('space-lib-max', _spaceLibDraft.max, null);
-  const hint = $('space-lib-mode-hint');
-  if (hint) hint.textContent = libraryModeSpec(_spaceLibDraft.spaceMode).desc + ' Une conversation peut en choisir un autre, sous le plafond.';
-}
-function selectSpaceLibraryMode(which, mode) {
-  if (!_spaceLibDraft || libraryModeRank(mode) < 0) return;
-  if (which === 'max') {
-    _spaceLibDraft.max = mode;
-    if (libraryModeRank(_spaceLibDraft.spaceMode) > libraryModeRank(mode)) _spaceLibDraft.spaceMode = mode;
-  } else if (libraryModeRank(mode) <= libraryModeRank(_spaceLibDraft.max)) {
-    _spaceLibDraft.spaceMode = mode;
-  }
-  syncSpaceLibraryModeUI();
-  onSpaceFormInput();
-}
-
-// Vrai si le formulaire de l'écran Espace diverge de l'Espace enregistré —
-// même contrat que `settingsFormDirty` : revenir à l'état d'origine (double
-// clic sur l'interrupteur, texte retapé à l'identique) regrise Enregistrer.
-// Comparé sur ce que `onSaveSpaceScreen` écrirait : nom rogné, description
-// brute, inclusion lue par le prédicat unique (champ absent = inclus).
-function spaceFormDirty() {
-  const space = _spaceScreenId ? getSpace(_spaceScreenId) : null;
-  if (!space) return false;
-  return $('space-name-input').value.trim() !== (space.name || '')
-    || $('space-description-input').value !== (space.description || '')
-    || $('space-user-prompt-input').checked !== spaceIncludesUserPrompt(space)
-    || (!!_spaceLibDraft && (() => {
-      const saved = effectiveLibraryMode(null, space);
-      return saved.spaceMode !== _spaceLibDraft.spaceMode || saved.max !== _spaceLibDraft.max;
-    })());
-}
-
-function onSpaceFormInput() {
-  $('space-save-btn').disabled = !spaceFormDirty();
-  $('space-err').setAttribute('hidden', '');
-}
-
-function onSaveSpaceScreen() {
-  if (!_spaceScreenId) return;
-  const space = getSpace(_spaceScreenId);
-  if (!space) return;
-  const name = $('space-name-input').value.trim();
-  if (_spaceScreenId !== DEFAULT_SPACE_ID && !name) {
-    $('space-err').textContent = 'Le nom ne peut pas être vide.';
-    $('space-err').removeAttribute('hidden');
-    return;
-  }
-  // Enregistrement réussi : le brouillon devient un Space réel. Consommé AVANT
-  // closeSpaceScreen (qui rollbacke tout brouillon encore marqué).
-  if (_spaceDraftId === _spaceScreenId) { _spaceDraftId = null; _spaceDraftPrevSpaceId = null; }
-  const wasIncluding = spaceIncludesUserPrompt(space);
-  upsertSpace(Object.assign({}, space, {
-    name: _spaceScreenId === DEFAULT_SPACE_ID ? (space.name || 'Général') : name,
-    description: $('space-description-input').value,
-    includeUserPrompt: $('space-user-prompt-input').checked,
-    libraryMode: _spaceLibDraft ? _spaceLibDraft.spaceMode : space.libraryMode,
-    libraryMaxMode: _spaceLibDraft ? _spaceLibDraft.max : space.libraryMaxMode,
-  }));
-  renderSpaceMenu();
-  syncSpaceUI();
-  // L'inclusion du prompt change ce que l'inspecteur doit montrer pour
-  // l'Espace actif : le manifeste du dernier envoi ne le décrit plus. Gardé
-  // pendant une génération, comme syncContextAfterMcpChange.
-  if (_spaceScreenId === activeSpaceId && wasIncluding !== spaceIncludesUserPrompt(getSpace(_spaceScreenId))) {
-    if (!_activeGenerations.size) _lastContextManifest = null;
-    syncContextCounter();
-  }
-  closeSpaceScreen();
-}
-
-// Libellé du bouton de suppression AVEC comptes (piège 18 : passe par
-// spaceConvIds, jamais un filtre c.spaceId réécrit localement). Async (lot
-// Cbis) : le compte fichiers vient d'IDB (getResourcesBySpace).
-async function spaceDeleteLabel(id) {
-  const convCount = spaceConvIds(id, loadConversations()).size;
-  const memCount = loadMemories().filter(m => (m.scope || DEFAULT_SPACE_ID) === id && !m.suppressed).length;
-  const fileCount = (await getResourcesBySpace(id)).length;
-  return `Supprimer (${convCount} conv., ${memCount} souvenir${memCount > 1 ? 's' : ''}, ${fileCount} fichier${fileCount > 1 ? 's' : ''})`;
-}
-
-// Libellé du bouton de suppression, posé dès l'ouverture de l'écran (pas
-// seulement recalculé au clic) : l'utilisateur doit voir l'impact avant même
-// d'armer le bouton, pas seulement lire « Supprimer cet espace ». La première
-// peinture peut afficher un compte fichiers en retard d'un tick, comme le
-// reste du cache session library (cf. piège 18/CLAUDE.md).
-async function syncSpaceDeleteLabel(id) {
-  const btn = $('space-delete-btn');
-  if (!btn) return;
-  btn.textContent = await spaceDeleteLabel(id);
-}
-
-// Suppression d'un Space : arm-then-run (même pattern que la poubelle sidebar),
-// cascade = boucle deleteConv sur les conversations du Space + purge des
-// souvenirs scopés + purge des fichiers de bibliothèque (lot Cbis) ; les
-// souvenirs profile restent intacts. Le default Space n'a pas de bouton
-// (masqué dans openSpaceScreen) — rien à protéger ici.
-async function onDeleteSpaceScreen() {
-  const btn = $('space-delete-btn');
-  if (!_spaceScreenId || _spaceScreenId === DEFAULT_SPACE_ID) return;
-  const id = _spaceScreenId;
-  const label = await spaceDeleteLabel(id);
-  armThenRun(btn, async () => {
-    const wasActive = id === activeSpaceId;
-    for (const convId of spaceConvIds(id, loadConversations())) {
-      deleteConv(convId);
-    }
-    for (const m of loadMemories().filter(m => (m.scope || DEFAULT_SPACE_ID) === id)) {
-      forgetMemory(m.id);
-    }
-    for (const f of await getResourcesBySpace(id)) {
-      await deleteResource(f.id);
-    }
-    await purgeLibraryVersionsOfSpace(id);   // library.js — versions de ses fichiers
-    deleteSpaceEntry(id);
-    // Suppression explicite d'un Space encore à l'état de brouillon (créé puis
-    // supprimé sans passer par Enregistrer) : désarmer le drapeau, sinon le
-    // closeSpaceScreen ci-dessous rejouerait un rollback sur un id déjà supprimé.
-    if (_spaceDraftId === id) { _spaceDraftId = null; _spaceDraftPrevSpaceId = null; }
-    closeSpaceScreen();
-    if (wasActive) {
-      activeSpaceId = DEFAULT_SPACE_ID;
-      setActiveSpaceId(DEFAULT_SPACE_ID);
-      resetToEmpty();
-      syncSpaceUI();
-    }
-    renderSpaceMenu();
-  }, label);
-}
-
-// ── Sous-drawer « Serveurs MCP » (cartes éditables) ───────────────────
-function openMcpServers() {
-  renderMcpServers();
-  $('mcp-drawer').classList.add('show');
-  $('mcp-backdrop').classList.add('show');
-}
-function closeMcpServers() {
-  $('mcp-drawer').classList.remove('show');
-  $('mcp-backdrop').classList.remove('show');
-}
-// Drawer « Serveurs API » ouvert ? (bascule du serveur actif depuis le sélecteur
-// composer : la carte « Actif » doit suivre si le drawer est visible.)
+// ── Page « Serveurs MCP » (cartes éditables) ─────────────────────────────────
+// Page « Modèles » montrée ? (bascule du serveur actif depuis le sélecteur du
+// composer : la carte « Actif » doit suivre si elle est visible.)
 function renderApiServersIfOpen() {
-  if ($('api-drawer') && $('api-drawer').classList.contains('show')) renderApiServers();
+  if (settingsPageShown('modeles')) renderApiServers();
 }
 
 // Lecture unique de la pastille et de ce qui en dérive (pastille, chat
@@ -9520,6 +9099,12 @@ function syncAuthorizationPending() {
   // Mot de passe à saisir (lot AU) : même jaune que l'autorisation, une action
   // à faire et non une panne.
   else if (pending.severity === 'secret' || pending.severity === 'pending') el.classList.add('is-pending');
+  // Même signal sur l'entrée de la navigation des Réglages, qui y mène aussi.
+  const navDot = $('set-nav-dot-mcp');
+  if (navDot) {
+    navDot.hidden = !pending.visible;
+    navDot.classList.toggle('is-error', pending.severity === 'error');
+  }
   // Libellé AVANT l'infobulle : la règle ARIA de setTip lit le texte visible
   // au moment de l'appel. Le libellé de la pilule dit déjà l'état, donc la
   // bulle porte le geste, et en erreur un second étage (lot AH).
@@ -9539,7 +9124,7 @@ function renderMcpServersIfOpen() {
   // cet appel ici EN PLUS de celui de `renderMcpServers` : le drawer fermé,
   // celle-ci ne tourne pas, et le boot passe précisément par là.
   syncAuthorizationPending();
-  if (!($('mcp-drawer') && $('mcp-drawer').classList.contains('show'))) return;
+  if (!settingsPageShown('mcp')) return;
   // Une carte en cours d'édition (ou neuve, pas encore enregistrée) serait
   // vidée par la reconstruction, et les appelants d'ici sont des sondes, des
   // lectures cadencées, la boucle d'attente d'un redémarrage ou une lecture
@@ -9551,12 +9136,9 @@ function renderMcpServersIfOpen() {
   renderMcpServers();
 }
 
-// Drawer skills ouvert ? (synchro multi-onglets, lot J : re-render du drawer sur
-// réception `skills-updated` seulement s'il est visible.)
-function isSkillsDrawerOpen() {
-  const el = $('skills-drawer');
-  return !!(el && el.classList.contains('show'));
-}
+// Page « Skills » montrée ? (synchro multi-onglets, lot J : re-rendu sur
+// réception `skills-updated` seulement si elle est visible.)
+function isSkillsDrawerOpen() { return settingsPageShown('skills'); }
 
 function renderMcpServers() {
   // Ici et pas seulement dans `renderMcpServersIfOpen` : six sites appellent
@@ -9774,11 +9356,6 @@ function buildMcpCard(server, isNew) {
     viewRow.appendChild(refreshBtn);
   }
 
-  // Redémarrage du proxy, s'il publie son cycle de vie et que son superviseur
-  // le relance (mcp-update.js). Reconnecter ne relit que la liste d'outils ;
-  // redémarrer relit aussi la configuration du proxy.
-  if (!isNew) appendProxyRestartButton(viewRow, originalName, liveStatus);
-
   // Bouton Modifier — pattern .drawer-btn de la gestion des souvenirs
   const modBtn = document.createElement('button');
   modBtn.className = 'drawer-btn';
@@ -9787,6 +9364,11 @@ function buildMcpCard(server, isNew) {
   viewRow.appendChild(modBtn);
 
   viewSection.appendChild(viewRow);
+
+  // Mise à jour et redémarrage du proxy, s'il les propose (mcp-update.js).
+  // Reconnecter ne relit que la liste d'outils ; redémarrer relit aussi la
+  // configuration du proxy.
+  if (!isNew) appendProxyUpdateSlot(viewSection, originalName);
 
   // Une ligne par upstream à autoriser (lot AB-5). Sous la pill, parce qu'elles
   // en détaillent le compte : la pill dit combien, ces lignes disent lesquels et
@@ -10025,17 +9607,11 @@ function appendMcpSkillRows(parent, card, liveStatus) {
 let _mcpSkillView = null;
 
 function openMcpSkillViewer(card, name) {
+  openSettings('mcp-skill');
   const view = { card: card, name: name, entry: null };
   _mcpSkillView = view;
-  $('mcp-skill-drawer').classList.add('show');
-  $('mcp-skill-backdrop').classList.add('show');
+  $('settings-title').textContent = name;
   renderMcpSkillViewer(view);
-}
-
-function closeMcpSkillViewer() {
-  $('mcp-skill-drawer').classList.remove('show');
-  $('mcp-skill-backdrop').classList.remove('show');
-  _mcpSkillView = null;
 }
 
 // Ligne clé / valeur de l'en-tête. `mono` pour une adresse ; la prose sinon.
@@ -10080,13 +9656,7 @@ function _mcpSkillRefusalRow(parent, failure, server) {
     btn = document.createElement('button');
     btn.textContent = 'Saisir le mot de passe';
     setTip(btn, mcpSecretCardTip(target));
-    // La fiche ne s'ouvre que depuis la carte de son serveur, dans le drawer
-    // juste dessous : la refermer révèle exactement la destination. C'est
-    // l'exception à « une action en drawer empilé ne ferme rien », qui vise
-    // un niveau inférieur SANS rapport avec l'action ; sans cette fermeture, le
-    // clic mène à une carte cachée sous la fiche et paraît ne rien faire.
     btn.addEventListener('click', () => {
-      closeMcpSkillViewer();
       openMcpServerCard(target.server);
       const e = volatileSecretsEntry(target.server);
       const key = volatileSecretKeyForUpstream(e && e.status, target.upstream);
@@ -10103,10 +9673,8 @@ function _mcpSkillRefusalRow(parent, failure, server) {
 
 async function renderMcpSkillViewer(view) {
   const body = $('mcp-skill-body');
-  const titleEl = $('mcp-skill-title');
   if (!body) return;
   body.innerHTML = '';
-  if (titleEl) titleEl.textContent = 'Skill MCP';
   const st = getMcpStatus(view.card);
   const listed = st && Array.isArray(st.skillCatalogue) ? st.skillCatalogue.find(e => e.name === view.name && !e.problem) : null;
   const server = getMcpServer(view.card);
@@ -10260,47 +9828,9 @@ async function showMcpSkillAnnex(view, server, entry, uri, parent) {
   parent.appendChild(end);
 }
 
-// ── Sous-drawer « Serveurs API » (cartes éditables, même pattern que MCP) ─────
-// Remplace les champs plats url/key/model de la catégorie Connexion. `id` fait
-// clé d'identité (pas `name`, cf. storage.js) : le renommage ne casse rien.
-function openApiServers() {
-  renderApiServers();
-  $('api-drawer').classList.add('show');
-  $('api-backdrop').classList.add('show');
-}
-function closeApiServers() {
-  $('api-drawer').classList.remove('show');
-  $('api-backdrop').classList.remove('show');
-}
-// Affichage lecture seule (catégorie Connexion) du serveur actif : nom en gras,
-// « › modèle par défaut » à la suite (même séparateur coloré que le thread),
-// URL en hint dessous — évite d'ouvrir le drawer juste pour vérifier le modèle.
-function syncActiveApiServerUI() {
-  const s = activeApiServer();
-  const nameEl = $('active-api-server-name');
-  const urlEl = $('active-api-server-url');
-  if (nameEl) {
-    nameEl.innerHTML = '';
-    if (!s) {
-      nameEl.textContent = 'Aucun serveur configuré';
-    } else {
-      const n = document.createElement('span');
-      n.textContent = s.name;
-      nameEl.appendChild(n);
-      if (s.model) {
-        const sep = document.createElement('span');
-        sep.className = 'inline-sep';
-        sep.textContent = '›';
-        const m = document.createElement('span');
-        m.className = 'active-api-server-model';
-        m.textContent = s.model;
-        nameEl.append(sep, m);
-      }
-    }
-  }
-  if (urlEl) urlEl.textContent = s ? s.url : '';
-}
-
+// ── Page « Modèles » : serveurs API (cartes éditables, même pattern que MCP) ──
+// `id` fait clé d'identité (pas `name`, cf. storage.js) : le renommage ne casse
+// rien.
 function renderApiServers() {
   const wrap = $('api-list');
   if (!wrap) return;
@@ -10430,8 +9960,7 @@ function onAuthPendingClick() {
   revealServerCard(function() { return mcpCardEls(names); });
 }
 
-// Délai calé sur la transition d'ouverture des drawers (220 ms, drawers.css),
-// comme openSettingsCategory : le défilement se jouerait sinon hors écran. La
+// Délai calé sur la transition d'ouverture de la modale (settings.css). La
 // carte est cherchée APRÈS le délai, une liste re-rendue entre-temps (statut
 // MCP qui arrive) ayant remplacé ses nœuds.
 const SERVER_CARD_REVEAL_DELAY_MS = 240;
@@ -10533,9 +10062,8 @@ function apiCatalogueActiveModelFor(server) {
 // périmé. Un changement de SERVEUR actif re-rend déjà toutes les fiches
 // (`renderApiServersIfOpen`).
 function syncApiCatalogueActiveModel() {
-  const drawer = $('api-drawer');
   const server = activeApiServer();
-  if (!drawer || !drawer.classList.contains('show') || !server) return;
+  if (!settingsPageShown('modeles') || !server) return;
   const card = apiCardEl(server.id);
   const cat = card && card.querySelector('.api-catalogue');
   if (!cat || cat.dataset.activeModel === apiCatalogueActiveModelFor(server)) return;
@@ -11245,7 +10773,7 @@ function buildApiCard(server, isNew, isActive) {
 
 // ── Skills : drawer de gestion ───────────────────────────────────────────────
 // ── Import de fichier .md dans le drawer skills : drag&drop + paste Finder ────
-// Cible = tout le drawer (#skills-drawer), pas seulement la liste : zone de drop
+// Cible = toute la page (#set-page-skills), pas seulement la liste : zone de drop
 // large et prévisible, pattern .dragover identique au composer (composer.css).
 // Seul un fichier .md/text est retenu (filtre nom/type — un .png ou autre glissé
 // par erreur est ignoré silencieusement, pas d'erreur bruyante pour un mauvais drop).
@@ -11256,16 +10784,16 @@ function isMarkdownFile(file) {
 }
 function onSkillsDragOver(e) {
   e.preventDefault();
-  const dz = $('skills-drawer');
+  const dz = $('set-page-skills');
   if (dz) dz.classList.add('dragover');
 }
 function onSkillsDragLeave(e) {
-  const dz = $('skills-drawer');
+  const dz = $('set-page-skills');
   if (dz && (!e.relatedTarget || !dz.contains(e.relatedTarget))) dz.classList.remove('dragover');
 }
 function onSkillsDrop(e) {
   e.preventDefault();
-  const dz = $('skills-drawer');
+  const dz = $('set-page-skills');
   if (dz) dz.classList.remove('dragover');
   const files = e.dataTransfer && e.dataTransfer.files;
   if (!files || !files.length) return;
@@ -11286,18 +10814,6 @@ function onSkillsDrawerPaste(e) {
   if (!file) return;
   e.preventDefault();
   file.text().then(text => ingestSkillMarkdownFile(text, file.name)).catch(() => {});
-}
-
-// Liste les skills depuis le cache mémoire (méta) ; le contenu Markdown est lu en
-// IDB à l'entrée en édition (getSkillRecord), jamais conservé en cache.
-function openSkills() {
-  renderSkills();
-  $('skills-drawer').classList.add('show');
-  $('skills-backdrop').classList.add('show');
-}
-function closeSkills() {
-  $('skills-drawer').classList.remove('show');
-  $('skills-backdrop').classList.remove('show');
 }
 
 // Légende du `/` au composer. Jusqu'au lot AE elle disait « / pour une skill »
@@ -11321,6 +10837,34 @@ function syncSkillHintUI() {
   }
 }
 
+// Ligne des raccourcis : visible ou non. Sur mobile elle tient plusieurs lignes,
+// la zone de saisie change alors de place : elle y glisse.
+function applyComposerHint(on) {
+  const el = $('composer-hint');
+  if (!el || el.hidden === !on) return;
+  const from = composerTopPx();
+  el.hidden = !on;
+  animateComposerFrom(from);   // space-page.js
+}
+
+// Clic sur la ligne. Le toast dit où la retrouver et la rend d'un geste : sur
+// mobile, pas d'infobulle pour prévenir, et un appui y est vite arrivé.
+function onHideComposerHint() {
+  hideTip();
+  setComposerHint(false);
+  // Pas sur mobile : le focus y ouvrirait le clavier.
+  const ta = $('composer-text');
+  if (!isMobileLayout() && !ta.disabled) ta.focus();
+  showToast({ key: 'composer-hint', level: 'info', theme: 'settings',
+    text: 'Rappel des raccourcis masqué. Il se réaffiche dans les Réglages, page Conversation.',
+    action: { label: 'Réafficher', run: () => setComposerHint(true) } });
+}
+function setComposerHint(on) {
+  saveSettings({ showComposerHint: on });
+  applyComposerHint(on);
+  $('set-composer-hint').checked = on;
+}
+
 // Légende de la palette : le raccourci écoute metaKey||ctrlKey partout (cf.
 // handler cmdk), mais le libellé suit la plateforme (Cmd sur Mac, Ctrl ailleurs).
 function syncPaletteHintUI() {
@@ -11334,8 +10878,7 @@ function syncPaletteHintUI() {
 // elles n'y figurent pas (ni stockées, ni éditables), et se consultent et
 // s'approuvent sur la carte de leur serveur. Affichée seulement s'il y en a
 // (serveur connecté qui en sert, ou approbation enregistrée), avec un lien vers
-// les serveurs MCP. Le lien FERME ce drawer avant d'ouvrir l'autre : le drawer
-// MCP le précède dans le DOM, à z-index égal, et s'ouvrirait dessous.
+// les serveurs MCP.
 function appendMcpSkillsElsewhereNote(wrap) {
   const served = mcpSkillListEntries(mcpSkillCatalogues()).length;
   const approved = Object.keys(loadMcpSkillApprovals()).length;
@@ -11354,7 +10897,7 @@ function appendMcpSkillsElsewhereNote(wrap) {
   link.type = 'button';
   link.className = 'skills-mcp-link';
   link.textContent = 'Ouvrir les serveurs MCP';
-  link.addEventListener('click', () => { closeSkills(); openMcpServers(); });
+  link.addEventListener('click', () => openMcpServers());
   note.append(text, ' ', link);
   wrap.appendChild(note);
 }
@@ -11606,7 +11149,7 @@ function buildSkillCard(skill, isNew) {
     }
     if (file) {
       e.preventDefault();
-      e.stopPropagation();   // évite un double-traitement par le listener du drawer (paste sur #skills-drawer)
+      e.stopPropagation();   // évite un double-traitement par le listener du drawer (paste sur la page Skills)
       file.text().then(text => { contentT.value = text; applySkillFrontmatterToCard(editSection, text, file.name); }).catch(() => {});
       return;
     }
@@ -11776,7 +11319,7 @@ function fitSkillAutocompleteHeight(box) {
   // sous la textarea) : la mesure ne lui convient pas, elle garde le plafond
   // du CSS.
   if (!box || box.id !== 'skill-ac') return;
-  box.style.maxHeight = '';
+  if (placeComposerMenu(box, true)) return;   // accueil : du côté où elle tient (space-page.js)
   // Le BAS, jamais le haut. Le panneau est ancré par `bottom` : son bas est
   // fixe, son haut dépend de sa propre hauteur (plafonnée à 220px par
   // `.skill-ac` une fois le style inline retiré). Lire `top` soustrayait donc
@@ -11792,7 +11335,7 @@ function fitSkillAutocompleteHeight(box) {
 function hideSkillAutocomplete(state) {
   const s = state || _composerAc;
   const box = s.box;
-  if (box) { box.setAttribute('hidden', ''); box.innerHTML = ''; box.style.maxHeight = ''; }
+  if (box) { box.setAttribute('hidden', ''); box.innerHTML = ''; box.style.maxHeight = ''; box.classList.remove('opens-down'); }
   s.index = -1;
   s.trigger = null;
 }
@@ -11966,7 +11509,7 @@ function refreshVisibleMemoryLists() {
     if (draft && draft.value.trim()) continue;
     renderMemoryList(containerId, scope);
   }
-  if (_spaceScreenId) syncSpaceDeleteLabel(_spaceScreenId);
+  syncSpaceCounts();
 }
 
 function addMemoryEntry(containerId, scope) {
@@ -11978,12 +11521,11 @@ function addMemoryEntry(containerId, scope) {
   const now = Date.now();
   saveMemory({ id: genMemoryId(), content, created_at: now, updated_at: now, suppressed: false, scope });
   renderMemoryList(containerId, scope);
-  if (_spaceScreenId === scope) syncSpaceDeleteLabel(scope);
 }
 
-function deleteMemoryEntry(id, containerId, scope) { suppressMemory(id); renderMemoryList(containerId, scope); if (_spaceScreenId === scope) syncSpaceDeleteLabel(scope); }
-function restoreMemoryEntry(id, containerId, scope) { restoreMemory(id); renderMemoryList(containerId, scope); if (_spaceScreenId === scope) syncSpaceDeleteLabel(scope); }
-function forgetMemoryEntry(id, containerId, scope) { forgetMemory(id); renderMemoryList(containerId, scope); if (_spaceScreenId === scope) syncSpaceDeleteLabel(scope); }
+function deleteMemoryEntry(id, containerId, scope) { suppressMemory(id); renderMemoryList(containerId, scope); }
+function restoreMemoryEntry(id, containerId, scope) { restoreMemory(id); renderMemoryList(containerId, scope); }
+function forgetMemoryEntry(id, containerId, scope) { forgetMemory(id); renderMemoryList(containerId, scope); }
 
 // Promotion Space → profile (UI-only, lot C) : réécrit le scope en
 // place, pas de nouvelle entrée. Démotion volontairement absente en v1 (cf.
@@ -12000,8 +11542,7 @@ function promoteMemoryEntry(id, containerId, scope) {
 // ── Bibliothèque de fichiers d'espace (lot Cbis) ─────────────────────────
 // Frère de renderMemoryList : composants de carte réutilisés (mem-item/
 // mem-header/mem-sub/mem-excerpt, drawers.css), pas de duplication de style.
-// Async (getResourcesBySpace lit IDB) — appelée fire-and-forget par
-// openSpaceScreen, comme loadSpaceLibrary. Ordre et densité suivent la vue
+// Async (getResourcesBySpace lit IDB), appelée fire-and-forget. Ordre et densité suivent la vue
 // choisie (`loadLibraryView`) ; le défaut, date croissante, est l'ordre du
 // manifeste de contexte, qui lui ne bouge jamais.
 //
@@ -12017,13 +11558,7 @@ async function renderSpaceFilesList(spaceId) {
   wrap.classList.toggle('concise', view.concise);
   syncLibraryToolbar(view, entries.length);
   wrap.innerHTML = '';
-  if (!entries.length) {
-    const empty = document.createElement('div');
-    empty.className = 'mem-empty';
-    empty.textContent = 'Aucun fichier dans la bibliothèque de cet espace.';
-    wrap.appendChild(empty);
-    return;
-  }
+  if (!entries.length) { applyLibraryFilter(); return; }
   for (const e of entries) {
     const item = document.createElement('div');
     const unfolded = _libraryUnfolded.has(e.id);
@@ -12063,6 +11598,8 @@ async function renderSpaceFilesList(spaceId) {
     // il n'est pas perdu, il est rangé là où on le consulte au lieu de le subir.
     const metaLine = `<div class="mem-sub file-meta"><span${tipAttrs(e.mime, { text: libraryFileTypeLabel(e.mime) })}>${escHtml(libraryFileTypeLabel(e.mime))}</span> · ${escHtml(humanSize(e.size))}${dateBit}${provenanceBadge}</div>`;
     item.innerHTML =
+      `<span class="file-ext" aria-hidden="true">${escHtml(fileExtLabel(e.name, e.mime))}</span>` +
+      `<div class="file-main">` +
       `<div class="mem-header file-head">` +
       // Nom RENOMMABLE en place, même mécanique que le titre de conversation
       // (contenteditable, Entrée valide, Échap annule, blur persiste, vide
@@ -12088,10 +11625,39 @@ async function renderSpaceFilesList(spaceId) {
       `<button class="drawer-btn" onclick="onRegenerateFileDescription(this,'${e.id}','${spaceId}')">${e.description ? 'Régénérer la description' : 'Générer une description'}</button>` +
       `<button class="drawer-btn danger" onclick="onDeleteSpaceFile(this,'${e.id}','${spaceId}')">Supprimer</button>` +
       `</div>` +
-      `</div></div>`;
+      `</div></div>` +
+      `</div>`;
+    item.dataset.search = settingsSearchFold(e.name + ' ' + (e.description || ''));
     wrap.appendChild(item);
     wireLibraryNameEditing(item.querySelector('.file-name-edit'), e.id, spaceId);
   }
+  applyLibraryFilter();
+}
+
+// Vignette d'extension d'une carte : quatre lettres au plus, « FIC » faute
+// d'extension lisible.
+function fileExtLabel(name, mime) {
+  const m = /\.([a-z0-9]{1,8})$/i.exec(String(name || ''));
+  const ext = m ? m[1] : (/^(image|audio|video|text)\//.test(String(mime || '')) ? String(mime).split('/')[1] : '');
+  return (ext || 'fic').slice(0, 4).toUpperCase();
+}
+
+// Filtre de la bibliothèque, sur le nom et la description. Pur affichage : les
+// cartes restent dans le DOM, un arrivant ou une description qui aboutit les
+// retrouve. Non persisté.
+function applyLibraryFilter() {
+  const input = $('library-filter');
+  const wrap = $('space-files-list');
+  if (!input || !wrap) return;
+  const words = settingsSearchFold(input.value).split(' ').filter(Boolean);
+  let shown = 0;
+  const items = wrap.querySelectorAll('.mem-item');
+  items.forEach(el => {
+    const ok = words.every(w => (el.dataset.search || '').indexOf(w) >= 0);
+    el.hidden = !ok;
+    if (ok) shown++;
+  });
+  $('library-filter-empty').hidden = !items.length || shown > 0;
 }
 
 // Comparaison de noms de l'UI : Intl.Collator français, insensible à la casse
@@ -12113,7 +11679,8 @@ const ICON_SORT_DIR = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor
 function syncLibraryToolbar(view, count) {
   const bar = $('library-toolbar');
   if (!bar) return;
-  bar.hidden = !count;
+  bar.classList.toggle('is-empty', !count);
+  $('space-files-drop').textContent = count ? 'Déposer un fichier n’importe où dans cette zone l’ajoute à l’espace.' : 'Aucun fichier dans cet espace. En déposer ici, ou utiliser « Ajouter ».';
   for (const key of LIBRARY_SORT_KEYS) {
     const btn = $('library-sort-' + key);
     if (!btn) continue;
@@ -12139,8 +11706,7 @@ function syncLibraryToolbar(view, count) {
 async function onLibrarySortClick(key) {
   saveLibraryView(toggleLibrarySort(loadLibraryView(), key));
   await renderSpaceFilesList(activeSpaceId);
-  const panel = $('space-files-panel');
-  if (panel) panel.scrollTop = 0;
+  if (homeMode() !== 'page') libraryScroller().scrollTop = 0;
 }
 
 // Vue concise : nom, ligne méta, téléchargement et chevron — la description
@@ -12261,8 +11827,6 @@ function wireLibraryNameEditing(el, fileId, spaceId) {
     } else {
       flushDeferredLibraryRefresh();
     }
-    // Le libellé du bouton de suppression du drawer Space porte des comptes,
-    // pas des noms : rien à resynchroniser ici (contrairement à onDeleteSpaceFile).
   });
 }
 
@@ -12292,9 +11856,8 @@ function selectLibraryNameStem(el) {
 // panneau ne montre JAMAIS que `activeSpaceId` — une génération d'agent ou
 // d'une conversation d'un autre Space promeut dans SON Space (piège 18), et
 // rafraîchir alors afficherait la bibliothèque de l'espace actif enrichie d'un
-// fichier qui n'y est pas —, et `hidden` dit si l'onglet « Fichiers » est celui
-// qu'on regarde : sinon `selectSpaceTab` re-rendra à l'ouverture, il n'y a rien
-// à faire ici.
+// fichier qui n'y est pas —, et `libraryShown` dit si la bibliothèque est sous
+// les yeux (page de l'Espace ou volet) : sinon son ouverture la rendra.
 //
 // Après le re-rendu, la position de lecture est restaurée, puis les cartes
 // désignées par le pur `libraryRevealTargets` (resources.js) sont amenées en
@@ -12324,24 +11887,24 @@ function flushDeferredLibraryRefresh() {
 }
 async function refreshVisibleSpaceLibrary(spaceId, followIds) {
   if (!spaceId || spaceId !== activeSpaceId) return;
+  syncSpaceCounts();
   const panel = $('space-files-panel');
-  if (!panel || panel.hidden) return;
+  if (!panel || !libraryShown()) return;
+  const scroller = libraryScroller();
   const focused = document.activeElement;
   if (focused && focused.classList.contains('file-name-edit') && panel.contains(focused)) {
     _libraryRefreshDeferred = { spaceId };
     return;
   }
   const before = shownLibraryIds();
-  const keepTop = panel.scrollTop;
+  const keepTop = scroller.scrollTop;
   await renderSpaceFilesList(spaceId);
-  // Le scrolleur est le panneau entier (`.space-side-panel`, `overflow-y: auto`),
-  // pas `.mem-list` qui n'a pas d'overflow propre.
-  panel.scrollTop = keepTop;
+  scroller.scrollTop = keepTop;
   const targets = new Set(libraryRevealTargets(before, shownLibraryIds(), followIds));
   if (!targets.size) return;
   const cards = Array.from($('space-files-list').querySelectorAll('.mem-item'))
     .filter(el => targets.has(el.dataset.id));
-  revealAndFlashCards(cards, panel);
+  revealAndFlashCards(cards, scroller);
 }
 
 // Statut de description par carte : « description en cours… » pendant le
@@ -12414,8 +11977,7 @@ function onSpaceFilesUploadClick() {
 
 // Upload direct (voie 1) : mêmes caps que le composer (ingestLibraryFile,
 // main.js), mais aucune notion d'attId/conversation ici — chaque fichier
-// rejoint directement la bibliothèque du Space actif (onglet sidebar,
-// indépendant de l'écran Space qui peut être fermé). Chemin d'ingestion UNIQUE
+// rejoint directement la bibliothèque du Space actif. Chemin d'ingestion UNIQUE
 // des deux entrées utilisateur (bouton « Ajouter un fichier » et drag&drop sur
 // le panneau) : une seule séquence ingestion → re-render → trigger de description.
 async function ingestLibraryFiles(fileList) {
@@ -12437,7 +11999,6 @@ async function ingestLibraryFiles(fileList) {
   // (déjà peints par les rafraîchissements de storeLibraryFile), et seul le
   // dernier fichier d'un lot resterait signalé.
   await refreshVisibleSpaceLibrary(spaceId, stored.map(r => r.id));
-  if (_spaceScreenId === spaceId) syncSpaceDeleteLabel(spaceId);
   // Trigger de description après le re-render (statut par carte visible dès le premier tick) :
   // fire-and-forget, chaque fichier indépendant (pas de blocage séquentiel).
   for (const rec of stored) {
@@ -12455,13 +12016,8 @@ async function onSpaceFilesSelected(input) {
   await ingestLibraryFiles(input.files);
 }
 
-// Drag&drop de fichiers vers la bibliothèque de l'espace (onglet « Fichiers »
-// de la sidebar). La zone est le panneau entier (#space-files-panel, `flex: 1`
-// — toute la hauteur sous les onglets), pattern .dragover identique au composer
-// et au drawer skills. La condition « seulement en mode bibliothèque » est
-// STRUCTURELLE, pas un test JS : le panneau porte `hidden` sur les deux autres
-// onglets, il ne reçoit alors aucun événement de drag — rien à resynchroniser
-// depuis selectSpaceTab. Aucun filtre de type ici (contrairement au drawer
+// Drag&drop de fichiers vers la bibliothèque de l'espace. La zone est le panneau
+// entier (#space-files-panel), où qu'il soit logé. Aucun filtre de type ici (contrairement à la page
 // skills, restreint au .md) : la bibliothèque accepte les mêmes familles que le
 // composer, et le tri par caps est déjà celui d'ingestLibraryFile.
 function onSpaceFilesDragOver(e) {
@@ -12490,7 +12046,7 @@ function onDeleteSpaceFile(btn, id, spaceId) {
     await purgeLibraryVersionsOf(id);   // library.js — versions du fichier, en cascade
     _libraryUnfolded.delete(id);
     renderSpaceFilesList(spaceId);
-    if (_spaceScreenId === spaceId) syncSpaceDeleteLabel(spaceId);
+    syncSpaceCounts();
   });
 }
 

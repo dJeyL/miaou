@@ -176,7 +176,7 @@ for (const s of SCALES) {
   }
   const shotName = { week: '03-sombre-1semaine', month: '01-sombre-1mois', quarter: '04-sombre-3mois', half: '05-sombre-6mois', year: '06-sombre-1an' }[s.id];
   await page.mouse.move(5, 5);   // pas de lavis de survol laissé par le clic du menu
-  await page.locator('#usage-drawer').screenshot({ path: path.join(shotsDir, shotName + '.png') });
+  await page.locator('#set-page-usage').screenshot({ path: path.join(shotsDir, shotName + '.png') });
 }
 
 // ── 1b. Priorité des libellés : mois avant semaine ─────────────────────────
@@ -239,7 +239,7 @@ check('Bureau : « non renseigné » présent, « non mesurées » absent',
 check('Bureau : légende sans « hors cache » ni « servie par le cache » (aucun segment)',
   !st.freshLegend && !st.cachedLegend && st.freshSegs === 0 && st.cachedSegs === 0, st);
 await page.mouse.move(5, 5);
-await page.locator('#usage-drawer').screenshot({ path: path.join(shotsDir, '07-sombre-1mois-bureau.png') });
+await page.locator('#set-page-usage').screenshot({ path: path.join(shotsDir, '07-sombre-1mois-bureau.png') });
 await pick(0, 'Tous les serveurs');
 
 // ── 4. Infobulle d'un bac ───────────────────────────────────────────────────
@@ -261,7 +261,7 @@ check('infobulle : titre et détail du bac', !!tipText && tipText.indexOf(expect
   expectedTip.detail.split('\n').every(l => tipText.indexOf(l) >= 0), { tipText, expected: expectedTip });
 check('lavis de survol sur la colonne', await page.evaluate((i) =>
   getComputedStyle(document.querySelectorAll('#usage-body .usage-chart-hit')[i]).backgroundColor !== 'rgba(0, 0, 0, 0)', expectedTip.i));
-await page.locator('#usage-drawer').screenshot({ path: path.join(shotsDir, '08-sombre-infobulle.png') });
+await page.locator('#set-page-usage').screenshot({ path: path.join(shotsDir, '08-sombre-infobulle.png') });
 await page.mouse.move(5, 5);
 
 // ── 5. Couleurs, clair et sombre ────────────────────────────────────────────
@@ -297,14 +297,14 @@ check('clair : hors cache = accent du thème clair', c.fresh === c.accent, c);
 check('clair : cache non renseigné = --text-3', c.unknown === c.text3 && c.unknown !== c.surface4, c);
 check('clair : trois couleurs distinctes dans la pile', new Set([c.fresh, c.cached, c.unknown]).size === 3, c);
 await page.mouse.move(5, 5);
-await page.locator('#usage-drawer').screenshot({ path: path.join(shotsDir, '02-clair-1mois.png') });
+await page.locator('#set-page-usage').screenshot({ path: path.join(shotsDir, '02-clair-1mois.png') });
 await page.evaluate(() => selectTheme('dark'));
 
 // ── 5b. Largeur suivie : le corps rétrécit sans que la fenêtre bouge ────────
 // (cas de la barre de défilement verticale qu'ajoutent graphe et tableau ; le
 // Chromium headless masque les barres, d'où le rétrécissement simulé).
 console.log('\n— 5b. Largeur');
-await page.evaluate(() => { document.getElementById('usage-drawer').style.width = '520px'; });
+await page.evaluate(() => { document.getElementById('set-page-usage').style.width = '520px'; });
 await page.waitForFunction(() => {
   const b = document.getElementById('usage-body');
   const svg = b.querySelector('.usage-chart svg');
@@ -315,7 +315,7 @@ const widths = await page.evaluate(() => {
   return { svg: Number(b.querySelector('.usage-chart svg').getAttribute('width')), body: b.clientWidth };
 });
 check('drawer rétréci : le graphe est redessiné à la largeur du corps', Math.abs(widths.svg - widths.body) < 1 && widths.body < 560, widths);
-await page.evaluate(() => { document.getElementById('usage-drawer').style.width = ''; });
+await page.evaluate(() => { document.getElementById('set-page-usage').style.width = ''; });
 
 // ── 6. Console ──────────────────────────────────────────────────────────────
 console.log('\n— 6. Console');

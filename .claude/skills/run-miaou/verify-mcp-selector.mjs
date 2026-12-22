@@ -341,10 +341,10 @@ check('10. appel à un outil coupé refusé sans réseau ; témoin : l\'outil au
 // ── 11 ───────────────────────────────────────────────────────────────────────
 // Sélection en sommeil quand le sélecteur est masqué. Prémisse : conv8 coupe
 // bench ET solo, les défauts coupent bench — sinon « tout est envoyé » ne
-// prouverait rien. Bascule par le VRAI formulaire (`onSaveSettings`, drawer
+// prouverait rien. Bascule par le VRAI formulaire (`onSettingChange`, modale
 // ouvert pour qu'il soit peuplé) : c'est lui qui doit invalider le manifeste.
 const setSelector = async (on) => {
-  await page.evaluate((v) => { openSettings(); $('set-mcpselector').checked = v; onSaveSettings(); }, on);
+  await page.evaluate((v) => { openSettings(); const cb = $('set-mcpselector'); if (cb.checked !== v) { cb.checked = v; cb.dispatchEvent(new Event('change', { bubbles: true })); } }, on);
 };
 const toolDefChars = () => page.evaluate(() => {
   const e = (effectiveContextManifest().entries || []).find(x => x.source === 'tool_definitions');

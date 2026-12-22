@@ -1087,12 +1087,12 @@ describe('userPromptSpacesHint (mention sous le prompt système utilisateur)', f
     var h = userPromptSpacesHint(['Perso']);
     expect(h).toContain('« Perso »');
     expect(h).toContain('qui s\'en passe (');
-    expect(h).toContain('ses propriétés');
+    expect(h).toContain('sa page');
   });
   it('plusieurs Espaces exclus : liste en « et », accord au pluriel', function() {
     var h = userPromptSpacesHint(['A', 'B', 'C']);
     expect(h).toContain('« A », « B » et « C »');
     expect(h).toContain('qui s\'en passent');
-    expect(h).toContain('leurs propriétés');
+    expect(h).toContain('leur page');
   });
 });

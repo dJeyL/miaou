@@ -322,7 +322,7 @@ check('prémisse : le record intrus est en base avant import',
   (await stats()).some(r => r.day === '2000-01-01'));
 
 const importFile = async (file) => {
-  await page.evaluate(() => { openSettings(); resetImportDataUI(); });
+  await page.evaluate(() => { openSettings('donnees'); resetImportDataUI(); });
   await page.setInputFiles('#import-data-input', file);
   await page.waitForSelector('#import-data-summary:not([hidden]) button', { timeout: 8000 });
   const btn = await page.$('#import-data-summary button');
@@ -348,8 +348,8 @@ fs.writeFileSync(legacyFile, JSON.stringify(legacy));
 await importFile(legacyFile);
 check('import d\'une sauvegarde sans statistiques : la base est vidée', (await stats()).length === 0);
 
-await page.evaluate(() => openSettings());
-await page.locator('.set-cat-head:has-text("Données")').click();
+await page.evaluate(() => openSettings('donnees'));
+await page.click('.set-nav-btn[data-page="donnees"]');
 await page.waitForFunction(() => (document.getElementById('storage-report-detail') || {}).textContent
   && document.getElementById('storage-report-detail').textContent.length > 0, null, { timeout: 8000 });
 check('rapport de stockage : ligne « Statistiques d\'usage »',

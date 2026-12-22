@@ -284,91 +284,109 @@ Seule exception : la recherche de conversation dans la palette de commandes
 résultat d'un autre Espace bascule automatiquement dessus (détails : sujet
 `interface`).
 
-Le sélecteur d'Espace est en haut de la barre latérale. L'historique « hors
-Espace » est lui-même un Espace, appelé « Général » : il fonctionne comme les
-autres, sauf qu'il ne peut être ni supprimé ni renommé, et qu'il inclut
-toujours ton prompt système utilisateur.
+Le sélecteur d'Espace est en haut de la barre latérale. Chaque Espace a sa
+**page** : son nom, une zone de saisie pour y démarrer une conversation, et
+dessous cinq onglets, **Fichiers**, **Souvenirs**, **Résumés**,
+**Instructions** et **Réglages**. Choisir un Espace dans le sélecteur y mène,
+de même que la ligne « n fichiers, n souvenirs » sous son nom ou la palette de
+commandes (`Ctrl/Cmd+K`, puis `O`).
 
-Chaque Espace peut porter une **description** libre : un contexte propre à
-l'Espace, ajouté à tes instructions habituelles quand tu y travailles (il ne
-les remplace pas). Pratique pour cadrer un projet sans redéfinir tes réglages à
-chaque fois.
+L'historique « hors Espace » est lui-même un Espace, appelé « Général » : il
+fonctionne comme les autres, sauf qu'il ne peut être ni supprimé ni renommé, et
+qu'il inclut toujours ton prompt utilisateur. Il s'ouvre sur un accueil épuré,
+la zone de saisie au centre ; sa page s'ouvre par la même ligne, sous son nom.
 
-Le **prompt système utilisateur** (Paramètres › Prompts système) s'applique par
-défaut dans chaque Espace. Les propriétés d'un Espace (crayon à côté de son nom
-dans le sélecteur) permettent de s'en passer : le modèle n'y reçoit alors plus
-ces instructions, seulement la description de l'Espace. Utile quand ta persona
-habituelle ne convient pas à un usage particulier. Ce réglage n'existe pas pour
-Général, qui l'inclut toujours — pour s'en passer là, vide le prompt dans les
-Paramètres. Les Paramètres rappellent, sous le prompt, quels Espaces s'en
+Pour **créer un Espace**, choisis « Nouvel espace » dans le sélecteur : il s'ouvre
+aussitôt, prêt à recevoir son nom. Quitté sans que tu y aies rien mis ni changé, il
+disparaît de lui-même. Pour le renommer ensuite, clique sur son nom en tête de sa
+page (Entrée valide, Échap annule). Chaque Espace a aussi une **couleur**, celle de
+sa vignette, à changer dans l'onglet Réglages de sa page.
+
+Chaque Espace peut porter ses **instructions** (onglet du même nom) : un
+contexte propre à l'Espace, ajouté à tes instructions habituelles quand tu y
+travailles (il ne les remplace pas). Pratique pour cadrer un projet sans
+redéfinir tes réglages à chaque fois. C'est le seul texte de la page à
+**enregistrer** ; un brouillon laissé de côté est signalé par un point sur
+l'onglet, jusqu'au rechargement de la page. Tout le reste s'applique aussitôt.
+
+Le **prompt utilisateur** (Réglages › Instructions) s'applique par défaut dans
+chaque Espace. L'interrupteur « Inclure le prompt utilisateur », dans l'onglet
+Instructions de l'Espace, permet de s'en passer : le modèle n'y reçoit alors
+plus ce prompt, seulement les instructions de l'Espace. Utile quand ta persona
+habituelle ne convient pas à un usage particulier. Cet interrupteur est grisé
+pour Général, qui l'inclut toujours — pour s'en passer là, vide le prompt dans
+les Réglages. Les Réglages rappellent, sous le prompt, quels Espaces s'en
 passent, et l'inspecteur de contexte affiche le prompt comme exclu (à zéro)
 dans un tel Espace.
 
 Chaque Espace dispose aussi d'une **bibliothèque de fichiers** (onglet
-« Fichiers » de la barre latérale) : des fichiers persistants que le modèle peut
-consulter à la demande, étanches comme le reste de l'Espace. Tu l'alimentes de
-trois façons : envoi direct — au bouton « Ajouter un fichier » ou en glissant
-des fichiers sur le panneau —, promotion en un clic d'une pièce jointe déjà envoyée,
-dépôt par le modèle d'une pièce jointe ou d'un fichier qu'il vient de produire
-— demande-lui d'enregistrer dans la bibliothèque un CSV, un script ou un
-document qu'il a généré, et il le fera sans que tu aies à le récupérer puis le
-rejoindre à la main. Le modèle peut aussi **modifier** un fichier de la
-bibliothèque : en corriger quelques passages, ou le remplacer entièrement par un
-contenu qu'il a calculé (un tableau trié, un texte reformaté). Le nom du fichier
-reste le même.
+« Fichiers » de sa page, ou, pendant une conversation, le bouton au glyphe de
+fichier en haut à droite, qui l'ouvre dans le volet à côté du fil) : des
+fichiers persistants que le modèle peut consulter à la demande, étanches comme
+le reste de l'Espace. Tu l'alimentes de trois façons : envoi direct — au bouton
+« Ajouter » ou en glissant des fichiers sur la liste —, promotion en un clic
+d'une pièce jointe déjà envoyée, dépôt par le modèle d'une pièce jointe ou d'un
+fichier qu'il vient de produire — demande-lui d'enregistrer dans la
+bibliothèque un CSV, un script ou un document qu'il a généré, et il le fera
+sans que tu aies à le récupérer puis le rejoindre à la main. Le modèle peut
+aussi **modifier** un fichier de la bibliothèque : en corriger quelques
+passages, ou le remplacer entièrement par un contenu qu'il a calculé (un
+tableau trié, un texte reformaté). Le nom du fichier reste le même.
 
 Ce que le modèle a le droit d'y écrire dépend du **mode de la bibliothèque**,
 le même vocabulaire que pour les fichiers de l'ordinateur (sujet `mcp`) :
 **Lecture seule** (il lit, n'écrit rien), **Demander** (chaque dépôt ou
 modification passe par une carte au bas du fil, qui montre le fichier, les
 différences ligne à ligne ou ce qui sera déposé ; tu choisis « Modifier »,
-« Remplacer » ou « Ajouter », « Refuser », ou tu réponds autrement en disant
-ce qu'il faut changer), **Fichiers libres** (il écrit sans demander). Chaque
-Espace a son mode par défaut et un **plafond**, réglés dans l'écran de l'Espace
-(par défaut : Demander, plafond Fichiers libres). Une conversation peut choisir
-un autre mode, sous le plafond, dans le menu de la pilule de mode du
-compositeur. Cette pilule est toujours là : réduite à une icône tant que le mode
-est « Demander », elle affiche sinon le nom du mode ; quand un serveur `local`
-est actif, elle donne aussi le mode des fichiers de l'ordinateur, et la partie
-bibliothèque n'y figure que hors de « Demander » (le menu garde les deux).
-« Revenir au réglage de l'Espace » annule ce choix.
-Toute écriture du modèle laisse une trace dans le fil avec **défaire** :
-le fichier revient à son état d'avant (un dépôt est retiré), et **refaire** le
-remet. Si le fichier a changé depuis, MIAOU le dit avant de défaire quand même.
-Le modèle est prévenu au tour suivant de ce que tu as défait. Les versions
-remplacées sont gardées trente jours au plus (vingt par fichier), hors des
-exports. Le modèle ne supprime jamais un fichier de la bibliothèque, et un agent
-n'y modifie rien (il n'y dépose qu'en Fichiers libres).
+« Remplacer » ou « Ajouter », « Refuser », ou tu réponds autrement en disant ce
+qu'il faut changer), **Fichiers libres** (il écrit sans demander). Chaque
+Espace a son mode par défaut et un **plafond**, réglés dans l'onglet Réglages
+de sa page (par défaut : Demander, plafond Fichiers libres). Une conversation
+peut choisir un autre mode, sous le plafond, dans le menu de la pilule de mode
+du compositeur. Cette pilule est toujours là : réduite à une icône tant que le
+mode est « Demander », elle affiche sinon le nom du mode ; quand un serveur
+`local` est actif, elle donne aussi le mode des fichiers de l'ordinateur, et la
+partie bibliothèque n'y figure que hors de « Demander » (le menu garde les
+deux). « Revenir au réglage de l'Espace » annule ce choix. Toute écriture du
+modèle laisse une trace dans le fil avec **défaire** : le fichier revient à son
+état d'avant (un dépôt est retiré), et **refaire** le remet. Si le fichier a
+changé depuis, MIAOU le dit avant de défaire quand même. Le modèle est prévenu
+au tour suivant de ce que tu as défait. Les versions remplacées sont gardées
+trente jours au plus (vingt par fichier), hors des exports. Le modèle ne
+supprime jamais un fichier de la bibliothèque, et un agent n'y modifie rien (il
+n'y dépose qu'en Fichiers libres).
 
-Dans le panneau, chaque carte de fichier annonce son type, sa taille et sa
-date de dépôt (la date complète apparaît en survolant), et porte une **icône de
-téléchargement** en haut à droite, pour le récupérer sur ta machine.
-Tu peux aussi **renommer** un fichier : clique sur son nom dans la carte et
-écris le nouveau, Entrée pour valider, Échap pour annuler. Au clic, tout est
+Dans la bibliothèque, chaque fichier annonce son type, sa taille et sa date de
+dépôt (la date complète apparaît en survolant), et porte une **icône de
+téléchargement** en haut à droite, pour le récupérer sur ta machine. Tu peux
+aussi **renommer** un fichier : clique sur son nom dans la carte et écris le
+nouveau, Entrée pour valider, Échap pour annuler. Au clic, tout est
 présélectionné sauf l'extension — tape directement, le `.csv` ou le `.pdf`
-reste en place sans que tu aies à le retaper. Le nom est libre —
-rien ne t'oblige à garder l'extension d'origine — et c'est celui que le modèle
-voit. Sa description, elle, ne bouge pas : elle décrit le contenu, que le
-renommage ne touche pas (le bouton « Régénérer la description » reste là si tu
-veux la refaire).
+reste en place sans que tu aies à le retaper. Le nom est libre — rien ne
+t'oblige à garder l'extension d'origine — et c'est celui que le modèle voit. Sa
+description, elle, ne bouge pas : elle décrit le contenu, que le renommage ne
+touche pas (le bouton « Régénérer la description » reste là si tu veux la
+refaire).
 
-Au-dessus des cartes, une barre règle l'affichage. **Nom**, **Date** et
-**Taille** trient la liste ; un second clic sur le critère actif inverse le
-sens, indiqué par une petite flèche (le survol dit l'ordre en clair). Par
-défaut, les fichiers apparaissent par date de dépôt, les plus anciens en haut.
-Le bouton voisin passe en **vue concise** : chaque carte ne garde que le nom,
-la ligne type · taille · date et l'icône de téléchargement — description et
-boutons « Régénérer la description » / « Supprimer » sont repliés. Pour les
-retrouver sur un seul fichier, clique sur le **chevron** de sa carte (ou sur la
-carte, en dehors du nom) ; un second clic la replie. Le tri et la vue valent
-pour toutes les bibliothèques et sont retenus d'une session à l'autre ; ils ne
-changent rien à ce que le modèle sait des fichiers. Quand un fichier arrive, ou
-qu'un renommage le déplace dans un tri par nom, la liste défile jusqu'à lui et
-l'entoure brièvement d'un liseré.
+Au-dessus des fichiers, une barre règle l'affichage. Le champ **Filtrer** ne
+garde que ceux dont le nom ou la description contient les mots tapés. **Nom**,
+**Date** et **Taille** trient la liste ; un second clic sur le critère actif
+inverse le sens, indiqué par une petite flèche (le survol dit l'ordre en
+clair). Par défaut, les fichiers apparaissent par date de dépôt, les plus
+anciens en haut. Le bouton voisin passe en **vue concise** : chaque carte ne
+garde que le nom, la ligne type · taille · date et l'icône de téléchargement —
+description et boutons « Régénérer la description » / « Supprimer » sont
+repliés. Pour les retrouver sur un seul fichier, clique sur le **chevron** de
+sa carte (ou sur la carte, en dehors du nom) ; un second clic la replie. Le tri
+et la vue valent pour toutes les bibliothèques et sont retenus d'une session à
+l'autre ; ils ne changent rien à ce que le modèle sait des fichiers. Quand un
+fichier arrive, ou qu'un renommage le déplace dans un tri par nom, la liste
+défile jusqu'à lui et l'entoure brièvement d'un liseré.
 
-Supprimer un Espace supprime en cascade ses conversations, ses fichiers et ses
-souvenirs propres (double confirmation) ; les souvenirs de profil, valables
-partout, restent intacts (détails : sujet `memoire`).
+Supprimer un Espace (onglet Réglages de sa page) supprime en cascade ses
+conversations, ses fichiers et ses souvenirs propres (second clic pour
+confirmer) ; les souvenirs de profil, valables partout, restent intacts
+(détails : sujet `memoire`).
 
 Tu peux **déplacer des conversations** d'un Espace à l'autre : sélecteur
 d'Espace en haut de la barre latérale → « Déplacer des conversations… »
@@ -398,14 +416,16 @@ pas affichée, une notification et une pastille sur la conversation te le
 signalent. La trace de l'outil garde la question et ta réponse. Un agent ne
 pose jamais de question.
 
-Tu gardes la main : un panneau dédié te laisse consulter, modifier ou supprimer
-tes souvenirs directement. Les souvenirs actifs sont réinjectés dans le contexte
-à chaque message, pour que le modèle en tienne compte.
+Tu gardes la main : ceux d'un Espace se consultent, se modifient et se
+suppriment dans l'onglet Souvenirs de sa page, ceux du profil dans
+Réglages › Mémoire, qui liste aussi tes Espaces avec leur nombre de souvenirs.
+Les souvenirs actifs sont réinjectés dans le contexte à chaque message, pour
+que le modèle en tienne compte.
 
-Les souvenirs appartiennent à l'Espace où ils sont créés (sujet `espaces`) ; ils
-suivent donc son étanchéité et sa suppression en cascade. Un souvenir qui doit
-rester valable partout peut être promu au **profil** (portée globale, présente
-dans tous les Espaces) depuis l'écran de l'Espace.
+Les souvenirs appartiennent à l'Espace où ils sont créés (sujet `espaces`) ;
+ils suivent donc son étanchéité et sa suppression en cascade. Un souvenir qui
+doit rester valable partout peut être promu au **profil** (portée globale,
+présente dans tous les Espaces) depuis l'onglet Souvenirs de l'Espace.
 
 Le modèle voit les souvenirs de l'Espace courant **et** ceux du profil, et il
 peut corriger ou supprimer les uns comme les autres : ce qu'il lit, il peut y
@@ -439,16 +459,16 @@ temps (appels d'outils, agents lancés en parallèle), puisque tu retrouves la
 conversation par son titre sans attendre. En contrepartie, sur un serveur qui
 traite une requête à la fois, ce titrage peut retarder de quelques instants
 l'apparition du début de la réponse : le réglage **Titre dès l'envoi**
-(Paramètres → Mémoire) permet de le désactiver, auquel cas le titre arrive à la
-fin de l'échange comme avant.
+(Réglages › Conversation) permet de le désactiver, auquel cas le titre arrive à
+la fin de l'échange comme avant.
 
 Un titre écrit dès l'envoi ne connaît que ta demande, pas la réponse. Il est
 donc **repris une fois l'échange terminé**, quand le contenu traité est connu :
-le titre définitif est souvent plus précis. Le réglage **Titre régénéré après la
-première réponse** (Paramètres → Mémoire) gouverne cette reprise ; désactive-le
-si tu préfères garder le premier titre. Quand le titrage dès l'envoi est éteint,
-il n'y a rien à reprendre — le titre est alors simplement écrit en fin
-d'échange.
+le titre définitif est souvent plus précis. Le réglage **Titre régénéré après
+la première réponse** (Réglages › Conversation) gouverne cette reprise ;
+désactive-le si tu préfères garder le premier titre. Quand le titrage dès
+l'envoi est éteint, il n'y a rien à reprendre — le titre est alors simplement
+écrit en fin d'échange.
 
 Si tu as toi-même nommé la conversation, rien ne vient l'écraser, à aucun
 moment.
@@ -476,11 +496,10 @@ façon, il peut citer un fichier que tu dois pouvoir récupérer : le lien le
 télécharge ; et une page web lue, sous forme de pastille de source (sujet
 `interface`).
 
-Tu gardes la main sur ces résumés : un panneau dédié te laisse les consulter,
-ouvrir la conversation dont chacun provient, ou les supprimer — supprimer un
-résumé ne touche jamais à la conversation elle-même, et reste réversible. Il
-liste les résumés de l'Espace courant ; ceux des autres Espaces se consultent
-depuis chacun d'eux.
+Tu gardes la main sur ces résumés : l'onglet Résumés de la page de l'Espace te
+laisse les consulter, ouvrir la conversation dont chacun provient, ou les
+supprimer — supprimer un résumé ne touche jamais à la conversation elle-même,
+et reste réversible. Chaque Espace ne montre que les siens.
 
 Note : cette continuité vaut à l'intérieur d'un Espace ; un Espace ne voit pas
 l'historique d'un autre.
@@ -488,9 +507,9 @@ l'historique d'un autre.
 ## skills — skills
 
 Les **skills** sont des fragments d'instructions réutilisables que tu écris une
-fois et rappelles à volonté. Chacune a un mot-clé d'invocation (son « slug »), un
-nom, une description et un corps en Markdown. Tu les gères dans un panneau dédié
-(Paramètres → Skills) : création, édition, suppression, et un interrupteur pour
+fois et rappelles à volonté. Chacune a un mot-clé d'invocation (son « slug »),
+un nom, une description et un corps en Markdown. Tu les gères dans
+Réglages › Skills : création, édition, suppression, et un interrupteur pour
 activer ou désactiver chacune.
 
 Plusieurs façons de s'en servir :
@@ -514,14 +533,14 @@ Plusieurs façons de s'en servir :
 Une skill est utile pour un cadrage récurrent : un style de réponse, une
 procédure, un gabarit — tout ce que tu répéterais sinon à la main.
 
-**Le `/` ne sert pas qu'aux skills.** Il ouvre aussi les **commandes** de MIAOU,
-qui ne sont pas des skills : elles ne s'écrivent pas, ne se modifient pas, et
-n'apparaissent pas dans le panneau Skills — elles déclenchent un geste de
+**Le `/` ne sert pas qu'aux skills.** Il ouvre aussi les **commandes** de
+MIAOU, qui ne sont pas des skills : elles ne s'écrivent pas, ne se modifient
+pas, et n'apparaissent pas dans la page Skills — elles déclenchent un geste de
 l'application. L'autocomplétion les distingue par une étiquette « commande ».
 Une commande s'envoie **seule** dans le composer, sans autre texte autour, et
 elle n'est pas proposée quand tu modifies un message déjà envoyé. `/compact`
-compacte le contexte de la conversation (cf. `compaction`). Le slug d'une commande
-est réservé : une skill ne peut pas porter le même.
+compacte le contexte de la conversation (cf. `compaction`). Le slug d'une
+commande est réservé : une skill ne peut pas porter le même.
 
 **Importer une skill existante** (par exemple une skill écrite pour Claude Code,
 avec un cartouche `--- name: … description: … ---` en tête de fichier) :
@@ -530,7 +549,7 @@ avec un cartouche `--- name: … description: … ---` en tête de fichier) :
   description sont extraits automatiquement du cartouche et pré-remplissent les
   champs (ceux absents du cartouche restent inchangés) ; le cartouche lui-même
   reste dans le contenu.
-- **Glisser-déposer** un fichier `.md` sur le panneau Skills, ou **coller un
+- **Glisser-déposer** un fichier `.md` sur la page Skills, ou **coller un
   fichier `.md` copié** depuis ton explorateur de fichiers : si le slug obtenu
   correspond à une skill déjà existante, tu bascules directement en édition de
   cette skill ; sinon une nouvelle skill est créée, prête à enregistrer.
@@ -551,8 +570,8 @@ ignorent, donc la skill reste utilisable ailleurs :
 
 **Skills système** : quelques skills sont fournies par l'application (par
 exemple les règles de syntaxe pour générer un diagramme mermaid valide, ou le
-mode d'emploi de certains outils avancés). Elles apparaissent en tête du
-panneau Skills, dans une liste distincte, repérables à leur badge « Système ».
+mode d'emploi de certains outils avancés). Elles apparaissent en tête de la
+page Skills, dans une liste distincte, repérables à leur badge « Système ».
 Toujours actives, non modifiables ni supprimables : un bouton « Consulter »
 affiche leur contenu en lecture seule. Elles s'adressent au modèle, qui les
 consulte seul quand il en a besoin : la plupart ne sont donc pas proposées par
@@ -563,10 +582,11 @@ reste invocable en tapant son slug en entier.
 **Skills fournies par un serveur compagnon** : un serveur MCP peut servir ses
 propres skills, que le modèle lit après ton approbation dans la liste des
 serveurs compagnons — une fois approuvées, il peut les consulter de lui-même,
-comme une skill activée, quand ta demande touche leur sujet. Elles n'apparaissent pas dans le panneau Skills ni dans
-l'autocomplétion du `/` — une mention en tête du panneau le rappelle quand il y
-en a, avec un lien vers les serveurs compagnons —, et ne masquent jamais une de
-tes skills du même nom (cf. `mcp`).
+comme une skill activée, quand ta demande touche leur sujet. Elles
+n'apparaissent pas dans la page Skills ni dans l'autocomplétion du `/` — une
+mention en tête de la page le rappelle quand il y en a, avec un lien vers les
+serveurs compagnons —, et ne masquent jamais une de tes skills du même nom (cf.
+`mcp`).
 
 ## agents — agents
 
@@ -690,7 +710,7 @@ quels serveurs sont branchés et ce qu'ils apportent — il n'a pas besoin d'un
 outil dédié pour « lister les serveurs », l'information est déjà sous ses yeux.
 
 Ces serveurs sont **optionnels** : ils n'existent que si tu les as configurés
-(Paramètres → Serveurs MCP). Selon ceux que tu ajoutes, le modèle peut par
+(Réglages › Serveurs MCP). Selon ceux que tu ajoutes, le modèle peut par
 exemple :
 
 - **Lire une page web** à partir de son adresse, ou **rechercher sur le web**.
@@ -718,12 +738,11 @@ plus l'appeler ; l'inspecteur de contexte en tient compte. Un choix fait sur
 une conversation vierge devient le réglage par défaut des nouvelles
 conversations ; fait dans une conversation déjà commencée, il ne vaut que pour
 elle, à partir du message suivant. Chaque conversation garde le choix qu'elle
-avait à son premier message. Un serveur nouvellement ajouté est coché
-d'office. Un agent lancé par le modèle reçoit les mêmes serveurs que sa
-conversation. Masquer la pilule (Paramètres › Outils & extensions) met ces
-choix en sommeil : tant qu'elle est masquée, tous les serveurs activés restent
-à la disposition du modèle, et les cases décochées reprennent effet quand on
-la réaffiche.
+avait à son premier message. Un serveur nouvellement ajouté est coché d'office.
+Un agent lancé par le modèle reçoit les mêmes serveurs que sa conversation.
+Masquer la pilule (Réglages › Conversation) met ces choix en sommeil : tant
+qu'elle est masquée, tous les serveurs activés restent à la disposition du
+modèle, et les cases décochées reprennent effet quand on la réaffiche.
 
 **Quand un serveur ne répond pas.** Une pastille rouge apparaît en haut à droite
 (« 1 serveur injoignable ») et t'emmène sur la liste des serveurs compagnons.
@@ -1030,8 +1049,8 @@ Réglages › Application dit, pour chaque proxy, si sa configuration est
 inchangée depuis son démarrage, ce qui a changé (les serveurs ou réglages
 concernés, jamais leurs valeurs) ou pourquoi elle est invalide, avec un bouton
 **Redémarrer** et un bouton **Vérifier maintenant**. Le même bouton
-**Redémarrer** figure sur la carte du serveur (Paramètres → Serveurs MCP), à
-côté du glyphe de rafraîchissement : rafraîchir relit la liste des outils,
+**Redémarrer** figure sur la carte du serveur (Réglages › Serveurs MCP), à côté
+du glyphe de rafraîchissement : rafraîchir relit la liste des outils,
 redémarrer relit aussi la configuration du proxy. Le redémarrage reste possible
 sans aucune modification, par exemple pour débloquer un service qui ne répond
 plus. Il n'est proposé que si le proxy a été lancé par son script de relance
@@ -1094,7 +1113,7 @@ largeur. L'en-tête reste en haut de la page pendant la lecture, et se fait plus
 discret dès qu'on fait défiler. Les diagrammes suivent la bascule clair/sombre,
 mais gardent la palette qu'ils avaient à l'export.
 
-Le réglage **« Export HTML interactif »** (réglages, section « Apparence »),
+Le réglage **« Export HTML interactif »** (Réglages › Données),
 activé par défaut, ajoute à la page un petit script qui apporte deux choses, et
 seulement celles-là : des boutons copier/télécharger sur les blocs de code, et
 la **mémorisation** du thème, de la palette et de la largeur choisis à la
@@ -1110,7 +1129,7 @@ conversation existante entre Espaces).
 
 **Convertir un fichier Markdown quelconque.** Indépendamment des conversations,
 MIAOU sait transformer n'importe quel fichier `.md` en page HTML au même format.
-C'est dans les réglages, section « Outils & extensions » : tu choisis un fichier
+C'est dans Réglages › Données : tu choisis un fichier
 ou tu le déposes sur la zone prévue, et le `.html` correspondant se télécharge
 (même nom, extension changée). Si le document commence par un titre de niveau 1,
 celui-ci sert d'en-tête à la page ; sinon la page n'a pas d'en-tête. La date de
@@ -1140,15 +1159,16 @@ façon.
 ## contexte — contexte envoyé au modèle
 
 À chaque message que tu envoies, MIAOU ne transmet pas que ton texte : il y
-ajoute automatiquement un **contexte** pour que le modèle réponde en connaissance
-de cause. Ce contexte comprend, selon le cas, tes instructions système, la
-définition des outils disponibles (y compris ceux des serveurs compagnons), les
-consignes d'usage publiées par ces serveurs (sujet `mcp`), tes
+ajoute automatiquement un **contexte** pour que le modèle réponde en
+connaissance de cause. Ce contexte comprend, selon le cas, tes instructions
+système, la définition des outils disponibles (y compris ceux des serveurs
+compagnons), les consignes d'usage publiées par ces serveurs (sujet `mcp`), tes
 souvenirs actifs (sujet `memoire`), les résumés des conversations passées jugés
-pertinents, la date du jour et une description de l'Espace actif — dont ce que
-le modèle sait de sa bibliothèque de fichiers (sujet `espaces`). Tout cela part vers l'API **à
-chaque tour**, en plus de ton message — donc oui, cela consomme des tokens en
-entrée, au-delà de ce que tu as tapé toi-même.
+pertinents, la date du jour et une présentation de l'Espace actif — ses
+instructions, et ce que le modèle sait de sa bibliothèque de fichiers (sujet
+`espaces`). Tout cela part vers l'API **à chaque tour**, en plus de ton message
+— donc oui, cela consomme des tokens en entrée, au-delà de ce que tu as tapé
+toi-même.
 
 Deux idées à ne pas confondre :
 
@@ -1157,18 +1177,17 @@ Deux idées à ne pas confondre :
 - **La taille de fenêtre de contexte** n'est **pas** un levier de réduction.
   MIAOU la connaît modèle par modèle. Il la lit sur le serveur quand celui-ci
   l'expose, et sinon il prend celle que tu as saisie pour ce modèle dans le
-  tableau des modèles de la fiche du serveur (Paramètres › Connexion › Gérer les
-  serveurs API, chevron de sa ligne). Une fenêtre mesurée sur le
-  serveur passe avant une valeur saisie, et une valeur saisie passe avant un
-  maximum que le serveur se contente de déclarer. Avec Ollama, la fenêtre
-  réellement servie ne se mesure qu'une fois le modèle chargé : MIAOU la relit
-  après le premier appel au modèle, et affiche d'ici là la dernière mesure
-  connue ou le maximum du modèle. L'inspecteur de contexte
-  affiche la valeur retenue et d'où elle vient. C'est le dénominateur qui sert
-  à calculer un taux de remplissage (« combien sur le maximum du modèle »).
-  Changer la valeur saisie ne change rien à ce qui est envoyé : c'est une
-  jauge, pas un robinet. Elle décide en revanche de deux repères calculés sur
-  ce taux : le moment où le compteur signale qu'on
+  tableau des modèles de la fiche du serveur (Réglages › Modèles, chevron de sa
+  ligne). Une fenêtre mesurée sur le serveur passe avant une valeur saisie, et
+  une valeur saisie passe avant un maximum que le serveur se contente de
+  déclarer. Avec Ollama, la fenêtre réellement servie ne se mesure qu'une fois
+  le modèle chargé : MIAOU la relit après le premier appel au modèle, et
+  affiche d'ici là la dernière mesure connue ou le maximum du modèle.
+  L'inspecteur de contexte affiche la valeur retenue et d'où elle vient. C'est
+  le dénominateur qui sert à calculer un taux de remplissage (« combien sur le
+  maximum du modèle »). Changer la valeur saisie ne change rien à ce qui est
+  envoyé : c'est une jauge, pas un robinet. Elle décide en revanche de deux
+  repères calculés sur ce taux : le moment où le compteur signale qu'on
   approche de la limite, et celui où la compaction est conseillée.
 
 Les **vrais leviers** pour alléger ce qui part à chaque tour :
@@ -1185,13 +1204,13 @@ Les **vrais leviers** pour alléger ce qui part à chaque tour :
   supprimer ou en mettre en veille réduit d'autant le contexte.
 - **Liste des fichiers de l'Espace** : par défaut, le modèle apprend seulement
   combien de fichiers contient la bibliothèque, et en demande la liste quand il
-  en a besoin. Le réglage « Liste des fichiers en contexte » (Paramètres,
-  Bibliothèque de fichiers) renvoie au comportement inverse : la liste complète,
-  avec les descriptions, est envoyée d'emblée. Utile si tu veux que le modèle
-  ait toujours tes fichiers en tête ; coûteux dès que la bibliothèque grossit.
-  Les deux formes occupent la même place dans le contexte — la partie stable
-  décrite plus bas —, donc l'une remplace l'autre et le surcoût est celui d'un
-  bloc plus gros, pas d'un envoi répété.
+  en a besoin. Le réglage « Envoyer la liste des fichiers » (Réglages › Outils)
+  renvoie au comportement inverse : la liste complète, avec les descriptions,
+  est envoyée d'emblée. Utile si tu veux que le modèle ait toujours tes
+  fichiers en tête ; coûteux dès que la bibliothèque grossit. Les deux formes
+  occupent la même place dans le contexte — la partie stable décrite plus bas
+  —, donc l'une remplace l'autre et le surcoût est celui d'un bloc plus gros,
+  pas d'un envoi répété.
 - **Pièces jointes** : une image ne part en pleine résolution qu'au tour où tu la
   joins, puis MIAOU la réduit à une trace légère (voir pièces jointes) — c'est
   déjà une optimisation intégrée.
@@ -1272,15 +1291,15 @@ recompacter ensuite si besoin. En revanche, une réponse restée incomplète ava
 la coupure ne peut plus être continuée : elle n'est plus transmise au modèle,
 demande-lui la suite par un nouveau message.
 
-**Alléger sans rien couper : évacuer les résultats d'outils.** Le même panneau
+**Alléger sans rien couper : évacuer les résultats d'outils.** Le même onglet
 propose, au-dessus de la compaction, un second geste plus léger. Quand un outil
 a renvoyé un résultat volumineux (le contenu d'un gros fichier, une longue
 réponse d'API), ce résultat pèse dans le contexte à chaque tour alors qu'il a
 souvent déjà servi. L'évacuer le remplace par une référence que le modèle peut
-rouvrir à la demande — aucun appel au modèle, aucun résumé, rien qui cesse d'être
-transmis. Le bouton est grisé s'il n'y a rien d'assez volumineux, et il annonce
-ensuite combien de résultats ont été évacués et ce que ça a libéré. Les deux
-gestes sont indépendants : tu peux évacuer sans compacter, et l'inverse.
+rouvrir à la demande — aucun appel au modèle, aucun résumé, rien qui cesse
+d'être transmis. Le bouton est grisé s'il n'y a rien d'assez volumineux, et il
+annonce ensuite combien de résultats ont été évacués et ce que ça a libéré. Les
+deux gestes sont indépendants : tu peux évacuer sans compacter, et l'inverse.
 
 MIAOU **propose** la compaction quand le contexte atteint la moitié de la fenêtre
 (un petit symbole apparaît alors sur le compteur), mais ne la déclenche jamais
@@ -1288,7 +1307,7 @@ tout seul : c'est toujours ta décision. Tu peux compacter plus tôt si tu vois 
 modèle dériver, et recommencer plus tard : la nouvelle compaction reprend le
 résumé précédent dans le sien, donc rien de ce qu'il consignait n'est perdu.
 
-Sur une conversation encore trop courte, le bouton est grisé et le panneau
+Sur une conversation encore trop courte, le bouton est grisé et l'onglet
 explique pourquoi : il n'y a pas encore assez d'historique pour qu'un résumé
 apporte quoi que ce soit.
 
@@ -1327,9 +1346,9 @@ sûr, mais aussi chaque tour d'outils (chaque fois que le modèle appelle des
 outils puis reprend la main, c'est une requête de plus), le travail des agents, et les appels que MIAOU fait de
 lui-même — titrage, résumés, descriptions de fichiers, astuces de l'accueil.
 
-Pour les consulter : **Réglages › Connexion › Statistiques d'usage**, la
+Pour les consulter : **Réglages › Consommation**, la
 palette de commandes (touche `U`), ou le petit graphique en barres sur la fiche
-d'un serveur (Réglages › Connexion › Gérer les serveurs API), qui les ouvre
+d'un serveur (Réglages › Modèles), qui les ouvre
 directement sur ce serveur — et le même, sur chaque ligne du tableau des
 modèles de la fiche, directement sur ce modèle de ce serveur. Tu peux y choisir un serveur ou tous, un modèle ou
 tous, et une période. Les périodes sont glissantes (la dernière semaine, le
@@ -1375,9 +1394,23 @@ comment l'alléger, voir plutôt le sujet `contexte`.
 
 Quelques repères pour te déplacer dans MIAOU :
 
-- **Barre latérale** : le sélecteur d'Espace en haut, puis tes conversations
-  rangées par période, avec la recherche. Elle est redimensionnable.
-- **Composer** (en bas) : ta zone de saisie. Le bouton d'envoi devient un
+- **Barre latérale** : l'Espace actif en haut (le changer, ou ouvrir sa page :
+  sujet `espaces`), puis tes conversations rangées par période, avec la
+  recherche. Elle est redimensionnable.
+- **Réglages** (roue dentée en haut à droite) : une seule fenêtre, une page par
+  sujet dans la colonne de gauche, et un champ de **recherche** qui retrouve un
+  réglage par ses mots. Tout s'applique aussitôt ; seuls le prompt utilisateur et
+  les fiches (serveurs, skills, souvenirs) ont un bouton « Enregistrer ».
+- **Volet** (à droite du fil) : trois onglets pour regarder quelque chose sans
+  quitter la conversation, le **contexte** (compteur sous la zone de saisie), les
+  **fichiers** de l'Espace (glyphe de fichier en haut à droite) et le détail d'un
+  **appel** d'outil (loupe de sa trace). Il se place à côté du fil, que tu
+  continues de lire et d'alimenter ; son bord gauche se tire pour l'élargir. Le
+  même bouton le referme, ou Échap. Dans une fenêtre étroite il passe par-dessus
+  le fil, et sur un téléphone il prend tout l'écran.
+- **Composer** : ta zone de saisie, en bas du fil. Dans une conversation vierge,
+  elle est au milieu de l'accueil, ou sous le nom de l'Espace sur sa page ; elle
+  descend dès ton premier message. Le bouton d'envoi devient un
   **stop** pendant que le modèle répond — le texte déjà reçu est conservé. Ce
   stop ne concerne que la conversation **affichée** : si d'autres conversations
   travaillent en arrière-plan, elles continuent. Si le modèle est en plein
@@ -1387,15 +1420,19 @@ Quelques repères pour te déplacer dans MIAOU :
   À côté, le trombone pour joindre des fichiers. Pendant qu'il travaille, la
   zone de saisie te dit **où il en est** : qu'il travaille, qu'il réfléchit
   intensément, qu'il répond, ou qu'il utilise des outils — et rappelle à chaque
-  fois qu'Entrée ajoute à la file (sujet `multitache`) plutôt que d'interrompre.
-  Taper `/` y ouvre une liste : tes skills (sujet `skills`) et les commandes de
-  MIAOU, ces dernières repérables à leur étiquette « commande ».
+  fois qu'Entrée ajoute à la file (sujet `multitache`) plutôt que
+  d'interrompre. Taper `/` y ouvre une liste : tes skills (sujet `skills`) et
+  les commandes de MIAOU, ces dernières repérables à leur étiquette
+  « commande ».
 - **Largeur de lecture** : sous le composer, à droite, deux petits boutons
   « – » et « + » élargissent ou resserrent la zone centrale (le fil et le
   composer ensemble). La largeur d'origine est la plus étroite : le « – » est
   éteint tant que tu n'as pas élargi. Ton choix est conservé d'une session à
   l'autre et s'applique à tes autres onglets ouverts. Les pages HTML exportées
   s'ouvrent à cette largeur et ont leurs propres boutons (sujet `exports`).
+- **Rappel des raccourcis** : la ligne sous la zone de saisie (Entrée, Maj+Entrée,
+  `/`, palette) se masque d'un clic. Pour la retrouver : Réglages › Conversation,
+  « Rappel des raccourcis ».
 - **Blocs de code très longs** : un bloc plus haut que l'écran ne pousse plus
   la suite de la conversation hors de portée — il s'arrête à environ 80% de la
   hauteur de lecture et défile à l'intérieur de son propre cadre, son en-tête
@@ -1407,32 +1444,33 @@ Quelques repères pour te déplacer dans MIAOU :
   entier ; « Afficher moins » la replie. Rien n'est retiré du message : le
   modèle le reçoit en entier, et la copie, l'édition et les exports aussi.
 - **Suivi d'une réponse longue** : par défaut, le message que tu envoies se
-  glisse aussitôt **en haut de l'écran**, et la réponse s'écrit dessous sans que
-  la vue bouge — un espace vide sous le fil lui laisse la place, et se résorbe
-  à mesure qu'elle grandit. Le réglage « Garder le message envoyé en haut »
-  (Paramètres) revient à l'autre comportement : ton message arrive en bas de
-  l'écran, et le fil descend tout seul pour suivre la réponse jusqu'à ce que ta
-  question atteigne le haut. Dans les deux cas, ton énoncé reste sous tes
-  yeux pendant que la réponse continue de s'écrire plus bas. Dès que tu n'es
-  plus tout en bas du fil, un bouton rond fléché vers le bas apparaît au-dessus
-  de la zone de saisie : il ramène au dernier message. Il **pulse** quand quelque chose
-  est arrivé en bas pendant que tu lisais plus haut — du texte, un appel
-  d'outil. Y descendre l'éteint ; il se rallume au prochain contenu. Tant qu'il
-  ne pulse pas, tu n'as rien manqué. L'utiliser (ou redescendre
-  toi-même jusqu'en bas) relance le suivi jusqu'au bout pour cette réponse-là ;
-  le tour suivant repart du comportement normal.
+  glisse aussitôt **en haut de l'écran**, et la réponse s'écrit dessous sans
+  que la vue bouge — un espace vide sous le fil lui laisse la place, et se
+  résorbe à mesure qu'elle grandit. Le réglage « Garder le message envoyé en
+  haut » (Réglages › Conversation), une fois décoché, revient à l'autre
+  comportement : ton message arrive en bas de l'écran, et le fil descend tout
+  seul pour suivre la réponse jusqu'à ce que ta question atteigne le haut. Dans
+  les deux cas, ton énoncé reste sous tes yeux pendant que la réponse continue
+  de s'écrire plus bas. Dès que tu n'es plus tout en bas du fil, un bouton rond
+  fléché vers le bas apparaît au-dessus de la zone de saisie : il ramène au
+  dernier message. Il **pulse** quand quelque chose est arrivé en bas pendant
+  que tu lisais plus haut — du texte, un appel d'outil. Y descendre l'éteint ;
+  il se rallume au prochain contenu. Tant qu'il ne pulse pas, tu n'as rien
+  manqué. L'utiliser (ou redescendre toi-même jusqu'en bas) relance le suivi
+  jusqu'au bout pour cette réponse-là ; le tour suivant repart du comportement
+  normal.
 - **Une seule bulle par réponse** (activé par défaut) : quand le modèle écrit
   un peu de texte, appelle des outils puis continue, toutes ces étapes
-  s'affichent dans une seule bulle, sous un seul en-tête (icône, modèle,
-  heure de la première étape). Les boutons de cet en-tête portent sur la
-  réponse entière, jusqu'à ton message suivant : copier et télécharger
-  prennent tous ses textes, régénérer la refait depuis le début, et l'icône
-  du raisonnement montre le raisonnement de toutes les étapes, dans un même
-  bloc. Un message que tu glisses pendant la réponse la coupe en deux bulles,
-  chacune avec son en-tête. Décoché (Paramètres), chaque étape qui a produit
-  du texte garde sa propre bulle et son propre en-tête, et seule la dernière
-  bulle propose de régénérer — la régénération refait quand même toute la
-  réponse depuis ton dernier message.
+  s'affichent dans une seule bulle, sous un seul en-tête (icône, modèle, heure
+  de la première étape). Les boutons de cet en-tête portent sur la réponse
+  entière, jusqu'à ton message suivant : copier et télécharger prennent tous
+  ses textes, régénérer la refait depuis le début, et l'icône du raisonnement
+  montre le raisonnement de toutes les étapes, dans un même bloc. Un message
+  que tu glisses pendant la réponse la coupe en deux bulles, chacune avec son
+  en-tête. Décoché (Réglages › Conversation), chaque étape qui a produit du
+  texte garde sa propre bulle et son propre en-tête, et seule la dernière bulle
+  propose de régénérer — la régénération refait quand même toute la réponse
+  depuis ton dernier message.
 - **Rail de navigation** : contre le bord droit du fil, centrées en hauteur,
   de petites marques horizontales représentent chacun de tes messages, dans
   l'ordre de la conversation. Celles des échanges que tu as à l'écran (ton
@@ -1487,7 +1525,7 @@ Quelques repères pour te déplacer dans MIAOU :
   haut, dit si le serveur qui répond est joignable. Verte, tout va bien. Rouge,
   survole-la : elle distingue deux situations différentes. « API non
   configurée » veut dire qu'il manque une adresse ou une clef, et c'est dans
-  les Paramètres que ça se règle. « Backend injoignable » veut dire que le
+  Réglages › Modèles que ça se règle. « Backend injoignable » veut dire que le
   serveur est configuré mais ne répond pas — il est arrêté, ou le réseau ne
   passe pas. Dans ce dernier cas, MIAOU revérifie tout seul quand tu reviens
   sur l'onglet ou sur la fenêtre : relance ton serveur, reviens, la pastille
@@ -1516,50 +1554,47 @@ Quelques repères pour te déplacer dans MIAOU :
   {{STALL_CEILING_S}} secondes sans rien recevoir.
 - **Notifications** (en bas à droite, contre le bord de la fenêtre — au niveau
   de la zone de saisie quand la place le permet, juste au-dessus sinon ; à
-  gauche d'un panneau ouvert) :
-  elles annoncent ce qui arrive pendant que tu regardes ailleurs — un serveur
-  qui ne répond plus puis qui revient, un serveur qui refuse une requête (modèle
-  inaccessible avec ton offre, clef refusée, trop de requêtes d'un coup : son
-  message est repris tel quel), un stockage plein, un export, une copie
-  ou un résumé automatique qui a échoué, le résultat d'un agent qui n'a pas pu
-  être remis. Rouge pour une erreur, ambre pour un avertissement, vert pour un
-  service rétabli. Une notification cliquable mène où agir ; la croix la
-  ferme. Les erreurs qui touchent tes données restent jusqu'à ce que tu les
-  fermes, les autres partent seules après quelques secondes (le survol les
-  retient). Elles ne prennent jamais le focus : tu peux continuer à écrire.
-  L'état durable reste affiché ailleurs (le chat, les pastilles) : fermer une
-  notification ne cache pas le problème.
-- **Le chat prend des sourcils horizontaux** quand le stockage du navigateur est
-  plein : les dernières modifications (messages, fichiers joints…) ne sont plus
-  enregistrées. Cette expression passe avant le froncement si les deux
-  surviennent ensemble, et elle apparaît dans tous les onglets de MIAOU ouverts.
-  Pour faire de la place, supprime des conversations ou des fichiers dont tu
-  n'as plus besoin (une sauvegarde depuis Paramètres → Données avant, si besoin) :
-  la première suppression rend au chat son air normal, dans tous les onglets.
-  S'il reste à court de place, l'expression reviendra à la prochaine écriture
-  qui échoue.
-- **Sélecteur serveur/modèle** (optionnel, à activer dans Paramètres › Modèle &
-  raisonnement) :
-  change le modèle de la conversation courante sans toucher à ton défaut. Si
-  plusieurs serveurs API sont configurés, il liste les modèles de chacun,
-  regroupés par serveur ; choisir un modèle d'un autre serveur bascule aussi le
-  serveur actif. Le modèle par défaut de chaque serveur vient en tête de son
-  groupe, marqué « défaut », et un modèle que tu as ajouté à la main est marqué
-  « à la main ». Pour masquer un modèle de cette liste, décoche sa case
-  **Menu** dans le tableau des modèles de son serveur (Paramètres › Connexion ›
-  Gérer les serveurs API, puis « Modèles » sur la fiche) : un modèle masqué n'y
+  gauche du volet s'il est ouvert) : elles annoncent ce qui arrive pendant que
+  tu regardes ailleurs — un serveur qui ne répond plus puis qui revient, un
+  serveur qui refuse une requête (modèle inaccessible avec ton offre, clef
+  refusée, trop de requêtes d'un coup : son message est repris tel quel), un
+  stockage plein, un export, une copie ou un résumé automatique qui a échoué,
+  le résultat d'un agent qui n'a pas pu être remis. Rouge pour une erreur,
+  ambre pour un avertissement, vert pour un service rétabli. Une notification
+  cliquable mène où agir ; la croix la ferme. Les erreurs qui touchent tes
+  données restent jusqu'à ce que tu les fermes, les autres partent seules après
+  quelques secondes (le survol les retient). Elles ne prennent jamais le
+  focus : tu peux continuer à écrire. L'état durable reste affiché ailleurs (le
+  chat, les pastilles) : fermer une notification ne cache pas le problème.
+- **Le chat prend des sourcils horizontaux** quand le stockage du navigateur
+  est plein : les dernières modifications (messages, fichiers joints…) ne sont
+  plus enregistrées. Cette expression passe avant le froncement si les deux
+  surviennent ensemble, et elle apparaît dans tous les onglets de MIAOU
+  ouverts. Pour faire de la place, supprime des conversations ou des fichiers
+  dont tu n'as plus besoin (une sauvegarde depuis Réglages › Données avant, si
+  besoin) : la première suppression rend au chat son air normal, dans tous les
+  onglets. S'il reste à court de place, l'expression reviendra à la prochaine
+  écriture qui échoue.
+- **Sélecteur serveur/modèle** (optionnel, à activer dans
+  Réglages › Conversation) : change le modèle de la conversation courante sans
+  toucher à ton défaut. Si plusieurs serveurs API sont configurés, il liste les
+  modèles de chacun, regroupés par serveur ; choisir un modèle d'un autre
+  serveur bascule aussi le serveur actif. Le modèle par défaut de chaque
+  serveur vient en tête de son groupe, marqué « défaut », et un modèle que tu
+  as ajouté à la main est marqué « à la main ». Pour masquer un modèle de cette
+  liste, décoche sa case **Menu** dans le tableau des modèles de son serveur
+  (Réglages › Modèles, puis « Modèles » sur la fiche) : un modèle masqué n'y
   figure plus, sauf celui de la conversation ouverte, marqué « masqué ». Un
   champ de filtre en haut de la liste reçoit le curseur à l'ouverture : tape un
   ou plusieurs mots, cherchés dans le nom du modèle comme dans celui du serveur
   (« bureau qwen »), puis ↑/↓ et Entrée ; Échap vide le filtre, puis ferme la
-  liste. Un serveur dont la liste de modèles n'a pas pu être récupérée
-  apparaît quand même, avec une ligne « Liste indisponible » à cliquer pour
-  réessayer, et ses modèles ajoutés à la main restent proposés dessous. Un
-  serveur peut être « mis de côté » depuis sa fiche (Paramètres › Connexion ›
-  Gérer les serveurs API) pour ne plus être interrogé ni proposé. Le glyphe de
-  rafraîchissement de cette fiche relit la liste de ses modèles et ce que le
-  serveur en déclare, sans recharger la page — utile après avoir changé sa
-  configuration côté serveur. Un petit **appareil
+  liste. Un serveur dont la liste de modèles n'a pas pu être récupérée apparaît
+  quand même, avec une ligne « Liste indisponible » à cliquer pour réessayer,
+  et ses modèles ajoutés à la main restent proposés dessous. Un serveur peut
+  être « mis de côté » depuis sa fiche (Réglages › Modèles) pour ne plus être
+  interrogé ni proposé. Le glyphe de rafraîchissement de cette fiche relit la
+  liste de ses modèles et ce que le serveur en déclare, sans recharger la page
+  — utile après avoir changé sa configuration côté serveur. Un petit **appareil
   photo** accompagne le nom d'un modèle, sur le bouton comme dans la liste,
   quand son serveur déclare que ce modèle lit les images. Et le sélecteur de
   niveau de raisonnement s'efface pour un modèle que son serveur déclare sans
@@ -1570,29 +1605,29 @@ Quelques repères pour te déplacer dans MIAOU :
   non propose « none » et « activé ». Si la conversation était réglée sur un
   niveau que le modèle choisi n'accepte pas, elle repasse à « défaut », et y
   reste même si tu reviens ensuite à un modèle qui l'accepte. Le niveau par
-  défaut des Paramètres, lui, n'est pas modifié : il n'est simplement pas
-  envoyé à un modèle qui ne l'accepte pas. Quand le serveur ne déclare rien
-  mais refuse un niveau à l'envoi, MIAOU renvoie la demande sans niveau (tu ne
-  vois pas d'erreur), retire ce niveau du sélecteur jusqu'au rechargement de la
-  page et remet la conversation sur « défaut » ; le sélecteur ne disparaît que
-  si tous les niveaux ont été refusés. Si le message de refus énumère les
-  niveaux acceptés, le sélecteur ne propose plus qu'eux, et l'inspecteur les
-  montre comme « appris d'un refus ». Les niveaux déclarés apparaissent
-  aussi dans l'inspecteur de contexte, sur la ligne des capacités. Masquer
-  l'un de ces deux sélecteurs met en sommeil le choix fait pour chaque
-  conversation : tant qu'il est masqué, toutes suivent le modèle par défaut du
-  serveur actif, ou le niveau par défaut des Paramètres ; les choix reprennent
-  effet quand on le réaffiche.
+  défaut des Réglages, lui, n'est pas modifié : il n'est simplement pas envoyé
+  à un modèle qui ne l'accepte pas. Quand le serveur ne déclare rien mais
+  refuse un niveau à l'envoi, MIAOU renvoie la demande sans niveau (tu ne vois
+  pas d'erreur), retire ce niveau du sélecteur jusqu'au rechargement de la page
+  et remet la conversation sur « défaut » ; le sélecteur ne disparaît que si
+  tous les niveaux ont été refusés. Si le message de refus énumère les niveaux
+  acceptés, le sélecteur ne propose plus qu'eux, et l'inspecteur les montre
+  comme « appris d'un refus ». Les niveaux déclarés apparaissent aussi dans
+  l'inspecteur de contexte, sur la ligne des capacités. Masquer l'un de ces
+  deux sélecteurs met en sommeil le choix fait pour chaque conversation : tant
+  qu'il est masqué, toutes suivent le modèle par défaut du serveur actif, ou le
+  niveau par défaut des Réglages ; les choix reprennent effet quand on le
+  réaffiche.
 - **Sélecteur de serveurs MCP** (affiché dès qu'un serveur compagnon est
-  configuré ; se masque dans Paramètres › Outils & extensions) : la pilule à
-  la clé à molette, à gauche du niveau de raisonnement, indique combien de
-  serveurs sont actifs (« 3 MCP ») et permet de cocher ou décocher chacun. Les
-  serveurs regroupés derrière un proxy sont listés en retrait sous lui, et se
-  cochent un par un ; décocher le proxy les coupe tous, en gardant leurs cases
-  telles quelles pour quand tu le recocheras. Masquer le sélecteur suspend
-  tous ces choix : tant qu'il est masqué, aucun serveur n'est coupé, dans
-  aucune conversation ; les cases reprennent effet quand on le réaffiche.
-  Voir le sujet `mcp` pour ce que change un serveur décoché.
+  configuré ; se masque dans Réglages › Conversation) : la pilule à la clé à
+  molette, à gauche du niveau de raisonnement, indique combien de serveurs sont
+  actifs (« 3 MCP ») et permet de cocher ou décocher chacun. Les serveurs
+  regroupés derrière un proxy sont listés en retrait sous lui, et se cochent un
+  par un ; décocher le proxy les coupe tous, en gardant leurs cases telles
+  quelles pour quand tu le recocheras. Masquer le sélecteur suspend tous ces
+  choix : tant qu'il est masqué, aucun serveur n'est coupé, dans aucune
+  conversation ; les cases reprennent effet quand on le réaffiche. Voir le
+  sujet `mcp` pour ce que change un serveur décoché.
 - **Mode des fichiers de l'ordinateur** (affiché seulement quand le serveur
   `local` du proxy est actif dans la conversation) : la pilule au glyphe de
   dossier, juste après celle des serveurs MCP, donne le mode de la
@@ -1601,100 +1636,101 @@ Quelques repères pour te déplacer dans MIAOU :
   rouge avec un voyant clignotant sous « Tout accepter ». Son menu porte aussi
   l'interrupteur d'accès réseau des commandes.
   Voir le sujet `mcp`.
-- **Modèles d'un serveur** (Paramètres › Connexion › Gérer les serveurs API,
-  sur chaque fiche) : un
-  tableau repliable « Modèles » liste tous les modèles du serveur, avec ce que
-  le serveur en déclare (appareil photo : lit les images ; clé : appelle des
+- **Modèles d'un serveur** (Réglages › Modèles, sur chaque fiche) : un tableau
+  repliable « Modèles » liste tous les modèles du serveur, avec ce que le
+  serveur en déclare (appareil photo : lit les images ; clé : appelle des
   outils ; bulle : raisonne ; « ? » quand il ne dit rien) et la taille de
   fenêtre de contexte connue. Chaque geste s'applique aussitôt, sans passer par
   « Modifier » : le bouton rond en tête de ligne choisit le **modèle par
   défaut** du serveur ; la case **Menu** propose le modèle au sélecteur du
-  composer et à la palette, et la décocher le **masque** (le défaut est toujours
-  proposé) ; le
-  graphique en barres ouvre les statistiques de ce modèle. « Tout afficher » et
-  « Tout masquer » (à confirmer d'un second clic) décident aussi du sort des
-  modèles qui apparaîtront plus tard sur ce serveur — « Tout masquer » convient à
-  un serveur qui en expose des dizaines. Un modèle que le serveur ne liste pas
-  s'ajoute à la main en bas du tableau (il arrive proposé au menu) et se retire
-  depuis sa ligne, sauf s'il est le modèle par défaut : il faut d'abord en
-  choisir un autre. Un serveur ajouté sans modèle par défaut prend le premier
-  modèle de sa liste dès qu'elle est lue, à changer ensuite dans ce tableau. Un
-  modèle par défaut que le serveur ne liste plus est marqué « absent de la
-  liste ». Sur la fiche du serveur actif, le modèle de la
-  conversation affichée est marqué « actif » — le défaut, ou celui choisi dans
-  le composer pour cette conversation. Le chevron d'une ligne ouvre ses réglages : lecture
-  des images (« Sans vision » quand le serveur ne dit pas si le modèle les lit
-  et qu'il ne les lit pas : MIAOU envoie alors un descripteur textuel), taille
-  de fenêtre de contexte à saisir (appliquée par « Appliquer » ou Entrée), et,
-  sur un serveur Ollama, « Lire les propriétés » pour interroger le serveur sur
-  ce seul modèle.
+  composer et à la palette, et la décocher le **masque** (le défaut est
+  toujours proposé) ; le graphique en barres ouvre les statistiques de ce
+  modèle. « Tout afficher » et « Tout masquer » (à confirmer d'un second clic)
+  décident aussi du sort des modèles qui apparaîtront plus tard sur ce serveur
+  — « Tout masquer » convient à un serveur qui en expose des dizaines. Un
+  modèle que le serveur ne liste pas s'ajoute à la main en bas du tableau (il
+  arrive proposé au menu) et se retire depuis sa ligne, sauf s'il est le modèle
+  par défaut : il faut d'abord en choisir un autre. Un serveur ajouté sans
+  modèle par défaut prend le premier modèle de sa liste dès qu'elle est lue, à
+  changer ensuite dans ce tableau. Un modèle par défaut que le serveur ne liste
+  plus est marqué « absent de la liste ». Sur la fiche du serveur actif, le
+  modèle de la conversation affichée est marqué « actif » — le défaut, ou celui
+  choisi dans le composer pour cette conversation. Le chevron d'une ligne ouvre
+  ses réglages : lecture des images (« Sans vision » quand le serveur ne dit
+  pas si le modèle les lit et qu'il ne les lit pas : MIAOU envoie alors un
+  descripteur textuel), taille de fenêtre de contexte à saisir (appliquée par
+  « Appliquer » ou Entrée), et, sur un serveur Ollama, « Lire les propriétés »
+  pour interroger le serveur sur ce seul modèle.
 - **Palette de commandes** : appuie sur **Ctrl+K** (ou **Cmd+K** sur Mac) pour
-  ouvrir une palette : tape pour filtrer, ↑/↓ pour naviguer, Entrée pour lancer,
-  Échap pour fermer. Elle donne accès aux actions courantes sans la souris —
-  nouvelle conversation, réglages, souvenirs, résumés, skills, serveurs MCP,
-  inspecteur de contexte et filtre de ses sections (sujet `contexte`),
-  statistiques d'usage, bascule de thème et de
-  coloration, export de la conversation. Certaines entrées ouvrent un **sous-mode** où la palette filtre
-  une liste dédiée : choisir un modèle (seulement quand le sélecteur de modèle
-  du composer est affiché), invoquer une skill, changer d'espace, ou
-  rechercher une conversation — seule exception à l'étanchéité des Espaces
-  (sujet `espaces`), cette recherche porte sur tous tes espaces (Échap revient en
-  arrière).
-  - **Raccourcis directs** : la palette une fois ouverte (champ vide), une seule
-    touche lance la commande — la lettre, quand il y en a une, est affichée à
-    gauche de la ligne.
-    En résumé, `Ctrl/Cmd+K` puis : `N` nouvelle conversation, `F` rechercher une
-    conversation, `M` changer de modèle, `K` invoquer une skill, `E` changer
-    d'espace, `,` réglages, `P` souvenirs (profil), `R` résumés, `G` gérer les
-    skills, `S` serveurs MCP, `C` inspecteur de contexte, `U` statistiques
-    d'usage, `T` thème clair/sombre,
-    `H` coloration syntaxique, `D` export Markdown, `W` export HTML.
+  ouvrir une palette : tape pour filtrer, ↑/↓ pour naviguer, Entrée pour
+  lancer, Échap pour fermer. Elle donne accès aux actions courantes sans la
+  souris — nouvelle conversation, réglages, page et fichiers de l'Espace,
+  souvenirs, résumés, skills, serveurs MCP, inspecteur de contexte et filtre de
+  ses sections (sujet `contexte`), statistiques d'usage, bascule de thème et de
+  coloration, export de la conversation. Certaines entrées ouvrent un
+  **sous-mode** où la palette filtre une liste dédiée : choisir un modèle
+  (seulement quand le sélecteur de modèle du composer est affiché), invoquer
+  une skill, changer d'espace, ou rechercher une conversation — seule exception
+  à l'étanchéité des Espaces (sujet `espaces`), cette recherche porte sur tous
+  tes espaces (Échap revient en arrière).
+  - **Raccourcis directs** : la palette une fois ouverte (champ vide), une
+    seule touche lance la commande — la lettre, quand il y en a une, est
+    affichée à gauche de la ligne. En résumé, `Ctrl/Cmd+K` puis : `N` nouvelle
+    conversation, `F` rechercher une conversation, `M` changer de modèle, `K`
+    invoquer une skill, `E` changer d'espace, `O` page de l'Espace, `L`
+    fichiers de l'Espace, `,` réglages, `P` souvenirs (profil), `R` résumés,
+    `G` gérer les skills, `S` serveurs MCP, `C` inspecteur de contexte, `U`
+    statistiques d'usage, `T` thème clair/sombre, `H` coloration syntaxique,
+    `D` export Markdown, `W` export HTML.
 
 ## apparence — apparence : thème, fontes, couleurs
 
 Ces réglages sont indépendants les uns des autres : ils se combinent librement,
 et ton choix est conservé d'une session à l'autre.
 
-- **Thème clair / sombre** et coloration syntaxique se règlent dans les
-  Paramètres.
-- **Fontes** : trois lots de polices au choix dans les Paramètres — **Graphite**
-  (l'aspect d'origine), **Atelier** et **Chaleur**. Chaque lot associe une
-  police de texte et une police à chasse fixe (blocs de code) choisies pour
-  aller ensemble. Réglage indépendant du thème et de la palette.
-- **Palette de couleurs** : trois jeux de couleurs au choix dans les Paramètres
-  — **Ambre** (orange sur gris froids, l'aspect d'origine), **Encre** (bleu sur
-  bleu-nuit) et **Forêt** (vert jade sur gris-vert). C'est un réglage
-  indépendant du thème clair/sombre : chaque palette a sa version claire et sa
-  version sombre, et changer l'un ne change pas l'autre.
-- **Animations** : un réglage dans les Paramètres
-  (Normales / Réduites / Suivre le système) coupe toutes les transitions et
-  animations visuelles de l'interface — utile en cas de gêne au mouvement ou de
-  préférence pour un affichage instantané. « Suivre le système » s'aligne sur la
-  préférence de réduction d'animations de ton OS.
+- **Thème clair / sombre** : Réglages › Apparence, ou la palette de commandes.
+  La coloration syntaxique des blocs de code est dans Réglages › Conversation.
+- **Fontes** : trois lots de polices au choix dans Réglages › Apparence —
+  **Graphite** (l'aspect d'origine), **Atelier** et **Chaleur**. Chaque lot
+  associe une police de texte et une police à chasse fixe (blocs de code)
+  choisies pour aller ensemble. Réglage indépendant du thème et de la palette.
+- **Palette de couleurs** : trois jeux de couleurs au choix dans
+  Réglages › Apparence — **Ambre** (orange sur gris froids, l'aspect
+  d'origine), **Encre** (bleu sur bleu-nuit) et **Forêt** (vert jade sur
+  gris-vert). C'est un réglage indépendant du thème clair/sombre : chaque
+  palette a sa version claire et sa version sombre, et changer l'un ne change
+  pas l'autre.
+- **Animations** : un réglage dans Réglages › Apparence (Normales / Réduites /
+  Suivre le système) coupe toutes les transitions et animations visuelles de
+  l'interface — utile en cas de gêne au mouvement ou de préférence pour un
+  affichage instantané. « Suivre le système » s'aligne sur la préférence de
+  réduction d'animations de ton OS.
 - **Élargir les grands tableaux** : un tableau qui a plus de colonnes que la
   largeur de lecture n'en accepte déborde de la colonne, centré, plutôt que de
   comprimer ses colonnes jusqu'à l'illisible ; s'il dépasse même ainsi, il
-  défile sur place. Le réglage se décoche dans les Paramètres pour le garder
-  strictement dans la colonne. Il vaut aussi pour les pages HTML exportées, où
-  l'état choisi au moment de l'export est conservé dans le fichier. Un tableau
-  placé dans un de tes propres messages, lui, reste toujours dans sa bulle.
+  défile sur place. Le réglage se décoche dans Réglages › Conversation pour le
+  garder strictement dans la colonne. Il vaut aussi pour les pages HTML
+  exportées, où l'état choisi au moment de l'export est conservé dans le
+  fichier. Un tableau placé dans un de tes propres messages, lui, reste
+  toujours dans sa bulle.
 - **Modèle dans la liste des conversations** (désactivé par défaut) : dans la
   barre latérale, chaque conversation affiche à droite de sa date le modèle qui
   a produit sa dernière réponse — à défaut, le modèle choisi pour la
   conversation ; rien si aucun n'est connu. Un nom trop long perd d'abord son
   préfixe d'auteur, puis sa fin. Au survol, une infobulle donne le nom complet,
   et le serveur qui l'a servi quand plusieurs serveurs sont configurés.
-- **Astuce à l'accueil** : sous l'écran d'accueil d'une conversation vierge,
-  un encart présente une capacité de MIAOU, tirée au hasard de cette aide,
-  sous une introduction accordée à l'écran d'accueil affiché. Il se place au
-  plus près du champ de saisie, et s'adapte à la hauteur disponible : dans une fenêtre courte il se réduit à sa première
-  phrase, et s'efface entièrement s'il n'a plus la place de rester lisible —
-  agrandir la fenêtre le fait revenir. Chaque astuce demande un court appel au
-  modèle — parfois deux ou trois, quand le passage tiré ne se prête pas à une
-  astuce et qu'un autre est tenté ; le réglage se décoche dans les Paramètres
-  si tu préfères t'en passer. Une astuce qui t'intrigue se clique : le champ de
-  saisie se pré-remplit d'une demande de développement, que tu peux modifier ou
-  abandonner avant d'envoyer — rien n'est envoyé par le seul clic.
+- **Astuce à l'accueil** : sur l'accueil épuré de Général, sous la zone de
+  saisie, un encart présente une capacité de MIAOU, tirée au hasard de cette
+  aide, sous une introduction accordée à l'accueil affiché. La page d'un Espace
+  n'en montre pas. Il s'adapte à la hauteur disponible : dans une fenêtre
+  courte il se réduit à sa première phrase, et s'efface entièrement s'il n'a
+  plus la place de rester lisible — agrandir la fenêtre le fait revenir. Chaque
+  astuce demande un court appel au modèle — parfois deux ou trois, quand le
+  passage tiré ne se prête pas à une astuce et qu'un autre est tenté ; le
+  réglage se décoche dans Réglages › Apparence si tu préfères t'en passer. Une
+  astuce qui t'intrigue se clique : le champ de saisie se pré-remplit d'une
+  demande de développement, que tu peux modifier ou abandonner avant d'envoyer
+  — rien n'est envoyé par le seul clic.
 
 ## multitache — travailler en parallèle
 
@@ -1815,15 +1851,15 @@ modèle.
   se replier à nouveau.
 - **But des appels** : quand une réponse enchaîne plusieurs appels, MIAOU nomme
   ce qu'ils font ensemble (« Recherche des offres », puis « Lecture des
-  conditions »). Le but en cours s'affiche au-dessus de la trace visible et dans
-  la zone de saisie pendant que le modèle travaille ; en liste, chaque but
+  conditions »). Le but en cours s'affiche au-dessus de la trace visible et
+  dans la zone de saisie pendant que le modèle travaille ; en liste, chaque but
   devient un intertitre, et le badge compte les buts (« 2 buts · 7 étapes »).
-  Ces intitulés sont rédigés par MIAOU d'après les appels, au moyen d'une courte
-  requête au modèle par série d'appels, et non par le modèle qui travaille : ils
-  n'entrent pas dans la conversation. Les conversations plus anciennes sont
-  complétées en arrière-plan à leur ouverture. Une réponse dont aucun but ne
-  couvre au moins deux appels n'en affiche pas. Réglages › « Buts des appels
-  d'outils » désactive la fonction.
+  Ces intitulés sont rédigés par MIAOU d'après les appels, au moyen d'une
+  courte requête au modèle par série d'appels, et non par le modèle qui
+  travaille : ils n'entrent pas dans la conversation. Les conversations plus
+  anciennes sont complétées en arrière-plan à leur ouverture. Une réponse dont
+  aucun but ne couvre au moins deux appels n'en affiche pas. Réglages › Outils,
+  « Nommer le but des appels », désactive la fonction.
 - **Récupérer un fichier produit par un outil** : chaque trace d'outil qui porte
   sur un fichier — « Ressource enregistrée », « Ressource présentée », « Pièce
   jointe rappelée » — a une icône de téléchargement à son extrémité. Ça vaut
@@ -1831,20 +1867,21 @@ modèle.
   un JSON produit pour un calcul) : la trace est parfois le seul endroit d'où
   les récupérer. Si le fichier n'est plus disponible, l'icône devient inerte.
 - **Voir le détail d'un appel d'outil** : chaque trace d'outil porte une petite
-  **loupe** qui ouvre un panneau de détail — ce que le modèle a réellement
-  envoyé (les paramètres de l'appel), ce que l'outil a réellement répondu, et de
-  quel outil et de quel serveur il s'agit, avec l'heure et l'issue (succès ou
-  échec). Rien n'est tronqué, contrairement aux exports. Le contenu est présenté
-  selon sa nature plutôt que brut : un code exécuté s'affiche comme du code
-  coloré, un JSON est remis en forme et indenté, un paramètre long tenant sur
-  plusieurs lignes garde ses retours à la ligne. Si l'appel a produit un
-  fichier, le panneau le décrit (nom, identifiant, type, taille), propose de le
-  télécharger, et selon ce qu'il est : affiche une image en vignette (clique
-  pour l'agrandir), montre le contenu d'un fichier texte, et pour un SVG te
-  laisse voir **soit sa source, soit le dessin** (l'icône en forme d'œil).
-  Un fichier trop volumineux n'est pas prévisualisé — il reste téléchargeable.
-  La loupe n'apparaît que sur les traces dont le détail a été conservé : les
-  conversations les plus anciennes peuvent en être dépourvues.
+  **loupe** qui ouvre son détail dans le volet, à côté du fil — ce que le
+  modèle a réellement envoyé (les paramètres de l'appel), ce que l'outil a
+  réellement répondu, et de quel outil et de quel serveur il s'agit, avec
+  l'heure et l'issue (succès ou échec). Rien n'est tronqué, contrairement aux
+  exports. Le contenu est présenté selon sa nature plutôt que brut : un code
+  exécuté s'affiche comme du code coloré, un JSON est remis en forme et
+  indenté, un paramètre long tenant sur plusieurs lignes garde ses retours à la
+  ligne. Si l'appel a produit un fichier, le volet le décrit (nom, identifiant,
+  type, taille), propose de le télécharger, et selon ce qu'il est : affiche une
+  image en vignette (clique pour l'agrandir), montre le contenu d'un fichier
+  texte, et pour un SVG te laisse voir **soit sa source, soit le dessin**
+  (l'icône en forme d'œil). Un fichier trop volumineux n'est pas prévisualisé —
+  il reste téléchargeable. La loupe n'apparaît que sur les traces dont le
+  détail a été conservé : les conversations les plus anciennes peuvent en être
+  dépourvues.
 - **Ouvrir la page consultée** : quand un outil porte sur une adresse web
   (lecture d'une page, par exemple), sa trace se termine par « · » suivi du nom
   du site, précédé de son icône quand l'outil l'a fournie. Un clic ouvre la page dans un nouvel onglet ; survole-le pour lire
@@ -1857,26 +1894,27 @@ modèle.
   chevron, si la trace affiche une intention). Aucun moteur n'est indiqué
   quand la recherche a échoué partout.
 - **Inspecter un appel pendant qu'il tourne** : la loupe apparaît dès que
-  l'appel part, sans attendre sa réponse. Le panneau montre alors déjà **ce qui
-  a été demandé** — les paramètres de l'appel, l'outil, le serveur — et indique
+  l'appel part, sans attendre sa réponse. Le volet montre alors déjà **ce qui a
+  été demandé** — les paramètres de l'appel, l'outil, le serveur — et indique
   « Réponse en attente » à la place du résultat. Il se complète tout seul dès
-  que l'outil répond, sans avoir à le refermer. Utile quand un outil distant est
-  lent : tu vois ce qu'il est en train de faire pendant qu'il le fait.
+  que l'outil répond, sans avoir à le refermer. Utile quand un outil distant
+  est lent : tu vois ce qu'il est en train de faire pendant qu'il le fait.
 - **Compteur de contexte** : un « ≈ N tok » dans le composer, cliquable, ouvre
-  un panneau qui détaille ce qui est envoyé au modèle (tes instructions, les
-  outils, la mémoire, les résumés, l'historique, les pièces jointes…) avec une
-  estimation du poids de chaque part. Survole le nom d'une part pour lire ce
-  qu'elle contient. Utile pour comprendre ce que « voit » le
+  dans le volet, à côté du fil, le détail de ce qui est envoyé au modèle (tes
+  instructions, les outils, la mémoire, les résumés, l'historique, les pièces
+  jointes…) avec une estimation du poids de chaque part. Survole le nom d'une
+  part pour lire ce qu'elle contient. Utile pour comprendre ce que « voit » le
   modèle et surveiller le remplissage de la fenêtre de contexte. La taille de
-  fenêtre est le **dénominateur** de ce calcul (le
-  « N tok sur combien ») : c'est un indicateur d'occupation, pas un filtre — la
-  changer ne réduit ni n'augmente ce qui part réellement à l'API, mais elle
-  déplace les repères qui en découlent, dont celui à partir duquel la compaction
-  est conseillée. Le panneau affiche cette taille et sa source : mesurée sur le
-  serveur, fixée dans la configuration du modèle (Ollama), déclarée par lui, saisie sur la fiche du serveur pour ce modèle, ou
-  valeur par défaut de l'installation. C'est aussi depuis ce panneau qu'on **allège le contexte** —
-  en évacuant les gros résultats d'outils, ou en compactant (sujet `compaction`).
-  Pour ce qui pèse et comment l'alléger, voir le sujet `contexte`.
+  fenêtre est le **dénominateur** de ce calcul (le « N tok sur combien ») :
+  c'est un indicateur d'occupation, pas un filtre — la changer ne réduit ni
+  n'augmente ce qui part réellement à l'API, mais elle déplace les repères qui
+  en découlent, dont celui à partir duquel la compaction est conseillée. Le
+  volet affiche cette taille et sa source : mesurée sur le serveur, fixée dans
+  la configuration du modèle (Ollama), déclarée par lui, saisie sur la fiche du
+  serveur pour ce modèle, ou valeur par défaut de l'installation. C'est aussi
+  de là qu'on **allège le contexte** — en évacuant les gros résultats d'outils,
+  ou en compactant (sujet `compaction`). Pour ce qui pèse et comment l'alléger,
+  voir le sujet `contexte`.
 
 ## donnees — tes données et leur stockage
 

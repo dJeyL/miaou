@@ -12,12 +12,11 @@
    jamais les formules — celles-ci vivent dans base.css. Les saturations
    décroissent avec la luminosité (accord d'origine, cf. base.css). */
 html[data-theme="light"] {
-  --hue:        41;                      /* teinte claire d'Ambre (le sombre est en 219) */
-  --accent:     #e05f1c;
-  --accent-2:   #cc5016;
-  --accent-hue: 21;
-  --accent-sat: 77.8%;
-  --code-hue:   21;
+  --hue:        219;                     /* « Brume » : la teinte du sombre d'Ambre, un gris froid */
+  --accent:     #b64008;                 /* ≥ 4,5:1 jusque sur une pilule (--accent-dim), encre blanche dessus */
+  --accent-2:   #a03705;
+  --accent-hue: 20;
+  --accent-sat: 90%;
   /* Même allègement que .model-menu : l'ombre du sombre, calibrée sur un fond
      noir, tache sur fond clair. Token (base.css) et non règle de composant,
      parce que le keyframe de pulsation du bouton la reconduit — une règle de
@@ -31,33 +30,34 @@ html[data-theme="light"] {
      comparable. Cf. --jump-glow-a (base.css). */
   --jump-glow-a: .375;
 
-  --sat-bg:     40.5%;
-  --sat-s1:     29.5%;
-  --sat-s2:     24.5%;
-  --sat-s3:     21.5%;
-  --sat-s4:     21.5%;                   /* = s3 : le clair n'a pas de palier au-delà */
-  --sat-bd:     17.5%;
-  --sat-bd2:    17%;
-  --sat-t1:     11%;
-  --sat-t2:     11%;
-  --sat-t3:     12%;
-  --sat-code:   39.5%;
+  --sat-bg:     16%;
+  --sat-s1:     15%;
+  --sat-s2:     14%;
+  --sat-s3:     13%;
+  --sat-s4:     12%;
+  --sat-bd:     12%;
+  --sat-bd2:    11%;
+  --sat-t1:     14%;
+  --sat-t2:     9%;
+  --sat-t3:     8%;
+  --sat-code:   16%;
   --sat-scroll: 0%;
 
-  --l-bg:       92.7%;
-  --l-s1:       90%;
-  --l-s2:       86.5%;
-  --l-s3:       82%;
-  --l-s4:       82%;                     /* = s3 (cf. ci-dessus) */
-  --l-bd:       76.3%;
-  --l-bd2:      70.8%;
-  --l-t1:       10.6%;
-  --l-t2:       31.8%;
-  --l-t3:       53.3%;
-  --l-code:     89%;
+  --l-bg:       98.4%;
+  --l-s1:       96%;
+  --l-s2:       94%;
+  --l-s3:       90.2%;
+  --l-s4:       86.5%;
+  --l-bd:       88%;
+  --l-bd2:      81%;
+  --l-t1:       12%;
+  --l-t2:       35%;
+  --l-t3:       41%;
+  --l-code:     95.5%;
   --l-scroll:   0%;
 
-  --accent-ink:            #1a0c05;
+  --accent-ink:            #fff;
+  --accent-dim:            hsl(var(--accent-hue) var(--accent-sat) 63.5% / .08);   /* plus léger qu'en sombre : il porte du texte accent */
   --ok:                    #267a4e;
   --err:                   #c42828;
   --err-soft:              #b04a4a;              /* label d'ack en échec — adouci (cf. base.css) */
@@ -69,7 +69,7 @@ html[data-theme="light"] {
   --callout-warning:       #9a6700;
   --callout-caution:       #d1242f;
   --ctx-cache:             #2c7fa6;              /* barre cache KV — assombri pour le fond clair */
-  --pending:               #96690b;              /* attente d'autorisation (fond clair) */
+  --pending:               #8f6409;              /* attente d'autorisation (fond clair) */
   --ctx-warn:              #9a5f08;              /* compteur — approche limite (fond clair) */
   --ctx-warn-bd:           rgba(154,95,8,.38);   /* bordure warn (fond clair, un peu plus dense) */
   --ctx-warn-dim:          rgba(154,95,8,.12);   /* fond warn (fond clair) */
@@ -81,8 +81,8 @@ html[data-theme="light"] {
   --topbar-bg:             hsl(var(--hue) var(--sat-bg) var(--l-bg) / .88);
   --scrollbar-thumb-hover: rgba(0,0,0,.30);
   --table-stripe:          rgba(0,0,0,.04);
-  --code-head-bg:          hsl(var(--hue) 37% 84.5%);
-  --code-inline-color:     hsl(var(--code-hue) 84.9% 41.6%);
+  --code-head-bg:          var(--surface-3);
+  --code-inline-color:     var(--accent-2);
   --brand:                 #e05f1c;   /* identité de marque, hors palette (cf. base.css) */
   --float-shadow:          0 8px 24px rgba(0,0,0,.18);   /* ombre des flottants (toasts), allégée comme .model-menu */
   /* Avertissement de toast : plus saturé que --pending clair (#96690b), jugé
@@ -94,55 +94,38 @@ html[data-theme="light"] {
   --search-hit-l:          68%;
 }
 
-/* Sidebar en clair : ses paliers sont plus resserrés que ceux du sombre, et s1
-   (90 %) ne se détachait pas du fond (92,7 %). La colonne est donc descendue
-   d'un cran — mais assombrir son fond seul aurait écrasé ce qui se pose DESSUS :
-   .new-btn, le sélecteur d'Espace et le survol d'une conversation lisent
-   --surface-2, qui serait devenu invisible. C'est toute l'échelle qui descend,
-   redéfinie POUR le sous-arbre .sidebar : les règles de sidebar.css gardent
-   leurs tokens, et l'écart relatif entre elles est préservé. Les paliers 2/3/4
-   ne remontent pas jusqu'à leur valeur globale, sinon le survol d'une conv
-   sauterait par-dessus le fond de la zone de conversation.
-   Sombre : rien à faire, --sidebar-bg y vaut --surface (écart déjà suffisant).
-   Le popover d'Espaces (.space-menu) est dans ce sous-arbre et suit — voulu :
-   il est ancré dans la colonne. Le .model-menu du composer, lui, est dehors. */
-html[data-theme="light"] .sidebar {
-  --sidebar-bg: hsl(var(--hue) var(--sat-s1) 87.2%);
-  --surface:    var(--sidebar-bg);
-  --surface-2:  hsl(var(--hue) var(--sat-s2) 83.4%);
-  --surface-3:  hsl(var(--hue) var(--sat-s3) 79.2%);
-  --surface-4:  hsl(var(--hue) var(--sat-s4) 75%);
-  --border:     hsl(var(--hue) var(--sat-bd) 73.5%);
-  --border-2:   hsl(var(--hue) var(--sat-bd2) 68%);
-}
-
 /* Pendant CLAIR de chaque palette : seules la teinte et les accents changent. */
 html[data-theme="light"][data-palette="encre"] {
-  --hue:        215;
-  --accent:     #2064cb;
-  --accent-2:   #1656b6;
+  --hue:        222;
+  --sat-bg:     30%;
+  --sat-s1:     26%;
+  --sat-s2:     24%;
+  --sat-s3:     22%;
+  --sat-s4:     20%;
+  --accent-ink: #fff;                    /* à redire ici : le bloc sombre de la palette bat html[data-theme] */
+  --accent:     #1f61c5;
+  --accent-2:   #1753b0;
   --accent-hue: 216;
   --accent-sat: 73%;
-  --code-hue:   216;
 }
 html[data-theme="light"][data-palette="foret"] {
-  --hue:        88;
-  --accent:     #1f8a5f;
-  --accent-2:   #177a52;
+  --hue:        160;
+  --accent-ink: #fff;
+  --accent:     #16764f;
+  --accent-2:   #105f3f;
   --accent-hue: 156;
   --accent-sat: 63.3%;
-  --code-hue:   156;
 }
 html[data-theme="light"] .model-menu   { box-shadow: 0 8px 24px rgba(0,0,0,.18); }
 
 /* Prism token overrides — thème clair */
 html[data-theme="light"] code[class*="language-"],
-html[data-theme="light"] pre[class*="language-"]          { color: #2c2720; }
+html[data-theme="light"] pre[class*="language-"]          { color: #23272f; }
 html[data-theme="light"] .token.comment,
 html[data-theme="light"] .token.prolog,
 html[data-theme="light"] .token.doctype,
-html[data-theme="light"] .token.cdata                     { color: #8a8272; font-style: italic; }
-html[data-theme="light"] .token.punctuation               { color: #5a5248; }
+html[data-theme="light"] .token.cdata                     { color: #667080; font-style: italic; }
+html[data-theme="light"] .token.punctuation               { color: #4d5561; }
 html[data-theme="light"] .token.namespace                 { opacity: .75; }
 html[data-theme="light"] .token.property,
 html[data-theme="light"] .token.constant,

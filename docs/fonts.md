@@ -92,7 +92,7 @@ contexte**. Une famille candidate doit donc :
 ## Câblage
 
 - `settings.fonts` (défaut `'graphite'`), persistée immédiatement par
-  `selectFonts` — modèle `selectTheme`, donc **exclue de `settingsFormDirty`**.
+  `selectFonts` — modèle `selectTheme`.
 - Multi-onglets : `saveSettings` diffuse les clés modifiées
   (`settings-updated`, piège 24) ; `main.js` ré-applique via la paire
   `applyFonts` + `setFontsUI` — rendu ET segments du drawer (cf.

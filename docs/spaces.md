@@ -17,11 +17,13 @@ décisions reprises ici) :
 
 ## Schéma (voir `docs/storage.md` pour le détail complet)
 
-- `miaou-spaces` : `[{ id, name, description?, createdAt }]`. `description`
-  (texte libre) est **ajoutée après** le prompt système utilisateur global —
+- `miaou-spaces` : `[{ id, name, description?, hue, fresh?, createdAt }]`. `description`
+  (texte libre, « Instructions » dans l'interface) est **ajoutée après** le prompt système utilisateur global —
   ce n'est PAS un system prompt de substitution.
 - `includeUserPrompt` (booléen, absent = `true`) : l'Espace inclut-il le
-  prompt système utilisateur des Paramètres ? Cf. § dédié plus bas.
+  prompt système utilisateur des Réglages ? Cf. § dédié plus bas.
+- `hue` (teinte de la vignette) et `fresh` (créé, jamais touché) : cf.
+  `docs/space-page.md`.
 - `miaou-active-space` : string brute, id du Space actif.
 - Conversations : `spaceId?` (absent = `DEFAULT_SPACE_ID`).
 - Souvenirs (`miaou-memories`) : `scope?` (`'profile'` ou un `spaceId`, absent
@@ -80,11 +82,11 @@ branchés avec l'herméticité :
   décorum : sans lui le bloc ne dit plus de quel Espace il parle.
 
 **Inclusion du prompt système utilisateur, par Espace.** Par défaut chaque
-Espace reçoit le prompt utilisateur des Paramètres (part `user`) ; un Espace
+Espace reçoit le prompt utilisateur des Réglages (part `user`) ; un Espace
 peut s'en passer (`includeUserPrompt: false`, interrupteur de l'écran Espace).
 Prédicat UNIQUE `spaceIncludesUserPrompt(space)` (storage.js, pur), lu par
 `systemMessageParts` (sur le MÊME `space` que le bloc Espace), l'écran Espace et
-la mention des Paramètres (`spacesExcludingUserPrompt` → `userPromptSpacesHint`,
+la mention des Réglages (`spacesExcludingUserPrompt` → `userPromptSpacesHint`,
 sous le champ du prompt) — jamais `space.includeUserPrompt` relu à côté, qui
 oublierait le défaut (champ absent sur les Espaces antérieurs) ou l'exception.
 **Le default Space l'inclut toujours** : interrupteur coché, figé, ligne grisée
@@ -136,15 +138,14 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
 
 ## UI
 
-- **Sélecteur de Space** (`#space-select`, tête de sidebar, au-dessus de la
-  recherche) : bouton pilule (`toggleSpaceMenu`) + menu `.model-menu`
+- **Carte de l'Espace** (`#space-select`, tête de sidebar, au-dessus de la
+  recherche) : deux gestes, changer d'Espace, et dessous ouvrir sa page
+  (`#space-open`, `openSpacePage`). Le changer : bouton (`toggleSpaceMenu`) + menu `.model-menu`
   générique (`renderSpaceMenu`, ui.js) — même mécanique que le sélecteur de
   modèle du composer, **pas de `<select>` natif** (règle projet). Chaque ligne
-  affiche le nom du Space ; clic sur le nom ou le check → `pickSpace(id)` ;
-  crayon (`.space-opt-edit`) → `openSpaceScreen(id)` sans changer de Space
-  actif. Ligne finale « + Nouvel espace » → `createSpaceAndOpen()` (génère un
-  id, crée le Space nommé « Nouvel espace », ouvre son écran pour saisie
-  immédiate du vrai nom).
+  affiche la vignette, le nom et ce que contient le Space ; clic →
+  `pickSpace(id)`. Ligne finale « + Nouvel espace » → `createSpaceAndOpen()`
+  (`docs/space-page.md`).
 - **Switch de Space** (`pickSpace`, ui.js) : no-op si déjà actif ; sinon fige
   `currentConvId` avant de le perdre (comme `newConversation`/`selectConv`),
   `activeSpaceId` + persistance (`setActiveSpaceId`), `resetToEmpty()` (fil +
@@ -156,63 +157,36 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
   `.app.booted:not(.sidebar-open)`), **masqué en plus** par `[hidden]` posé
   côté JS (`syncSpaceUI`) quand `activeSpaceId === DEFAULT_SPACE_ID` — deux
   conditions indépendantes qui se cumulent, ne pas les confondre.
-- **Écran Space** (`#space-drawer`, pattern sous-drawer MCP, seul drawer ouvert
-  à GAUCHE — `.drawer-left`, il naît du sélecteur dans la sidebar) : `openSpaceScreen(id)`
-  peuple nom/description, désactive le champ nom et masque le bouton
-  suppression si `id === DEFAULT_SPACE_ID` (non renommable-nom-vide, non
-  supprimable). **Depuis le passage aux onglets sidebar (ci-dessous), le
-  drawer ne porte plus que nom/description/suppression** — souvenirs et
-  fichiers en ont été retirés (ne s'y rendent plus à l'ouverture).
-  `onSaveSpaceScreen()` valide un nom non vide (sauf default, dont le
-  nom est laissé intact si le champ est vidé par erreur) et persiste via
-  `upsertSpace`. **Suppression d'un Space** (`onDeleteSpaceScreen`) : arm-then-run
-  (`armThenRun`, même pattern que la poubelle sidebar) avec le libellé du
-  bouton portant les comptes (« Supprimer (N conv., M souvenirs) ») ; la
-  confirmation exécute la cascade = boucle `deleteConv` sur chaque conversation
-  du Space (cascade IDB attachments déjà gérée par `deleteConv`) + `forgetMemory`
-  sur chaque souvenir scopé (hard delete, pas de tombstone : le Space entier
-  disparaît) + `deleteSpaceEntry`. Si le Space supprimé était l'actif, bascule
-  immédiatement vers le default Space (`resetToEmpty` + persistance). Profile
-  intact dans tous les cas — jamais touché par cette cascade.
-- **Onglets sidebar « Conversations / Fichiers / Souvenirs »** (`#space-tabs`,
-  sous le sélecteur de Space, `selectSpaceTab(tab)` ui.js) : remplacent
-  l'ancien emplacement drawer pour la gestion courante des fichiers/souvenirs
-  d'un Space — swap complet d'une zone unique (`#conv-list` /
-  `#space-files-panel` / `#space-memory-panel`), pas trois zones de scroll
-  indépendantes. Conversations reste seul onglet à porter `#sidebar-search`
-  (masquée sur les deux autres) et le mode déplacement (`exitMoveModeIfActive()`
-  appelé en quittant l'onglet Conversations). L'onglet actif retombe sur
-  Conversations à chaque changement de Space actif (`resetSpaceTab()`, appelé
-  depuis `pickSpace`/`followSpace`) — jamais de bibliothèque affichée « en
-  retard » sur le Space qu'on vient de quitter. Les rendus (`renderSpaceFilesList`,
-  `renderMemoryList('space-memory-list', activeSpaceId)`) sont déclenchés à
-  la sélection de l'onglet, pas à l'ouverture du drawer.
+- **Page de l'Espace** : fichiers, souvenirs, résumés, instructions, réglages et
+  suppression, cf. `docs/space-page.md`. La bibliothèque se lit aussi à côté d'un
+  fil, dans le volet (`docs/dock.md`). La suppression emporte les conversations
+  (`deleteConv`, pièces jointes comprises), les souvenirs scopés (`forgetMemory`,
+  pas de tombstone : l'Espace entier disparaît), les fichiers et leurs versions,
+  puis ramène à Général. Le profil n'est jamais touché.
 - **Liste mémoire paramétrée** (`renderMemoryList(containerId, scope)`,
-  ui.js) : un seul jeu de fonctions pour le drawer réglages (profile,
-  `containerId` et `scope` par défaut) et l'onglet Souvenirs sidebar (`scope` =
-  id du Space actif). L'input d'ajout est namespacé par conteneur
+  ui.js) : un seul jeu de fonctions pour les Réglages (profile,
+  `containerId` et `scope` par défaut) et l'onglet Souvenirs de la page de
+  l'Espace (`scope` = id du Space actif). L'input d'ajout est namespacé par conteneur
   (`mem-add-input-<containerId>`) ; les ids par entrée restent globaux (id de
   souvenir unique). **Promotion Space → profile** (`promoteMemoryEntry`,
   bouton visible uniquement quand `scope !== 'profile'`) : réécrit `scope` en
   place, pas de nouvelle entrée. **Démotion volontairement absente en v1** —
-  non-goal, à revalider explicitement si demandée plus tard. CRUD (ajout,
-  suppression, oubli, restauration) rafraîchit en plus le libellé du bouton
-  de suppression du drawer Space si celui-ci est ouvert sur le même Space
-  (`_spaceScreenId === scope` → `syncSpaceDeleteLabel`), pour ne pas afficher
-  un compte périmé si les deux surfaces sont ouvertes en même temps.
+  non-goal, à revalider explicitement si demandée plus tard. Chaque écriture
+  rafraîchit aussi les comptes de l'Espace (`syncSpaceCounts`).
 - **Rafraîchissement au point d'écriture** : `persistMemories` (storage.js)
   appelle `refreshVisibleMemoryLists` (ui.js), qui re-rend les deux listes
-  déjà rendues et resynchronise le libellé de suppression du drawer Space —
+  déjà rendues et les comptes de l'Espace —
   quel que soit l'écrivain, outils `memory__*` du modèle compris (sans DOM,
   ils n'avaient personne pour le faire : la liste ouverte à côté du fil
   gardait l'ancien contenu). Une liste en cours de saisie (focus dedans,
   édition ouverte, brouillon d'ajout) est laissée telle quelle ; le geste qui
   conclut la saisie re-rend de toute façon. Vérifié de bout en bout, appel
   par un modèle stubé compris, par `verify-memory-update.mjs`.
-- **Drawer réglages « Souvenirs »** devient l'onglet **Profil** (libellé
-  renommé côté HTML et bouton d'ouverture) : gère exclusivement le scope
+- **Réglages › Mémoire** : gère exclusivement le scope
   `'profile'` (appel `renderMemoryList()` sans argument = défaut) — pas de
   liste mixte, pas de badge de scope à afficher.
+  « Par espace », dessous, compte ceux de chaque Space et mène à sa page
+  (`renderMemorySpaces`).
 - **Création de conversation** : `ensureConversation()` (main.js) stampe
   `spaceId: activeSpaceId` au moment de la création (point unique).
 - **Déplacement de conversation entre Spaces (brief Cter, livré)** :
@@ -267,24 +241,20 @@ ephémères — restent inchangées) : la bibliothèque est le chemin persistant
   clé localStorage), discriminant `kind:'library'` + `spaceId`, index `by_space`
   (IDB v3). Détail complet : `docs/storage.md`.
 - **Ingestion** — trois chemins :
-  1. **Upload direct** depuis l'onglet sidebar « Fichiers » (`ingestLibraryFile`,
+  1. **Upload direct** depuis le panneau de la bibliothèque (`ingestLibraryFile`,
      main.js) — mêmes caps que les pièces jointes (image 1536px q0.85, texte
      sous `ATTACHMENT_TEXT_MAX_BYTES` inline, binaire tel quel — le seuil est
      lu depuis la constante, jamais recopié : c'est une borne de contexte, pas
-     de stockage, et il a déjà bougé). Cible `activeSpaceId` (pas
-     `_spaceScreenId` — indépendant du drawer, cf. section UI ci-dessus).
-     **Deux gestes, un seul chemin** : le bouton « Ajouter un fichier »
+     de stockage, et il a déjà bougé). Cible `activeSpaceId`.
+     **Deux gestes, un seul chemin** : le bouton « Ajouter »
      (`<input type=file>` masqué) et le **drag&drop sur le panneau**
      (`#space-files-panel`, `onSpaceFilesDrop`) convergent tous deux vers
      `ingestLibraryFiles` (ui.js) — ingestion séquentielle, re-render, puis
-     déclenchement d'une description par fichier. La restriction « seulement en mode
-     bibliothèque » est **structurelle** : le panneau porte `hidden` sur les
-     deux autres onglets et ne reçoit alors aucun événement de drag, donc rien
-     à resynchroniser depuis `selectSpaceTab`. Pas de filtre de type au drop
-     (contrairement au drawer skills, restreint au `.md`) : le tri par caps est
+     déclenchement d'une description par fichier. Le dépôt d'une pièce jointe, sur la
+     colonne, s'efface au-dessus du panneau et du volet (`docs/dock.md`). Pas de filtre de type au drop
+     (contrairement à la page Skills, restreinte au `.md`) : le tri par caps est
      celui d'`ingestLibraryFile`. Retour visuel `.dragover` sur
-     `.space-side-panel` (sidebar.css), même vocabulaire que `.main.dragover`
-     et `.drawer.dragover`.
+     `.space-files-panel` (space-page.css), même vocabulaire que `.main.dragover`.
   2. **Promotion utilisateur** : action « Ajouter à la bibliothèque de
      l'espace » sur un attachment de message déjà envoyé (chip, `.att-promote`,
      `promoteAttachmentToLibrary`, ui.js) — copie immédiate, pas de gate (déjà
@@ -530,8 +500,8 @@ aide à la décision de lecture).
     sans le paramètre — le rejeu redoublerait l'attente (deux timeouts pleins)
     en retirant justement le no-think sur un backend déjà trop lent.
 - **Réglage** : `describeFiles` (storage.js `DEFAULT_SETTINGS`, **défaut
-  `true`**, décidé), case dans le drawer réglages (« Descriptions de
-  fichiers »), rejoint `settingsFormDirty`. **Pas de model picker** (décidé) :
+  `true`**, décidé), case dans Réglages › Outils (« Décrire les
+  fichiers ajoutés »). **Pas de model picker** (décidé) :
   la génération de description utilise le modèle de chat actif — `activeModel()`,
   donc l'override du composer s'il y en a un (cf. ci-dessus ; c'était
   `activeApiConfig().model` jusqu'au correctif V-9). Le coût de contention
@@ -544,9 +514,9 @@ aide à la décision de lecture).
   l'oublierait en silence. Deux gardes portées par le helper, non redondantes :
   le Space (le panneau ne montre que `activeSpaceId`, or une génération d'agent
   ou d'une conversation d'un autre Space promeut dans le SIEN — piège 18), et
-  `#space-files-panel.hidden` (un autre onglet actif ⇒ rien à faire,
-  `selectSpaceTab` re-rendra à l'ouverture). Le scrolleur est le panneau entier
-  (`.space-side-panel`, `overflow-y: auto`), pas `.mem-list`. Le même helper est
+  `libraryShown()` (ni sur la page de l'Espace, ni dans le volet ⇒ rien à faire,
+  l'ouverture re-rendra). Le défilement est celui de `libraryScroller()` : la
+  colonne sur la page, le volet sinon. Le même helper est
   appelé à la **réception** d'un `resources-updated` portant un `spaceId`
   (cf. `docs/multitab-sync.md`) : un onglet voisin ouvert sur la bibliothèque du
   même Space se met à jour.
@@ -570,12 +540,12 @@ aide à la décision de lecture).
   première seulement, toutes signalées. Un rafraîchissement **différé** pendant
   une saisie de nom (`_libraryRefreshDeferred`) garde la détection des
   arrivants (le DOM d'avant est resté) mais abandonne ses `followIds`.
-- **Vue : tri et densité** (`libraryView`) : barre au-dessus des cartes, masquée
-  sur bibliothèque vide. Tri par nom, date de dépôt ou taille, segmented
+- **Vue : filtre, tri et densité** (`libraryView`) : barre au-dessus des cartes,
+  réduite à « Ajouter » sur bibliothèque vide. Le filtre (`applyLibraryFilter`,
+  nom et description, non persisté) masque des cartes qui restent dans le DOM. Tri par nom, date de dépôt ou taille, segmented
   control de forme discrète (segments bordés fusionnés, `.library-sort-btn`,
-  actif NEUTRE — dans la sidebar, l'accent plein est réservé à l'onglet
-  d'espace actif, « vous êtes ici » ; le contraste franc du `.seg-group` aussi,
-  la navigation que cette barre prolonge) où le critère actif inverse son sens
+  actif NEUTRE — l'accent dit où l'on est, un critère de tri n'est pas un
+  lieu) où le critère actif inverse son sens
   au clic ;
   égalités départagées par `createdAt` puis `id` croissants
   (`sortLibraryEntries`, pur, resources.js — collateur `Intl` français injecté

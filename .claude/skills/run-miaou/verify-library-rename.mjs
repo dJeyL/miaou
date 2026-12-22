@@ -120,14 +120,10 @@ const readStore = (id) => page.evaluate((id) => new Promise((resolve, reject) =>
   req.onerror = (e) => reject(e.target.error);
 }), id);
 
-// La sidebar doit être OUVERTE : repliée, le panneau « Fichiers » est hors
-// viewport et `page.click` sur une carte tourne en rond jusqu'au timeout
-// (`#messages` intercepte le pointeur) — sans une seule assertion rouge pour
-// le dire. L'onglet lui-même se déclenche par l'API DOM du bouton, ce qui
-// exerce quand même son `onclick` réel (selectSpaceTab).
+// La bibliothèque est sur la page de l'Espace, onglet « Fichiers ».
 const openFilesTab = async () => {
   await page.evaluate(() => {
-    if (!document.querySelector('.app').classList.contains('sidebar-open')) toggleSidebar();
+    openSpacePage();
     document.getElementById('space-tab-files').click();
   });
   await page.waitForTimeout(500);   // renderSpaceFilesList est async (IDB)

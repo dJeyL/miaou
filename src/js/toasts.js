@@ -18,6 +18,7 @@
 //   agents    — ICON_AGENT (acks.js), le robot du bandeau d'agent
 //   clipboard — le glyphe des boutons « Copier » (ui.js)
 //   export    — le glyphe du bouton d'export de conversation (index.html)
+//   settings  — la roue dentée du bouton des Réglages (index.html)
 //   files     — l'onglet « Fichiers » de la sidebar (index.html)
 //   summary   — la bulle du bandeau de résumés liés (index.html)
 //   update    — les flèches du bouton « Reconnecter » d'une carte MCP (ui.js)
@@ -32,6 +33,7 @@ const TOAST_GLYPHS = {
   files:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
   summary:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
   update:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
+  settings:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
 };
 
 const TOAST_CLOSE_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>';
@@ -209,28 +211,27 @@ function removeToastNode(key, animate) {
 // ── Placement (D7, S7) ────────────────────────────────────────────────────────
 // Mesuré à chaque changement de mise en page qui peut le déplacer : fenêtre
 // redimensionnée, zone composer qui change de taille (sidebar ouverte ou
-// fermée, cran de colonne), drawer ouvert ou fermé. Rien n'est déduit d'un
+// fermée, cran de colonne), volet ouvert ou fermé. Rien n'est déduit d'un
 // breakpoint : la place à droite du composer dépend de la sidebar et de --col.
 function layoutToasts() {
   const host = document.getElementById('toasts');
   if (!host || host.hidden) return;
   const inset = 16;
   const toastW = host.offsetWidth || 300;
-  const input = document.querySelector('.composer .input-wrap');
-  const composer = document.querySelector('.composer');
+  // Sur l'accueil, la zone de saisie n'est pas au bas de la colonne : elle ne
+  // dit rien de la place, la pile va dans le coin.
+  const home = !!homeMode();
+  const input = home ? null : document.querySelector('.composer .input-wrap');
+  const composer = home ? null : document.querySelector('.composer');
   const inputRect = input && input.offsetParent !== null ? input.getBoundingClientRect() : null;
   const composerRect = composer ? composer.getBoundingClientRect() : null;
-  // Drawer ouvert : `.drawer.show`. offsetWidth ignore la translation d'entrée,
-  // donc la largeur est juste dès l'ouverture, transition en cours comprise.
-  let drawerW = 0;
-  document.querySelectorAll('.drawer.show').forEach(function(d) { drawerW = Math.max(drawerW, d.offsetWidth); });
   const p = toastPlacement({
     vw: window.innerWidth,
     vh: window.innerHeight,
     inputRight: inputRect ? inputRect.right : null,
     inputBottom: inputRect ? inputRect.bottom : null,
     composerTop: composerRect ? composerRect.top : null,
-    drawerW: drawerW,
+    dockW: dockInsetPx(),   // dock.js, qui rappelle cette fonction à chaque changement
     toastW: toastW,
     inset: inset,
   });
@@ -246,17 +247,6 @@ function wireToastLayout() {
   const composer = document.querySelector('.composer');
   if (composer && typeof ResizeObserver === 'function') {
     new ResizeObserver(function() { layoutToasts(); }).observe(composer);
-  }
-  // Ouverture/fermeture d'un drawer : la classe `show` bascule sur l'élément.
-  // Un observateur d'attribut plutôt qu'un appel dans chaque open*/close* : ils
-  // sont une dizaine, et un nouvel open* oublierait l'appel. Les drawers sont
-  // tous statiques dans index.html, observés une fois au premier toast : un
-  // drawer créé par script après ce moment ne serait PAS observé.
-  if (typeof MutationObserver === 'function') {
-    const mo = new MutationObserver(function() { layoutToasts(); });
-    document.querySelectorAll('.drawer').forEach(function(d) {
-      mo.observe(d, { attributes: true, attributeFilter: ['class'] });
-    });
   }
 }
 

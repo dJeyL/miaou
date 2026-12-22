@@ -1720,8 +1720,8 @@ formateurs, deux publics, et l'ack est une surface d'interface.
 
 Surface de **consultation** du détail d'un appel : arguments envoyés, résultat
 reçu, code exécuté, méta, et la ressource produite. Ouvert par une **loupe**
-(`.ack-inspect`, `ICON_INSPECT`) posée sur chaque ack éligible, dans un drawer
-`#inspect-drawer` (`.drawer-wide`, 620px).
+(`.ack-inspect`, `ICON_INSPECT`) posée sur chaque ack éligible, dans l'onglet
+« Appel » du volet (`#inspect-body`, `docs/dock.md`), dit « le drawer » plus bas.
 
 **Rien n'est collecté par ce lot.** `args`, `result`, `code`, `ts`, `server`,
 `intent` sont déjà persistés sur l'entrée par `ACK_COPY_FIELDS` — l'inspecteur
@@ -2005,9 +2005,8 @@ la whitelist retient — un champ qui n'y est pas n'est pas inspectable.
   illisible tant que Prism ne recolore pas, donc invisible sur `language-text`
   et vu seulement sur les langues colorisées — défaut effectivement observé et
   corrigé au lot.
-- **Enregistré dans `_drawerStack`** via `trackDrawer` (qui transmet les
-  arguments, donc `openToolInspector(entry)` garde sa signature) : sans quoi
-  Escape fermerait le drawer du dessous.
+- **Échap** ferme le volet, dont l'onglet n'est pas une surface à part
+  (`closeDock` remet `_inspectEntry` à null).
 
 Vérification : `.claude/skills/run-miaou/verify-tool-inspector.mjs` (45
 contrôles — poignée présente/absente, groupe compact et liste, alignement des

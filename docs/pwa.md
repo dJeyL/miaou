@@ -232,9 +232,9 @@ mieux).
 
 ## Installer, ou passer à la version servie (Réglages › Application)
 
-La catégorie « Application » des réglages varie selon le contexte ; son état est
+La page « Application » des Réglages varie selon le contexte ; son état est
 tranché par un pur, `installSurfaceState`, et posé par `syncInstallSurface`
-(pwa.js) à chaque ouverture des réglages et à chaque événement d'installation.
+(pwa.js) à chaque arrivée sur la page et à chaque événement d'installation.
 
 - **Page servie, invite disponible** : Chromium émet `beforeinstallprompt`,
   dont le comportement par défaut est empêché et l'événement gardé, pour être
@@ -252,11 +252,7 @@ tranché par un pur, `installSurfaceState`, et posé par `syncInstallSurface`
 - **file://** : MIAOU ne s'installe pas. Une ligne fixe rappelle que fichier et
   version servie ont chacun leur stockage, et renvoie à l'export/import complet.
 
-La même catégorie porte un second champ, « Serveurs MCP : mise à jour et
-redémarrage », qui ne dépend pas du mode de chargement : il dit l'état de
-chaque proxy qui publie l'extension `miaou/self-update` et propose sa mise à
-jour, et, pour chaque proxy qui publie `miaou/lifecycle`, si sa config a
-changé depuis son démarrage, avec un bouton « Redémarrer » sous superviseur
+La mise à jour et le redémarrage d'un proxy sont sur sa carte, page Serveurs MCP
 (`mcp-update.js`, cf. `docs/mcp.md`, points 22 et 24).
 
 **Sonde de la version servie depuis file://** (`probeServedApp`, au démarrage).

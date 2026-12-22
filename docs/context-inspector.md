@@ -161,7 +161,7 @@ séparée par un paragraphe et non par le `---` du join, donc une seule entrée
 calculé sur la constante de build, jamais reniflé) est reporté sur le
 manifeste : libellé « Identité MIAOU (+ complément) » et tooltip
 `CTX_EXPLAIN_IDENTITY_ADDENDUM` dans cet état. Le texte affiché sous « Prompt
-système racine » dans les Paramètres (`rootSystemPromptDisplay`) passe par le
+système racine » dans les Réglages (`rootSystemPromptDisplay`) passe par le
 même `identityPrompt`.
 
 **Règle générale : libellé et tooltip décrivent ce que le bloc porte DANS CET
@@ -396,11 +396,11 @@ nommé quand c'est lui qui décide.
   (`#ctx-counter-compact`, lot AE) au-delà de `CONTEXT_COMPACTION_HINT_RATIO` —
   un signal de FORME, délibérément pas une couleur, celles-ci étant prises par
   les deux seuils de saturation ci-dessus (cf. `docs/compaction.md`). Ouvre le
-  drawer au clic (`openContextInspector`).
+  volet au clic, et le referme (`toggleDock('ctx')`).
 - **`syncContextCounter()`** (ui.js) : recalcule le libellé depuis
   `effectiveContextManifest()` (= `_lastContextManifest` sinon simulation).
   Câblé à `openConversation`, `resetToEmpty` (donc `newConversation`,
-  `pickSpace`), `onSaveSettings`, à CHAQUE tour d'outils (`onToolAcks` dans
+  `pickSpace`), une bascule de réglage qui change l'envoi (`SETTING_TOGGLES`), à CHAQUE tour d'outils (`onToolAcks` dans
   `dispatchSend`, midTurn=true) et en fin de tour (`onFinal` dans
   `dispatchSend`, midTurn=false), et à chaque changement de l'outillage MCP
   (`syncContextAfterMcpChange`, appelée en sortie de `connectMcpServer` et par
@@ -412,7 +412,8 @@ nommé quand c'est lui qui décide.
   `_lastContextManifest` à `null` (le dernier envoi réel appartenait à
   l'ancienne conversation) — ce qui fait retomber le hint mi-échange aussi,
   puisqu'il n'est affiché que si `_lastContextManifest` est non-null.
-- **Drawer** (`#ctx-drawer`, pattern premier niveau) : en-tête indiquant
+- **Onglet Contexte du volet** (`#dock-ctx`, `docs/dock.md` ; dit « le drawer »
+  ailleurs dans ce document) : en-tête indiquant
   « dernier envoi réel » vs « simulation », barre empilée (`.ctx-bar`, un
   segment par entrée du manifeste, couleurs fixes `CTX_PALETTE` dans ui.js,
   échelle = fenêtre de contexte si connue sinon total courant), table
@@ -552,7 +553,7 @@ même valeur sans recalcul.
 - **Pilule** (`syncContextCounter`, ui.js) : `≈` retiré si `m.real`, gardé
   sinon. Occupation/`%`/classes warn-over inchangées (déjà calculées sur
   `m.totalTokens`, réel ou estimé indifféremment). Rafraîchit aussi le drawer
-  (`renderContextInspector()`) s'il est déjà ouvert (`#ctx-drawer.show`) —
+  (`renderContextInspector()`) s'il est déjà ouvert (`dockShown('ctx')`) —
   sinon son contenu restait figé sur l'état au moment de l'ouverture pendant
   toute une boucle d'outils ou un streaming, désynchronisé de la pilule qui,
   elle, se met à jour en continu.
@@ -633,7 +634,7 @@ Deux conditions d'affichage, et non plus une :
 ## Filtre du contexte (mode avancé)
 
 La commande de palette « Filtrer les sections du contexte (avancé) » — seul
-accès, sans touche ni réglage dans les Paramètres — ajoute une case à chaque
+accès, sans touche ni réglage dans les Réglages — ajoute une case à chaque
 ligne du tableau. Décocher retire la section de ce qui part. Module :
 `context-filter.js`.
 

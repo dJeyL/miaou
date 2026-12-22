@@ -26,16 +26,12 @@ await page.goto('file://' + distPath);
 // Composer textarea is always present once the app boots (#composer-text).
 await page.waitForSelector('#composer-text', { timeout: 10000 });
 
-// Open settings drawer to prove drawer/toggle wiring renders correctly —
-// this is the surface most often touched by skill/settings work.
+// Ouvre les Réglages, page « Outils » : la surface la plus souvent touchée, au
+// balisage imbriqué à la main (check-row / label-col), qui casse sans erreur.
 await page.click('button[onclick="openSettings()"]');
-await page.waitForSelector('#drawer.show', { timeout: 5000 });
-await page.waitForTimeout(300);   // let the translateX(100%) -> none transition settle
-// Dernier check-row du drawer : y scroller prouve que toute la colonne de
-// réglages s'est dépliée (c'est l'imbrication manuelle check-row/label-col qui
-// casse silencieusement, sans erreur console). L'ancienne cible
-// #set-confirm-skill-autouse a disparu du drawer — la confirmation est
-// désormais réglée par skill, dans le drawer Skills.
+await page.waitForSelector('#settings.show', { timeout: 5000 });
+await page.click('.set-nav-btn[data-page="outils"]');
+await page.waitForTimeout(300);   // fin du fondu d'ouverture
 await page.locator('#set-describe-files').scrollIntoViewIfNeeded();
 
 await page.screenshot({ path: outPath });

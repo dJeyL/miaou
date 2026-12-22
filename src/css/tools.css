@@ -382,11 +382,11 @@
 .mcp-question .mcp-q-check { display: flex; align-items: center; gap: 7px; color: var(--text); font-size: 12.5px; cursor: pointer; }
 .mcp-question .mcp-q-radios input,
 .mcp-question .mcp-q-check input { accent-color: var(--accent); margin: 0; }
-.mcp-question .mcp-q-hint { font-size: 11px; color: var(--text-3); }
+.mcp-question .mcp-q-hint { font-size: 11px; color: var(--text-2); }
 .mcp-question .mcp-q-error { font-size: 11.5px; color: var(--err-soft); }
 .mcp-question .mcp-q-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.mcp-question .mcp-q-why { font-size: 11px; color: var(--text-3); flex-basis: 100%; line-height: 1.45; }
-.mcp-question .mcp-q-fallback { font-size: 11px; color: var(--text-3); }
+.mcp-question .mcp-q-why { font-size: 11px; color: var(--text-2); flex-basis: 100%; line-height: 1.45; }
+.mcp-question .mcp-q-fallback { font-size: 11px; color: var(--text-2); }
 
 /* Question de MIAOU (ask_confirmation, AZ-0) : réponse libre derrière un lien,
    pli animé par la hauteur de grille (0fr → 1fr). Fermé, le pli est `inert`. */
@@ -439,7 +439,7 @@
 .mcp-question .lq-files .st-R { color: var(--pending); }
 .mcp-question .lq-commits { list-style: none; margin: 0; padding: 0; font-size: 12px; display: flex; flex-direction: column; gap: 2px; overflow-wrap: anywhere; }
 .mcp-question .lq-commits code { font-family: var(--mono); font-size: 11px; color: var(--accent); margin-right: 8px; }
-.mcp-question .lq-note { font-size: 11.5px; color: var(--text-3); }
+.mcp-question .lq-note { font-size: 11.5px; color: var(--text-2); }
 /* Avertissement (hooks, historique complet, arbre perdu, plafond) : ton
    « warning » des callouts, ni le rouge d'erreur ni celui du mode dangereux. */
 .mcp-question .lq-warn {
@@ -503,7 +503,7 @@
 }
 .mcp-question .lq-words button.on { color: var(--text); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
 .mcp-question .lq-words button:disabled { cursor: default; opacity: .55; }
-.mcp-question .lq-words-help { font-size: 11px; color: var(--text-3); margin-top: 4px; line-height: 1.45; }
+.mcp-question .lq-words-help { font-size: 11px; color: var(--text-2); margin-top: 4px; line-height: 1.45; }
 .mcp-question .lq-hints.lq-amber li { color: var(--callout-warning); }
 /* Commande sans bac à sable (AY-4, F3/F4) : l'avertissement de « Toujours »
    sous sa ligne, en ambre. */

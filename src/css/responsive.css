@@ -59,8 +59,18 @@
   /* poignée de redimensionnement inutile sur mobile */
   .sidebar-resizer { display: none; }
 
-  /* drawer paramètres plein écran */
-  .drawer { width: 100%; max-width: 100%; }
+  /* Topbar : le titre prend ce qui reste. Le logo suffit à la marque, l'activité
+     de fond et les serveurs MCP à voir se réduisent à leur témoin (libellé gardé
+     pour les lecteurs d'écran), le nom du modèle se tronque et cède la place :
+     Fichiers et Réglages ne sortent jamais de l'écran. */
+  .topbar { grid-template-columns: auto minmax(0, 1fr) minmax(0, auto); gap: 6px; padding: 0 8px; }
+  .topbar-brand-name, #bg-label { display: none; }
+  .topbar-mid { min-width: 0; max-width: 100%; overflow: hidden; }
+  .topbar-right { gap: 4px; min-width: 0; }
+  .topbar-right > * { flex-shrink: 0; }
+  .topbar-right > .model-pill { flex-shrink: 1; min-width: 24px; overflow: hidden; }
+  #auth-pending-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  #model-label { min-width: 0; max-width: 72px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
   /* inputs ≥16px pour éviter le zoom auto de Safari */
   #composer-text      { font-size: 16px; }

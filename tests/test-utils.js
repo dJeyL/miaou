@@ -5572,7 +5572,7 @@ describe('toastDurationMs — durées par niveau (D9)', function() {
 });
 
 describe('toastPlacement — D7 et S7', function() {
-  var base = { vw: 1700, vh: 900, inputRight: 1300, inputBottom: 860, composerTop: 760, drawerW: 0, toastW: 300, inset: 16 };
+  var base = { vw: 1700, vh: 900, inputRight: 1300, inputBottom: 860, composerTop: 760, dockW: 0, toastW: 300, inset: 16 };
   function m(o) { return Object.assign({}, base, o || {}); }
   it('place suffisante : collé au bord droit, bas aligné sur le champ', function() {
     expect(toastPlacement(m())).toEqual({ mode: 'composer', right: 16, bottom: 40 });
@@ -5587,14 +5587,15 @@ describe('toastPlacement — D7 et S7', function() {
   it('pas de composer mesurable : bord droit, en bas', function() {
     expect(toastPlacement(m({ inputRight: null, inputBottom: null, composerTop: null }))).toEqual({ mode: 'edge', right: 16, bottom: 16 });
   });
-  it('drawer ouvert avec la place à sa gauche : à gauche du drawer, MÊME hauteur que sans', function() {
-    expect(toastPlacement(m({ drawerW: 500 }))).toEqual({ mode: 'beside-drawer', right: 516, bottom: toastPlacement(m()).bottom });
-    expect(toastPlacement(m({ drawerW: 500, inputRight: 1500 })).bottom).toBe(toastPlacement(m({ inputRight: 1500 })).bottom);
+  it('volet ouvert : la pile se colle à son bord gauche, et se compare à ce qui reste du fil', function() {
+    // Le volet POUSSE le fil : le champ de saisie finit avant lui.
+    expect(toastPlacement(m({ dockW: 420, inputRight: 1000 }))).toEqual({ mode: 'edge', right: 436, bottom: 900 - 760 + 4 });
+    expect(toastPlacement(m({ dockW: 420, inputRight: 948 }))).toEqual({ mode: 'composer', right: 436, bottom: 40 });
   });
-  it('drawer ouvert sans la place (limite 332) : par-dessus, au bord droit, même hauteur', function() {
-    expect(toastPlacement(m({ vw: 952, drawerW: 620 })).mode).toBe('beside-drawer');
-    expect(toastPlacement(m({ vw: 951, drawerW: 620, inputRight: 800 })))
-      .toEqual({ mode: 'over-drawer', right: 16, bottom: toastPlacement(m({ vw: 951, inputRight: 800 })).bottom });
+  it('volet sans la place à sa gauche (limite 332) : par-dessus, au bord droit', function() {
+    expect(toastPlacement(m({ vw: 752, dockW: 420, inputRight: 330 })).mode).toBe('edge');
+    expect(toastPlacement(m({ vw: 751, dockW: 420, inputRight: 330 })).right).toBe(16);
+    expect(toastPlacement(m({ vw: 751, dockW: 420, inputRight: 330 })).mode).toBe('over-dock');
   });
 });
 

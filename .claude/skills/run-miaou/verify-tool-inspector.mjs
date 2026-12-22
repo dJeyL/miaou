@@ -6,7 +6,7 @@
 //   - elle est accessible sur un ack INTERMÉDIAIRE d'un enchaînement, y compris
 //     quand le groupe est COMPACT (nœuds détachés, WeakMap) — le besoin qui a
 //     motivé le lot ;
-//   - le drawer s'ouvre sur le bon appel, en .drawer-wide, volets empilés ;
+//   - le volet ancré s'ouvre sur le bon appel, volets empilés ;
 //   - le code js__eval sort en JavaScript colorisé, pas en string JSON ;
 //   - un argument multiligne passe en bloc, pas en valeur inline ;
 //   - Escape ferme bien CE drawer (registration dans _drawerStack) ;
@@ -44,6 +44,7 @@ await page.waitForSelector('#composer-text', { timeout: 10000 });
 // LEGACY (sans args/result/code) qui ne doit PAS porter de poignée.
 await page.evaluate(() => {
   document.getElementById('thread').innerHTML = '';
+  syncHome();   // fil écrit à la main : quitter la mise en page de l'accueil
   const w = startAssistantMessage('test-model');
   placeToolAck(w, {
     id: 'a1', role: 'tool-ack', kind: 'mcp_call', server: 'splunk',
@@ -144,7 +145,7 @@ await page.evaluate(() => {
 await page.waitForTimeout(450);
 
 const opened = await page.evaluate(() => {
-  const d = document.getElementById('inspect-drawer');
+  const d = document.getElementById('dock');
   const body = document.getElementById('inspect-body');
   const crumb = body.querySelector('.inspect-crumb');
   const titles = Array.from(body.querySelectorAll('.inspect-section-title')).map(t => t.textContent);
@@ -152,8 +153,9 @@ const opened = await page.evaluate(() => {
   const threadFont = parseFloat(getComputedStyle(document.querySelector('#thread .msg')).fontSize);
   return {
     shown: d.classList.contains('show'),
-    wide: d.classList.contains('drawer-wide'),
+    tab: dockShown('call'),
     width: Math.round(d.getBoundingClientRect().width),
+    aimed: _dockW,
     crumb: crumb ? crumb.textContent : '',
     chevrons: crumb ? crumb.querySelectorAll('.ack-sep').length : 0,
     titles,
@@ -174,8 +176,7 @@ const opened = await page.evaluate(() => {
     })(),
   };
 });
-check('le drawer s\'ouvre', opened.shown);
-check('drawer large (.drawer-wide, 620px comme Skills/Outils)', opened.wide && opened.width === 620);
+check('le volet s\'ouvre, sur l\'onglet « Appel », à sa largeur', opened.shown && opened.tab && opened.width === opened.aimed, opened);
 check('breadcrumb à chevrons du nom d\'outil', opened.chevrons === 1 && opened.crumb.includes('splunk'));
 check('volets Requête / Réponse / Méta présents', ['Requête', 'Réponse', 'Méta'].every(t => opened.titles.includes(t)));
 check('volets EMPILÉS verticalement (pas des onglets)', opened.stacked);
@@ -232,7 +233,7 @@ await page.screenshot({ path: path.join(outDir, '03-drawer-mcp.png') });
 await page.keyboard.press('Escape');
 await page.waitForTimeout(350);
 check('Escape ferme l\'inspecteur',
-  await page.evaluate(() => !document.getElementById('inspect-drawer').classList.contains('show')));
+  await page.evaluate(() => !dockShown('call')));
 
 // ── js__eval : le code en JavaScript colorisé, jamais en string JSON ─────────
 await page.evaluate(() => {
@@ -302,6 +303,7 @@ await page.evaluate(() => {
     size: 4096, class: 'binary', data: enc.encode('%PDF-1.4 fake').buffer };
 
   document.getElementById('thread').innerHTML = '';
+  syncHome();   // fil écrit à la main : quitter la mise en page de l'accueil
   const w = startAssistantMessage('test-model');
   [['res_json', 'resultat.json', 'application/json', 40],
    ['res_svg', 'schema.svg', 'image/svg+xml', 90],
@@ -367,6 +369,7 @@ await page.evaluate(() => {
     if (this.download) window.__dlNames.push(this.download); else orig.call(this);
   };
   document.getElementById('thread').innerHTML = '';
+  syncHome();   // fil écrit à la main : quitter la mise en page de l'accueil
   const w = startAssistantMessage('test-model');
   placeToolAck(w, { id: 'n1', role: 'tool-ack', kind: 'mcp_call', server: 'splunk',
     name: 'splunk__search', args: { query: 'index=main\n| stats count' },

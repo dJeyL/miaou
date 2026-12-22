@@ -454,15 +454,14 @@ try {
     check('I : texte au modèle : seul l\'utilisateur, jamais dans la conversation', /seul l'utilisateur/.test(t1) && /JAMAIS ce mot de passe dans la conversation/.test(t1), t1.slice(0, 200));
     await pi.locator('#thread .ack-secret-btn').click();
     const opened = await pi.waitForFunction(() => {
-      const d = document.getElementById('mcp-drawer');
-      return !!d && d.classList.contains('show') && !!document.querySelector('#mcp-list .mcp-secret-row form');
+      return settingsPageShown('mcp') && !!document.querySelector('#mcp-list .mcp-secret-row form');
     }, null, { timeout: 10000 }).then(() => true, () => false);
     check('I : le bouton ouvre la carte, formulaire présent', opened);
     await pi.locator('#mcp-list .mcp-secret-row input.volatile-secret-pw').fill(VALUE);
     await pi.locator('#mcp-list .mcp-secret-row input.volatile-secret-pw').press('Enter');
     await waitConsumer(pi, "c.verdict === 'accepted' && c.state === 'ready'", 'acceptation depuis la carte');
     check('I : acceptée depuis la carte, gardée en session', await pi.evaluate((v) => Object.keys(sessionStorage).some(k => k.indexOf('miaou-volatile-secret:') === 0 && JSON.parse(sessionStorage.getItem(k)).value === v), VALUE));
-    await pi.evaluate(() => closeMcpServers && closeMcpServers());
+    await pi.evaluate(() => closeSettings());
     await stopProxy();
     check('I : proxy redémarré', await startProxy());
     await pi.evaluate(() => { window.__secretCalls = []; });
@@ -586,14 +585,14 @@ try {
     const ficheFocus = await pi.waitForFunction((k) => {
       const a = document.activeElement;
       const row = a && a.closest('#mcp-list .mcp-secret-row');
-      return !document.getElementById('mcp-skill-drawer').classList.contains('show')
-        && document.getElementById('mcp-drawer').classList.contains('show')
+      return !settingsPageShown('mcp-skill')
+        && settingsPageShown('mcp')
         && !!a && a.classList.contains('volatile-secret-pw') && !!row && row.dataset.secretKey === k;
     }, KEY, { timeout: 5000 }).then(() => true, () => false);
     check('K1 : fiche : le bouton ferme la fiche et met le focus sur le champ de la clef de la carte', ficheFocus,
-      await pi.evaluate(() => ({ fiche: document.getElementById('mcp-skill-drawer').classList.contains('show'),
+      await pi.evaluate(() => ({ fiche: settingsPageShown('mcp-skill'),
         active: document.activeElement && (document.activeElement.className || document.activeElement.tagName) })));
-    await pi.evaluate(() => { closeMcpSkillViewer(); closeMcpServers(); });
+    await pi.evaluate(() => { closeSettings(); });
 
     // Lecture par le modèle : refusée, sans valeur à renvoyer.
     toolName = 'miaou__skills__read';
@@ -620,7 +619,7 @@ try {
     await pi.locator('#mcp-list .mcp-secret-row input.volatile-secret-pw').fill(VALUE_K);
     await pi.locator('#mcp-list .mcp-secret-row input.volatile-secret-pw').press('Enter');
     check('K2 : valeur acceptée depuis la carte', await waitConsumer(pi, "c.verdict === 'accepted' && c.state === 'ready'", 'acceptation K2'));
-    await pi.evaluate(() => closeMcpServers());
+    await pi.evaluate(() => closeSettings());
     await stopProxy();
     check('K2 : proxy redémarré', await startProxy());
     await pi.evaluate(() => { window.__secretCalls = []; window.__skillRpc = []; });
@@ -640,7 +639,7 @@ try {
     await pi.waitForSelector('#mcp-list .volatile-secret-forget', { timeout: 10000 });
     await pi.locator('#mcp-list .volatile-secret-forget').click();
     await waitConsumer(pi, "c.state === 'pending' && c.verdict === null", 'oubli K3');
-    await pi.evaluate(() => closeMcpServers());
+    await pi.evaluate(() => closeSettings());
     await stopProxy();
     check('K3 : prémisse : le cache existait avant d\'être vidé', existsSync(TOOLS_CACHE), TOOLS_CACHE);
     rmSync(TOOLS_CACHE, { force: true });

@@ -81,7 +81,8 @@ const waitHidden = () => page.waitForFunction(() => {
   return !el || !el.classList.contains('tip-shown');
 }, null, { timeout: 3000 }).then(() => true, () => false);
 // Zone neutre : bas du fil, sans porteur.
-const park = () => page.mouse.move(600, 450);
+// Sans infobulle dessous : ni la ligne des raccourcis, ni un porteur injecté.
+const park = () => page.mouse.move(600, 200);
 
 // Porteurs injectés. Boutons-icônes vides (pas de texte visible), donc la règle
 // ARIA doit leur donner un nom.
@@ -202,13 +203,13 @@ await page.evaluate(() => setTip(document.getElementById('vt-a'), 'Infobulle A')
 console.log('\nE. Échap consommé, frappe qui masque');
 // ════════════════════════════════════════════════════════════════════════════
 await page.evaluate(() => openSettings());
-await page.waitForSelector('#drawer.show');
+await page.waitForSelector('#settings.show');
 await page.waitForTimeout(300);
 await page.keyboard.press('Escape');
 await page.waitForTimeout(250);
-check('témoin : sans bulle, Échap ferme le drawer', !(await page.evaluate(() => document.getElementById('drawer').classList.contains('show'))));
+check('témoin : sans bulle, Échap ferme le drawer', !(await page.evaluate(() => document.getElementById('settings').classList.contains('show'))));
 await page.evaluate(() => openSettings());
-await page.waitForSelector('#drawer.show');
+await page.waitForSelector('#settings.show');
 await page.waitForTimeout(300);
 // Le fond du drawer recouvre la topbar : le porteur est posé DANS le drawer.
 await page.evaluate(() => {
@@ -216,7 +217,7 @@ await page.evaluate(() => {
   d.id = 'vt-drawer';
   d.type = 'button';
   d.style.cssText = 'width:28px;height:28px;';
-  const host = document.getElementById('drawer');
+  const host = document.getElementById('settings');
   host.insertBefore(d, host.firstChild);
   setTip(d, 'Dans le drawer');
 });
@@ -228,10 +229,10 @@ check('bulle affichée sur un porteur du drawer ouvert', await waitVisible('Dans
 await page.keyboard.press('Escape');
 await page.waitForTimeout(250);
 check('Échap : bulle fermée', !(await tip()).visible);
-check('Échap consommé : le drawer reste ouvert', await page.evaluate(() => document.getElementById('drawer').classList.contains('show')));
+check('Échap consommé : le drawer reste ouvert', await page.evaluate(() => document.getElementById('settings').classList.contains('show')));
 await page.keyboard.press('Escape');
 await page.waitForTimeout(250);
-check('second Échap (plus de bulle) : le drawer se ferme', !(await page.evaluate(() => document.getElementById('drawer').classList.contains('show'))));
+check('second Échap (plus de bulle) : le drawer se ferme', !(await page.evaluate(() => document.getElementById('settings').classList.contains('show'))));
 // Modale ouverte PENDANT qu'une bulle d'un élément de derrière est affichée
 // (pointeur resté dessus) : Échap ferme la bulle ET revient à la modale. Témoin :
 // bulle d'un porteur DANS la modale, Échap consommé, la modale reste.
@@ -338,7 +339,7 @@ await page.evaluate(() => {
   inner.id = 'vt-inner';
   inner.style.cssText = 'position:absolute;top:120px;left:40px;width:30px;height:30px;';
   sp.appendChild(inner);
-  m.appendChild(sp);
+  m.prepend(sp);   // au-dessus de l'écran d'accueil, qui prend toute la hauteur du fil
   m.scrollTop = 0;
   setTip(inner, 'Dans le fil');
 });

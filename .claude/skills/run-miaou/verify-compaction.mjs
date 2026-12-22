@@ -326,7 +326,7 @@ await page.evaluate(async () => {
 });
 
 await page.evaluate(() => openContextInspector());
-await page.waitForSelector('#ctx-drawer.show', { timeout: 5000 });
+await page.waitForSelector('#dock.show', { timeout: 5000 });
 await page.waitForTimeout(350);   // translateX(100%) → none
 
 const aff = await page.evaluate(() => {
@@ -475,7 +475,7 @@ await page.evaluate(() => {
   effectiveContextManifest = window.__origManifest;
   contextWindowFor = window.__origWin;
 });
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 await page.waitForTimeout(300);
 
 // ════════════════════════════════════════════════════════════════════════════
@@ -672,14 +672,14 @@ await page.evaluate(async () => {
   rerenderCurrentThread();
   openContextInspector();
 });
-await page.waitForSelector('#ctx-drawer.show');
+await page.waitForSelector('#dock.show');
 // Le drawer glisse en `translateX` (220ms) : `.show` est posé AVANT la fin de
 // la transition, donc il est encore hors viewport à cet instant (mesuré
 // x=1299 pour une fenêtre de 1280). Les assertions DOM n'en souffrent pas,
 // mais toute capture clippée sur ces coordonnées tombe hors image. On attend
 // l'état TERMINAL — la position — jamais un délai fixe, qui serait une course.
 await page.waitForFunction(() => {
-  const r = document.getElementById('ctx-drawer').getBoundingClientRect();
+  const r = document.getElementById('dock-ctx').getBoundingClientRect();
   return r.right <= window.innerWidth + 1;
 }, { timeout: 5000 });
 

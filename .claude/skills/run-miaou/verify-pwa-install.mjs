@@ -66,7 +66,7 @@ const toastShown = () => page.evaluate(() => {
 });
 async function openAppCategory() {
   await page.evaluate(() => openSettingsCategory('application'));
-  await page.waitForSelector('#drawer.show');
+  await page.waitForSelector('#settings.show');
   await page.waitForTimeout(500);
   return page.evaluate(() => ({
     hint: document.getElementById('install-hint').textContent,

@@ -244,7 +244,7 @@ function proxyRestartWarningText(cutPaths) {
     + parts.join(' ; ') + '.';
 }
 
-// Ce que dit Réglages › Application de la config d'un serveur. `startedLabel` :
+// Ce que dit Réglages › Serveurs MCP de la config d'un serveur. `startedLabel` :
 // l'heure du démarrage, déjà formatée par l'appelant (rien de l'Intl ici).
 // `updateRestarts` : une mise à jour qui redémarre le proxy est proposée — elle
 // prendra aussi la config modifiée.
@@ -449,7 +449,7 @@ function onProxyLifecycleServerConnected(server) {
 
 function _commitCount(n) { return n + (n > 1 ? ' commits' : ' commit'); }
 
-// Ce que dit Réglages › Application de l'état d'un serveur. `error` : la
+// Ce que dit Réglages › Serveurs MCP de l'état d'un serveur. `error` : la
 // dernière lecture a échoué (`status` alors null). Chaque état non nominal
 // porte sa cause en clair, puis la cause brute du proxy (`detail`) et la
 // commande à lancer (`remedy`) quand il en publie une.
@@ -634,23 +634,13 @@ function proxyUpdateToastKey(name) { return 'proxy-update:' + name; }
 function proxyLifecycleToastKey(name) { return 'proxy-lifecycle:' + name; }
 
 const _proxyLifecycleAnnounced = {};   // nom → signature de la config déjà annoncée en toast
-let _proxyRestartCardSig = '';
 
-// Point de passage après toute lecture ou tout geste : toasts, Application, et
-// cartes du drawer MCP — re-rendues seulement si leur bouton « Redémarrer »
-// change (une lecture cadencée qui ne change rien ne reconstruit rien).
+// Point de passage après toute lecture ou tout geste : toasts et bloc de la
+// carte du serveur (Réglages › Serveurs MCP).
 function syncProxyUpdateSurfaces() {
   syncProxyUpdateToasts();
   syncProxyLifecycleToasts();
   syncProxyUpdateSurface();
-  if (typeof document === 'undefined') return;
-  const sig = JSON.stringify(Object.keys(_proxyLifecycle).sort().map(n => {
-    const st = _proxyLifecycle[n].status;
-    return [n, !!(st && st.restartable), _proxyUpdateBusy[n] || ''];
-  }));
-  if (sig === _proxyRestartCardSig) return;
-  _proxyRestartCardSig = sig;
-  if (typeof renderMcpServersIfOpen === 'function') renderMcpServersIfOpen();
 }
 
 function syncProxyUpdateToasts() {
@@ -673,13 +663,13 @@ function syncProxyUpdateToasts() {
       text: proxyUpdateToastText(status, name, offering.length > 1),
       action: proxyUpdateApplicable(status)
         ? { label: 'Mettre à jour', run: function () { applyProxyUpdate(name); } }
-        : { label: 'Réglages › Application', run: function () { openSettingsCategory('application'); } } });
+        : proxyServerCardAction(name) });
   });
 }
 
 // Toast de config : une fois par modification (`proxyLifecycleSignature`),
 // persistant. `changed` : action « Redémarrer » sous superviseur, sinon vers
-// Réglages › Application ; `invalid` : erreur, sans action, cause gardée.
+// Réglages › Serveurs MCP ; `invalid` : erreur, sans action, cause gardée.
 function syncProxyLifecycleToasts() {
   const names = Object.keys(_proxyLifecycle);
   const offering = names.filter(n => {
@@ -703,7 +693,7 @@ function syncProxyLifecycleToasts() {
     if (!invalid) {
       opts.action = status.restartable
         ? { label: 'Redémarrer', run: function () { restartProxy(name); } }
-        : { label: 'Réglages › Application', run: function () { openSettingsCategory('application'); } };
+        : proxyServerCardAction(name);
     }
     showToast(opts);
   });
@@ -737,110 +727,87 @@ function _proxyButton(label, disabled, run) {
   return b;
 }
 
-// Réglages › Application : l'état durable, serveur par serveur — mise à jour
-// (miaou/self-update) et config (miaou/lifecycle), chacune si le serveur la
-// déclare. Rendu à chaque lecture et à chaque ouverture des réglages ; rien à
-// faire si le drawer n'a pas été construit (le conteneur manque).
-function syncProxyUpdateSurface() {
-  const list = typeof document !== 'undefined' && document.getElementById('proxy-update-list');
-  if (!list) return;
-  const names = [];
-  const add = n => { if (names.indexOf(n) < 0) names.push(n); };
-  proxyUpdateServers().forEach(s => add(s.name));
-  proxyLifecycleServers().forEach(s => add(s.name));
-  Object.keys(_proxyUpdates).forEach(add);
-  Object.keys(_proxyLifecycle).forEach(add);
-  list.textContent = '';
-  if (!names.length) {
-    const hint = document.createElement('span');
-    hint.className = 'hint';
-    hint.textContent = 'Aucun serveur MCP connecté ne propose de mise à jour ni de redémarrage à la demande (proxy MCP de miaou-mcp-servers ; la mise à jour demande son option self_update, le redémarrage son option lifecycle, active par défaut).';
-    list.appendChild(hint);
-    return;
-  }
-  names.forEach(name => {
-    const st = getMcpStatus(name);
-    const entry = _proxyUpdates[name] || null;
-    const status = entry && entry.status;
-    const lc = _proxyLifecycle[name] || null;
-    const lcStatus = lc && lc.status;
-    const hasUpdate = !!(entry || (st && st.updateDeclared));
-    const hasLifecycle = !!(lc || (st && st.lifecycleDeclared));
-    const busy = _proxyUpdateBusy[name] || '';
-    const row = document.createElement('div');
-    row.className = 'proxy-update-row';
-    row.setAttribute('data-server', name);
-    const line = (cls, t) => {
-      const el = document.createElement('span');
-      el.className = 'hint ' + cls;
-      el.textContent = t;
-      row.appendChild(el);
-    };
-    const head = names.length > 1 ? '« ' + name + ' » : ' : '';
-    if (busy === 'reboot') line('proxy-busy', head + 'Redémarrage du proxy en cours…');
-    else if (busy === 'apply') line('proxy-busy', head + 'Mise à jour en cours…');
-    else if (busy === 'restart') line('proxy-busy', head + 'Mise à jour appliquée, redémarrage du proxy en cours…');
-    else {
-      if (hasUpdate) {
-        line('proxy-update-state', head + (!entry ? 'Lecture de l\'état en cours…'
-          : proxyUpdateStateText(status, entry.error) + _proxyUpdateCheckedLabel(status && status.checkedAt)));
-      }
-      if (status && proxyUpdateAvailable(status) && status.update.subjects.length) {
-        const ul = document.createElement('ul');
-        ul.className = 'proxy-update-subjects';
-        status.update.subjects.forEach(subject => {
-          const li = document.createElement('li');
-          li.textContent = subject;
-          ul.appendChild(li);
-        });
-        const more = status.update.subjectsTotal - status.update.subjects.length;
-        if (more > 0) {
-          const li = document.createElement('li');
-          li.className = 'proxy-update-more';
-          li.textContent = 'et ' + _commitCount(more) + ' de plus';
-          ul.appendChild(li);
-        }
-        row.appendChild(ul);
-      }
-      if (hasLifecycle) {
-        const updateRestarts = !!(status && proxyUpdateAvailable(status) && status.update.kind !== 'miaou');
-        line('proxy-lifecycle-state', (hasUpdate ? '' : head) + (!lc ? 'Lecture de la configuration en cours…'
-          : proxyLifecycleStateText(lcStatus, lc.error, _proxyDateLabel(lcStatus && lcStatus.startedAt), updateRestarts)));
-      }
-    }
-    const btns = document.createElement('div');
-    btns.className = 'btn-row';
-    if (proxyUpdateApplicable(status)) btns.appendChild(_proxyButton('Mettre à jour', busy, function () { applyProxyUpdate(name); }));
-    // Toujours présent sous superviseur, config modifiée ou non : le
-    // redémarrage volontaire est un geste en soi.
-    if (lcStatus && lcStatus.restartable) {
-      const b = _proxyButton('Redémarrer', busy || lcStatus.restarting, function () { restartProxy(name); });
-      b.classList.add('proxy-restart-btn');
-      btns.appendChild(b);
-    }
-    btns.appendChild(_proxyButton('Vérifier maintenant', busy || !getMcpServer(name), function () { onProxyUpdateCheckNow(name); }));
-    row.appendChild(btns);
-    list.appendChild(row);
-  });
+// Bloc de la carte du serveur : l'état durable — mise à jour (miaou/self-update)
+// et config (miaou/lifecycle), chacune si le serveur la déclare. Rendu à la
+// construction de la carte (`buildMcpCard`), puis remplacé en place à chaque
+// lecture : une lecture cadencée ne reconstruit pas les cartes.
+function appendProxyUpdateSlot(parent, name) {
+  const slot = document.createElement('div');
+  slot.className = 'proxy-update-slot';
+  slot.dataset.server = name;
+  parent.appendChild(slot);
+  fillProxyUpdateSlot(slot, name);
 }
 
-// Bouton « Redémarrer » de la carte du serveur (drawer Serveurs MCP), appelé
-// par `buildMcpCard` : seulement si la carte déclare l'extension et que le
-// proxy est relançable par son superviseur.
-function appendProxyRestartButton(parent, name, liveStatus) {
-  if (!liveStatus || liveStatus.state !== 'ok' || !liveStatus.lifecycleDeclared) return;
-  const lc = proxyLifecycleEntry(name);
-  const st = lc && lc.status;
-  if (!st || !st.restartable) return;
+function syncProxyUpdateSurface() {
+  const list = typeof document !== 'undefined' && document.getElementById('mcp-list');
+  if (!list) return;
+  list.querySelectorAll('.proxy-update-slot').forEach(slot => fillProxyUpdateSlot(slot, slot.dataset.server));
+}
+
+function fillProxyUpdateSlot(slot, name) {
+  slot.textContent = '';
+  const st = getMcpStatus(name);
+  const entry = _proxyUpdates[name] || null;
+  const status = entry && entry.status;
+  const lc = _proxyLifecycle[name] || null;
+  const lcStatus = lc && lc.status;
+  const hasUpdate = !!(entry || (st && st.updateDeclared));
+  const hasLifecycle = !!(lc || (st && st.lifecycleDeclared));
+  if (!hasUpdate && !hasLifecycle) return;
   const busy = _proxyUpdateBusy[name] || '';
-  const b = document.createElement('button');
-  b.type = 'button';
-  b.className = 'drawer-btn mcp-restart';
-  b.textContent = busy === 'reboot' ? 'Redémarrage…' : 'Redémarrer';
-  b.disabled = !!busy || st.restarting;
-  setTip(b, 'Redémarrer le proxy MCP (il relit sa configuration)');
-  b.addEventListener('click', function () { restartProxy(name); });
-  parent.appendChild(b);
+  const row = document.createElement('div');
+  row.className = 'proxy-update-row';
+  const line = (cls, t) => {
+    const el = document.createElement('span');
+    el.className = 'hint ' + cls;
+    el.textContent = t;
+    row.appendChild(el);
+  };
+  if (busy === 'reboot') line('proxy-busy', 'Redémarrage du proxy en cours…');
+  else if (busy === 'apply') line('proxy-busy', 'Mise à jour en cours…');
+  else if (busy === 'restart') line('proxy-busy', 'Mise à jour appliquée, redémarrage du proxy en cours…');
+  else {
+    if (hasUpdate) {
+      line('proxy-update-state', (!entry ? 'Lecture de l\'état en cours…'
+        : proxyUpdateStateText(status, entry.error) + _proxyUpdateCheckedLabel(status && status.checkedAt)));
+    }
+    if (status && proxyUpdateAvailable(status) && status.update.subjects.length) {
+      const ul = document.createElement('ul');
+      ul.className = 'proxy-update-subjects';
+      status.update.subjects.forEach(subject => {
+        const li = document.createElement('li');
+        li.textContent = subject;
+        ul.appendChild(li);
+      });
+      const more = status.update.subjectsTotal - status.update.subjects.length;
+      if (more > 0) {
+        const li = document.createElement('li');
+        li.className = 'proxy-update-more';
+        li.textContent = 'et ' + _commitCount(more) + ' de plus';
+        ul.appendChild(li);
+      }
+      row.appendChild(ul);
+    }
+    if (hasLifecycle) {
+      const updateRestarts = !!(status && proxyUpdateAvailable(status) && status.update.kind !== 'miaou');
+      line('proxy-lifecycle-state', (!lc ? 'Lecture de la configuration en cours…'
+        : proxyLifecycleStateText(lcStatus, lc.error, _proxyDateLabel(lcStatus && lcStatus.startedAt), updateRestarts)));
+    }
+  }
+  const btns = document.createElement('div');
+  btns.className = 'btn-row';
+  if (proxyUpdateApplicable(status)) btns.appendChild(_proxyButton('Mettre à jour', busy, function () { applyProxyUpdate(name); }));
+  // Toujours présent sous superviseur, config modifiée ou non : le
+  // redémarrage volontaire est un geste en soi.
+  if (lcStatus && lcStatus.restartable) {
+    const b = _proxyButton('Redémarrer', busy || lcStatus.restarting, function () { restartProxy(name); });
+    b.classList.add('proxy-restart-btn');
+    btns.appendChild(b);
+  }
+  btns.appendChild(_proxyButton('Vérifier maintenant', busy || !getMcpServer(name), function () { onProxyUpdateCheckNow(name); }));
+  row.appendChild(btns);
+  slot.appendChild(row);
 }
 
 // « Vérifier maintenant » : force une sonde du dépôt (`refresh`, que le proxy

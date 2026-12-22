@@ -97,7 +97,7 @@ check('fixture : fichiers écrits en IDB', seeded === 4);
 
 const openFilesTab = async () => {
   await page.evaluate(() => {
-    if (!document.querySelector('.app').classList.contains('sidebar-open')) toggleSidebar();
+    openSpacePage();
     document.getElementById('space-tab-files').click();
   });
   await page.waitForFunction(() => document.querySelectorAll('#space-files-list .mem-item').length > 0, { timeout: 5000 });
@@ -248,7 +248,7 @@ await page.click('#library-sort-date');        // → décroissante
 await page.waitForFunction(() => document.querySelector('#library-sort-date .sort-dir').classList.contains('desc'));
 await page.waitForTimeout(150);
 const geomPre = await page.evaluate(() => {
-  const p = document.getElementById('space-files-panel');
+  const p = libraryScroller();
   p.scrollTop = p.scrollHeight;
   return { scrollTop: p.scrollTop, scrollHeight: p.scrollHeight, clientHeight: p.clientHeight };
 });
@@ -262,7 +262,7 @@ await page.waitForFunction(() => {
 }, { timeout: 5000 }).catch(() => {});
 await page.waitForTimeout(700);   // défilement smooth
 const geomE = await page.evaluate(() => {
-  const p = document.getElementById('space-files-panel').getBoundingClientRect();
+  const p = libraryScroller().getBoundingClientRect();
   const items = Array.from(document.querySelectorAll('#space-files-list .mem-item'));
   const first = items[0];
   const r = first.getBoundingClientRect();
@@ -304,7 +304,7 @@ check('F : témoin date — ordre inchangé après renommage', JSON.stringify(aw
 check('F : témoin date — rien n\'est signalé', await page.evaluate(() => !document.querySelector('#space-files-list .mem-item.is-target')));
 
 await clickSort('name');
-await page.evaluate(() => { document.getElementById('space-files-panel').scrollTop = 0; });
+await page.evaluate(() => { libraryScroller().scrollTop = 0; });
 const firstByName = (await order())[0];
 check('F : prémisse — Alpha.md en tête sous tri par nom', firstByName === 'lib-b', await order());
 await rename('lib-b', 'zzz.md');
@@ -314,7 +314,7 @@ await page.waitForFunction(() => {
 }, { timeout: 5000 }).catch(() => {});
 await page.waitForTimeout(700);
 const geomF = await page.evaluate(() => {
-  const p = document.getElementById('space-files-panel').getBoundingClientRect();
+  const p = libraryScroller().getBoundingClientRect();
   const items = Array.from(document.querySelectorAll('#space-files-list .mem-item'));
   const card = document.querySelector('#space-files-list .mem-item[data-id="lib-b"]');
   const r = card.getBoundingClientRect();
@@ -333,7 +333,10 @@ await page.evaluate(async ({ SPACE_ID }) => {
   for (const r of await getResourcesBySpace(SPACE_ID)) await deleteResource(r.id);
   await renderSpaceFilesList(SPACE_ID);
 }, { SPACE_ID });
-check('G : barre masquée sur bibliothèque vide', !(await toolbarVisible()));
+check('G : ni tri ni filtre sur bibliothèque vide, « Ajouter » reste', await page.evaluate(() => {
+  const vis = (s) => document.querySelector(s).getClientRects().length > 0;
+  return !vis('.library-sort') && !vis('.library-filter') && !vis('#library-concise-btn') && vis('.library-add');
+}));
 
 check('aucune erreur console', consoleErrors.length === 0, consoleErrors);
 

@@ -257,9 +257,10 @@ const DEFAULT_SETTINGS = {
   // d'enfouir la fonctionnalité dans les réglages.
   showMcpSelector: true,
   // Filtre du contexte (context-filter.js) : cases à cocher dans l'inspecteur.
-  // Aucune surface dans les Paramètres, bascule par la palette seulement. La
+  // Aucune surface dans les Réglages, bascule par la palette seulement. La
   // sélection vit sur la conversation (`contextExcluded`) et dort mode éteint.
   contextFilter: false,
+  showComposerHint: true,   // ligne des raccourcis sous la zone de saisie
   showConvModel: false,     // modèle à droite de l'horodatage dans la liste des conversations
   sidebarWidth: 264,       // largeur de la sidebar (px), redimensionnable 264 → 528
   colWidth: 0,             // largeur de la colonne centrale : index dans COL_WIDTH_STEPS (ui.js), 0 = la plus étroite
@@ -306,7 +307,7 @@ const DEFAULT_SETTINGS = {
 // Sans titrage précoce il n'y a rien à régénérer : le niveau 3 est le SEUL
 // titrage, donc toujours armé quoi que porte le storage. Une valeur `false`
 // laissée en base par un passage antérieur ne doit jamais transparaître ici —
-// c'est aussi pourquoi onSaveSettings la remet à true à la bascule, plutôt que
+// c'est aussi pourquoi SETTING_TOGGLES (settings.js) la remet à true à la bascule, plutôt que
 // de la laisser dormir et ressurgir au ré-activage du précoce.
 function effectiveRetitleAfterReply(s) {
   if (!s || !s.earlyTitle) return true;
@@ -2617,6 +2618,27 @@ function saveSpaces(arr) {
   return arr;
 }
 
+// Teintes proposées pour la vignette d'un Espace, assez écartées pour se
+// distinguer à 26 px. La première est celle de Général.
+const SPACE_HUES = [30, 200, 330, 150, 265, 80, 0, 235];
+const SPACE_HUE_NAMES = { 30: 'Orange', 200: 'Bleu ciel', 330: 'Rose', 150: 'Vert', 265: 'Violet', 80: 'Olive', 0: 'Rouge', 235: 'Bleu' };
+function isSpaceHue(h) { return typeof h === 'number' && isFinite(h) && h >= 0 && h < 360; }
+// Pure : teinte déduite de l'id, pour un enregistrement qui n'en porte pas.
+function autoSpaceHue(id) {
+  if (!id || id === DEFAULT_SPACE_ID) return SPACE_HUES[0];
+  let n = 0;
+  for (const ch of String(id)) n = (n * 31 + ch.charCodeAt(0)) >>> 0;
+  return SPACE_HUES[1 + n % (SPACE_HUES.length - 1)];
+}
+// Lecture unique de la teinte d'un Espace.
+function spaceHue(space) { return space && isSpaceHue(space.hue) ? space.hue : autoSpaceHue(space && space.id); }
+// Pure : la teinte la moins employée, dans l'ordre de la liste.
+function nextSpaceHue(spaces) {
+  const used = {};
+  for (const s of (spaces || [])) { const h = spaceHue(s); used[h] = (used[h] || 0) + 1; }
+  return SPACE_HUES.reduce((best, h) => (used[h] || 0) < (used[best] || 0) ? h : best, SPACE_HUES[0]);
+}
+
 function normalizeSpace(s) {
   const o = s || {};
   return {
@@ -2630,6 +2652,12 @@ function normalizeSpace(s) {
     // dessus ne doit pas le faire taire.
     includeUserPrompt: o.id === DEFAULT_SPACE_ID ? true : o.includeUserPrompt !== false,
     createdAt: o.createdAt || Date.now(),
+    // Teinte de la vignette (barre latérale, menu, page). Absente d'un import
+    // ou d'un Espace antérieur : tirée de l'id, donc stable, et posée une fois
+    // pour toutes par `migrateSpacesIfNeeded`.
+    hue: isSpaceHue(o.hue) ? o.hue : autoSpaceHue(o.id),
+    // Créé et jamais touché (createSpaceAndOpen) : présent seulement dans ce cas.
+    ...(o.fresh === true ? { fresh: true } : {}),
     // Mode de la bibliothèque (lot AZ-2) : défaut et plafond, gardés s'ils sont
     // lisibles, le défaut ramené au plafond (normalizeSpaceLibraryModes,
     // modes.js). Absents = « Demander » et « Fichiers libres ».
@@ -2637,13 +2665,13 @@ function normalizeSpace(s) {
   };
 }
 
-// L'Espace inclut-il le prompt système utilisateur (Paramètres) dans son
+// L'Espace inclut-il le prompt système utilisateur (Réglages) dans son
 // message système ? Prédicat UNIQUE, lu par la composition du message système
-// (`systemMessageParts`), par l'écran Espace et par la mention des Paramètres
+// (`systemMessageParts`), par l'écran Espace et par la mention des Réglages
 // (`spacesExcludingUserPrompt`) — jamais un `space.includeUserPrompt` relu à
 // côté, qui oublierait le défaut (champ absent) ou l'exception du default
 // Space. Le default Space l'inclut toujours : c'est la référence des
-// Paramètres, s'en passer là revient à vider le prompt. `null` (Espace
+// Réglages, s'en passer là revient à vider le prompt. `null` (Espace
 // introuvable) = inclus, comme avant l'existence du réglage.
 function spaceIncludesUserPrompt(space) {
   if (!space || space.id === DEFAULT_SPACE_ID) return true;
@@ -2651,7 +2679,7 @@ function spaceIncludesUserPrompt(space) {
 }
 
 // Noms des Espaces qui se passent du prompt système utilisateur, dans l'ordre
-// du registre (pure). Alimente la mention sous le prompt dans les Paramètres.
+// du registre (pure). Alimente la mention sous le prompt dans les Réglages.
 function spacesExcludingUserPrompt(spaces) {
   return (Array.isArray(spaces) ? spaces : [])
     .filter(s => !spaceIncludesUserPrompt(s))
@@ -2697,6 +2725,17 @@ function migrateSpacesIfNeeded() {
   const spaces = loadSpaces();
   if (!spaces.some(s => s.id === DEFAULT_SPACE_ID)) {
     spaces.unshift(normalizeSpace({ id: DEFAULT_SPACE_ID, name: 'Général', createdAt: Date.now() }));
+    saveSpaces(spaces);
+  }
+  // Teinte : donnée une fois aux Espaces qui n'en ont pas, en évitant celles déjà
+  // prises, puis gardée.
+  if (spaces.some(s => !isSpaceHue(s.hue))) {
+    const done = spaces.filter(s => isSpaceHue(s.hue));
+    for (const s of spaces) {
+      if (isSpaceHue(s.hue)) continue;
+      s.hue = s.id === DEFAULT_SPACE_ID ? SPACE_HUES[0] : nextSpaceHue(done);
+      done.push(s);
+    }
     saveSpaces(spaces);
   }
   // Backfill spaceId : écriture CIBLÉE par conversation touchée
@@ -3019,7 +3058,7 @@ function buildResourceMemberIndex(resources) {
   return { entries: entries, members: members, skipped: skipped };
 }
 
-// ── État des lieux du stockage (drawer Paramètres › Données) ─────────────────
+// ── État des lieux du stockage (Réglages › Données) ─────────────────
 // L'occupation affichée est MESURÉE par MIAOU (somme exacte, ventilable par
 // catégorie), pas lue dans `navigator.storage.estimate()`. De cette API on ne
 // garde QUE `quota`.

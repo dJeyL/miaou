@@ -204,7 +204,7 @@ const res9 = await page.evaluate(() => {
 });
 check('9. mU : flag manuel décisif, nommé par l\'inspecteur',
   res9.enabled === false && res9.line.includes('non déclarées') && res9.line.includes('Sans vision'), JSON.stringify(res9));
-await page.evaluate(() => closeContextInspector());
+await page.evaluate(() => closeDock());
 
 // ── 10-11. fiche serveur ─────────────────────────────────────────────────────
 await page.evaluate(() => openApiServers());
@@ -239,7 +239,7 @@ check('11. formulaire enregistré : flags intacts ; « Activée » sur mU retire
   JSON.stringify({ vision11a, vision11b }));
 
 // ── 13. niveau conservé (avant 12 : la console couvre aussi ce parcours) ─────
-await page.evaluate(() => { closeApiServers(); pickComposerModel('mV', 'srvA'); setConvReasoningEffort('medium'); });
+await page.evaluate(() => { closeSettings(); pickComposerModel('mV', 'srvA'); setConvReasoningEffort('medium'); });
 const convId = await page.evaluate(() => currentConvId);
 const premise13 = await page.evaluate((id) => (loadConversation(id) || {}).reasoningEffort, convId);
 await page.evaluate(() => pickComposerModel('mN', 'srvA'));
@@ -282,9 +282,11 @@ check('13. niveau « medium » conservé : passage par mN, réouverture après r
 // Bascule par le VRAI formulaire (drawer ouvert pour qu'il soit peuplé).
 const setSelectors = (on) => page.evaluate((v) => {
   openSettings();
-  $('set-modelselector').checked = v;
-  $('set-reasoningselector').checked = v;
-  onSaveSettings();
+  for (const id of ['set-modelselector', 'set-reasoningselector']) {
+    if ($(id).checked === v) continue;
+    $(id).checked = v;
+    $(id).dispatchEvent(new Event('change', { bubbles: true }));
+  }
 }, on);
 const sendAndRead = async (text) => {
   const n = streamed.length;
