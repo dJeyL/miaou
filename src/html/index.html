@@ -75,10 +75,10 @@ if (window.requestAnimationFrame) {
   <aside class="sidebar">
     <div class="sidebar-inner">
       <div class="sidebar-head">
-        <div class="brand">
+        <button type="button" class="brand" onclick="goHome()" data-tip="Accueil" aria-label="MIAOU, accueil">
           <span class="brand-logo" id="brand-logo">__MIAOU_LOGO_SVG__</span>
           <span class="sidebar-brand">MIAOU</span>
-        </div>
+        </button>
         <button class="new-btn" onclick="newConversation()">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
           Nouvelle
@@ -120,10 +120,10 @@ if (window.requestAnimationFrame) {
         <button class="icon-btn" id="sidebar-toggle" onclick="toggleSidebar()" data-tip="Historique">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 6h18M3 12h18M3 18h18"/></svg>
         </button>
-        <div class="topbar-brand">
+        <button type="button" class="topbar-brand" onclick="goHome()" data-tip="Accueil" aria-label="MIAOU, accueil">
           <span class="topbar-brand-logo" id="topbar-logo">__MIAOU_LOGO_SVG__</span>
           <span class="topbar-brand-name">MIAOU</span>
-        </div>
+        </button>
         <!-- Badge du Space actif : visible sidebar repliée, masqué en default Space (brief D5) -->
         <span class="topbar-space-badge" id="topbar-space-badge" data-tip="Espace actuel" hidden></span>
         <!-- Nouvelle conversation sidebar fermée — même fondu que .topbar-brand,

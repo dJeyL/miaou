@@ -295,12 +295,15 @@ L'historique « hors Espace » est lui-même un Espace, appelé « Général » 
 fonctionne comme les autres, sauf qu'il ne peut être ni supprimé ni renommé, et
 qu'il inclut toujours ton prompt utilisateur. Il s'ouvre sur un accueil épuré,
 la zone de saisie au centre ; sa page s'ouvre par la même ligne, sous son nom.
+Un clic sur le logo ou sur le mot MIAOU, en haut à gauche, ramène à cet accueil
+depuis n'importe quel Espace, sur une nouvelle conversation.
 
 Pour **créer un Espace**, choisis « Nouvel espace » dans le sélecteur : il s'ouvre
 aussitôt, prêt à recevoir son nom. Quitté sans que tu y aies rien mis ni changé, il
 disparaît de lui-même. Pour le renommer ensuite, clique sur son nom en tête de sa
 page (Entrée valide, Échap annule). Chaque Espace a aussi une **couleur**, celle de
-sa vignette, à changer dans l'onglet Réglages de sa page.
+sa vignette et de son nom en haut de l'écran quand la barre latérale est fermée, à
+changer dans l'onglet Réglages de sa page.
 
 Chaque Espace peut porter ses **instructions** (onglet du même nom) : un
 contexte propre à l'Espace, ajouté à tes instructions habituelles quand tu y

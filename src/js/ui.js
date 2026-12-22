@@ -8712,6 +8712,7 @@ function syncSpaceUI() {
   const badge = $('topbar-space-badge');
   if (badge) {
     badge.textContent = space.name || '';
+    badge.style.setProperty('--sh', spaceHue(space));
     badge.hidden = activeSpaceId === DEFAULT_SPACE_ID;
     // Troncature mesurée au SURVOL, pas ici : sidebar ouverte ou fontes pas
     // encore chargées, la mesure faite maintenant serait fausse. Le listener du

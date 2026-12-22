@@ -18,7 +18,9 @@ La source de vérité est la PRÉSENCE de `.welcome-screen` dans `#thread`
 (`showWelcome`), jamais un drapeau parallèle. `_spacePageWanted` ne départage que
 les deux formes de Général : la ligne « n fichiers, n souvenirs » de la barre
 latérale demande la page (`openSpacePage`), « Nouvelle » (`newConversation()`) et un
-changement d'Espace ramènent à l'accueil épuré.
+changement d'Espace ramènent à l'accueil épuré. Le logo et le mot MIAOU (barre
+latérale, ou topbar quand elle est fermée) y mènent depuis tout Espace : `goHome()`
+(main.js) passe par `newConversation()` dans Général, par `pickSpace` ailleurs.
 
 `syncHome(force)` traduit cet état en `data-home` sur `#chat-col`. **La zone de
 saisie ne bouge pas dans le DOM** : seule la mise en page autour d'elle change.
@@ -55,7 +57,8 @@ nommer les plus récents.
 
 ## Couleur
 
-`hue` colore la vignette (`spaceTileHtml`), jamais l'accent de l'interface.
+`hue` colore la vignette (`spaceTileHtml`) et le badge de la topbar (`syncSpaceUI`,
+mêmes clartés que `.space-tile`, à retoucher ensemble), jamais l'accent de l'interface.
 `spaceHue` est la lecture unique ; un nouvel Espace prend la teinte la moins
 employée (`nextSpaceHue`), et `migrateSpacesIfNeeded` en donne une à ceux d'avant.
 

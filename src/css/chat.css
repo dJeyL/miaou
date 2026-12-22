@@ -41,22 +41,24 @@
 /* Brand topbar : masqué EN DUR par défaut (état HTML statique), révélé par
    init() via .booted une fois l'état de la sidebar tranché — sinon flash au
    chargement avant que sidebar-open ne soit posée (historique non vide). */
-.topbar-brand { display: flex; align-items: center; gap: 8px; opacity: 0; transform: translateX(-6px); pointer-events: none; transition: opacity 190ms var(--ease), transform 190ms var(--ease); }
-.app.booted:not(.sidebar-open) .topbar-brand { opacity: 1; transform: translateX(0); pointer-events: auto; }
+.topbar-brand { display: flex; align-items: center; gap: 8px; background: none; border: none; border-radius: var(--r-sm); font-family: inherit; cursor: pointer; opacity: 0; visibility: hidden; transform: translateX(-6px); pointer-events: none; transition: opacity 190ms var(--ease), transform 190ms var(--ease), visibility 190ms; }
+/* `visibility` : invisible, ce bouton ne prend pas non plus le focus clavier. */
+.app.booted:not(.sidebar-open) .topbar-brand { opacity: 1; visibility: visible; transform: translateX(0); pointer-events: auto; }
 .topbar-brand-logo { width: 22px; height: 22px; border-radius: 5px; display: block; flex-shrink: 0; }
 .topbar-brand-logo svg { width: 100%; height: 100%; display: block; }
 .topbar-brand-name { font-size: 13px; font-weight: 700; letter-spacing: 0.18em; color: var(--brand); }   /* logotype, hors palette */
 /* Badge du Space actif : même fondu que .topbar-brand (visible sidebar
    repliée), masqué en plus par [hidden] côté JS quand on est dans le default
-   Space (syncSpaceUI, ui.js — deux conditions indépendantes qui se cumulent). */
+   Space (syncSpaceUI, ui.js — deux conditions indépendantes qui se cumulent).
+   Teinte de l'Espace (--sh, posée par syncSpaceUI) : mêmes clartés et
+   saturations que .space-tile (space-page.css), dans les deux thèmes. */
 .topbar-space-badge {
   font-family: var(--mono);
   font-size: 10.5px;
   font-weight: 500;
-  color: var(--text-2);
-  background: var(--surface-2);
-  border: 1px solid var(--border-2);
-  padding: 3px 9px;
+  color: hsl(var(--sh) 65% 84%);
+  background: hsl(var(--sh) 38% 28%);
+  padding: 4px 10px;
   border-radius: 100px;
   margin-left: 4px;
   max-width: 140px;
@@ -68,6 +70,7 @@
   pointer-events: none;
   transition: opacity 190ms var(--ease), transform 190ms var(--ease);
 }
+html[data-theme="light"] .topbar-space-badge { background: hsl(var(--sh) 42% 80%); color: hsl(var(--sh) 55% 24%); }
 /* pointer-events rendu seulement à l'état visible : l'infobulle « Espace
    actuel » n'a de sens que là, et le badge invisible ne doit pas capter. */
 .app.booted:not(.sidebar-open) .topbar-space-badge:not([hidden]) { opacity: 1; transform: translateX(0); pointer-events: auto; }

@@ -50,7 +50,9 @@
   letter-spacing: 0.18em;
   color: var(--brand);   /* logotype : constant d'une palette à l'autre */
 }
-.brand { display: flex; align-items: center; gap: 11px; min-width: 0; }
+/* Bouton (goHome) sans habillage : le logotype ne change pas au survol, le
+   curseur et l'infobulle disent qu'il se clique. */
+.brand { display: flex; align-items: center; gap: 11px; min-width: 0; background: none; border: none; border-radius: var(--r-sm); font-family: inherit; cursor: pointer; }
 .brand-logo { width: 36px; height: 36px; border-radius: 8px; display: block; flex-shrink: 0; }
 .brand-logo svg { width: 100%; height: 100%; display: block; }
 .new-btn {

@@ -453,6 +453,9 @@ Vérifier IndexedDB dans DevTools → Application → IndexedDB → `miaou` → 
     à son ancien emplacement). Au chargement avec un historique **non vide**
     (sidebar ouverte d'office) : aucun flash du brand/`+` avant l'ouverture —
     ils sont masqués en dur tant que `init()` n'a pas posé `.booted` sur `#app`.
+    Cliquer le logo ou le mot MIAOU, sidebar ouverte puis fermée, depuis une
+    conversation de Général, depuis la page de Général et depuis un autre Espace
+    → accueil épuré de Général, champ de saisie prêt.
 
 45. **Recherche plein texte dans les messages** : avec le seed chargé
     (`.claude/skills/run-miaou/seed-fixtures.js`, écrit dans la page par un

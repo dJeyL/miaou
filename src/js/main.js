@@ -2487,6 +2487,18 @@ function newConversation(keepPage) {
   armIdleSummaryTimer();
 }
 
+// Clic sur le logo ou le mot MIAOU (barre latérale, ou topbar quand elle est
+// fermée) : une conversation neuve sur l'accueil épuré de Général, d'où qu'on parte.
+function goHome() {
+  if (activeSpaceId === DEFAULT_SPACE_ID) newConversation();
+  else {
+    pickSpace(DEFAULT_SPACE_ID);   // vide le fil et résume la conversation quittée
+    const ta = $('composer-text');
+    if (ta && !ta.disabled) ta.focus();
+  }
+  if (isMobileLayout()) closeSidebarMobile();
+}
+
 function togglePin(id) {
   toggleConversationPin(id);
   renderConvList();

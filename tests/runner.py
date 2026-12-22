@@ -56,7 +56,7 @@ var document = {
 
 function _fakeEl() {
   return {
-    value: '', textContent: '', innerHTML: '', style: {}, className: '',
+    value: '', textContent: '', innerHTML: '', style: { setProperty() {} }, className: '',
     // Ajouté au lot AZ-2 : la pilule des modes est toujours rendue (axe de la
     // bibliothèque en icône au défaut), et syncLocalModeUI compare son
     // `dataset.html` ; les chemins d'agent__spawn l'atteignent.
