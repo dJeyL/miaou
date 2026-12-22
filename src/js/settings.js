@@ -135,6 +135,7 @@ function syncSettingsForm() {
   $('set-early-title').checked = !!s.earlyTitle;
   $('set-did-you-know').checked = !!s.didYouKnow;
   $('set-retitle-after-reply').checked = effectiveRetitleAfterReply(s);
+  $('set-auto-memory').checked = s.autoMemory !== false;
   $('set-describe-files').checked = s.describeFiles !== false;
   $('set-library-manifest').checked = !!s.libraryManifestInContext;
   $('set-export-interactive').checked = s.exportInteractive !== false;
@@ -217,6 +218,9 @@ const SETTING_TOGGLES = {
   'set-describe-files': { key: 'describeFiles' },
   'set-did-you-know': { key: 'didYouKnow' },
   'set-export-interactive': { key: 'exportInteractive' },
+  // Régler l'interrupteur vaut lecture de l'annonce. Réactiver repart de maintenant.
+  'set-auto-memory': { key: 'autoMemory',
+    patch: (on) => on ? { autoMemorySince: Date.now(), autoMemoryNoticed: true } : { autoMemoryNoticed: true }, after: afterAutoMemoryToggle },
   'set-retitle-after-reply': { key: 'retitleAfterReply' },
   // Titrage précoce éteint : l'autre case est REMISE à vrai en base, pas
   // seulement forcée à la lecture — un `false` dormant ressurgirait au
@@ -231,6 +235,12 @@ function onSettingChange(input) {
   const on = input.checked;
   saveSettings(Object.assign({ [spec.key]: on }, spec.patch ? spec.patch(on) : {}));
   if (spec.after) spec.after(on);
+}
+
+function afterAutoMemoryToggle() {
+  dismissToast('memory-notice');
+  refreshVisibleMemoryLists();
+  if (homeMode() === 'page') syncSpaceSettings();
 }
 
 // Masquer ou réafficher un sélecteur du composer endort ou réveille ce qu'il

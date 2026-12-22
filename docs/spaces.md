@@ -24,6 +24,8 @@ décisions reprises ici) :
   prompt système utilisateur des Réglages ? Cf. § dédié plus bas.
 - `hue` (teinte de la vignette) et `fresh` (créé, jamais touché) : cf.
   `docs/space-page.md`.
+- `autoMemory` (`false` = coupée, absent sinon) et `autoMemorySince` (dernière réactivation) : mémoire
+  automatique de l'Espace, cf. `docs/memory.md`. `normalizeSpace` est une liste blanche : un champ neuf s'y ajoute.
 - `miaou-active-space` : string brute, id du Space actif.
 - Conversations : `spaceId?` (absent = `DEFAULT_SPACE_ID`).
 - Souvenirs (`miaou-memories`) : `scope?` (`'profile'` ou un `spaceId`, absent
@@ -43,24 +45,19 @@ branchés avec l'herméticité :
   comme default Space.
 - Sélection d'injection de résumés : `searchSummaries(text, excludeId,
   spaceId)` (api.js) exclut les résumés hors-Space.
-- Mémoire : `buildMemoryEntriesBlock()` injecte scope `'profile'` +
-  `activeSpaceId` ; `memory__create` stampe le Space actif ; `memory__update`/
-  `memory__delete` refusent hors-**portée** (« Souvenir introuvable. »).
-  **La portée est `memoryScopesForSpace(activeSpaceId)`** (storage.js, pure) =
-  `['profile', activeSpaceId]`, et c'est la MÊME source pour ce qui est injecté
-  au modèle et pour ce qu'il peut modifier — prédicat `isMemoryInScope`, jamais
-  un filtre réécrit localement (même discipline que `spaceConvIds`, piège 18).
-  `'profile'` est un scope **transverse**, pas « un autre Space » : il est
-  au-dessus de la frontière que protège l'herméticité, pas de l'autre côté.
-  *Régression corrigée* : les deux handlers testaient `scope !== activeSpaceId`,
-  ce qui excluait `'profile'` — le modèle recevait « introuvable » sur une
-  entrée qu'on venait de lui injecter avec son id (mensonge, pas herméticité).
-  Un souvenir d'un autre Space, lui, reste bien invisible ET intouchable.
-- **Asymétrie assumée de `memory__create`** : le modèle peut corriger et
-  supprimer en profil, jamais y créer — `create` stampe toujours `activeSpaceId`,
-  la promotion Space → profil restant une action UI (`promoteMemoryEntry`).
-  Décision maintenue explicitement : corriger un fait déjà accepté en profil est
-  un geste moins engageant que d'en installer un nouveau.
+- Mémoire : le modèle voit les souvenirs de profil et ceux de l'Espace, en deux blocs titrés,
+  tels qu'au premier envoi de la conversation (`docs/memory.md`) ; déplacée, elle prend ceux d'arrivée.
+  **Ce qu'il voit et ce qu'il peut viser viennent de la même source**,
+  `memoryScopesForSpace(spaceId)` (memory.js, pure) = `['profile', spaceId]`, par le prédicat
+  `isMemoryInScope`, jamais un filtre réécrit localement (même discipline que `spaceConvIds`, piège
+  18). `'profile'` est un scope **transverse**, au-dessus de la frontière que protège
+  l'herméticité, pas « un autre Space » : répondre « introuvable » sur un souvenir de profil,
+  injecté avec son id, serait un mensonge. Un souvenir d'un autre Space reste invisible et répond comme
+  un id inexistant.
+- **Le modèle écrit dans l'Espace, il propose pour le profil.** Créer, corriger et retirer
+  suivent la même règle : l'utilisateur seul change le profil (cf. `docs/memory.md`). Avant, le
+  modèle pouvait corriger et supprimer en profil sans pouvoir y créer ; un `memory__update` parti
+  sur le mauvais souvenir (2026-10-10) a montré que corriger n'est pas un geste plus anodin.
 - **Tout ce qui décrit l'Espace actif vit dans UNE part du message système** :
   `buildSpaceBlock(space, libraryNote, memories)` (main.js, pure) — en-tête
   nommant l'Espace, puis description (`formatSpaceDescription`), note de
@@ -150,7 +147,7 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
   `currentConvId` avant de le perdre (comme `newConversation`/`selectConv`),
   `activeSpaceId` + persistance (`setActiveSpaceId`), `resetToEmpty()` (fil +
   sidebar vidés/re-rendus dans le nouveau Space), `syncSpaceUI()` (pilule +
-  badge), puis `summarizeIfNeeded(leaving)` en arrière-plan sur la
+  badge), puis `settleConversation(leaving)` (résumé et mémoire) en arrière-plan sur la
   conversation quittée — même pattern que `newConversation`.
 - **Badge topbar** (`#topbar-space-badge`, `.topbar-left`) : même fondu que
   `.topbar-brand` (visible sidebar repliée uniquement, classe
@@ -160,25 +157,25 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
 - **Page de l'Espace** : fichiers, souvenirs, résumés, instructions, réglages et
   suppression, cf. `docs/space-page.md`. La bibliothèque se lit aussi à côté d'un
   fil, dans le volet (`docs/dock.md`). La suppression emporte les conversations
-  (`deleteConv`, pièces jointes comprises), les souvenirs scopés (`forgetMemory`,
-  pas de tombstone : l'Espace entier disparaît), les fichiers et leurs versions,
+  (`deleteConv`, pièces jointes comprises), les souvenirs scopés, leur journal et leurs
+  propositions (`dropMemoryScope`, dans `deleteSpaceEntry`), les fichiers et leurs versions,
   puis ramène à Général. Le profil n'est jamais touché.
 - **Liste mémoire paramétrée** (`renderMemoryList(containerId, scope)`,
   ui.js) : un seul jeu de fonctions pour les Réglages (profile,
   `containerId` et `scope` par défaut) et l'onglet Souvenirs de la page de
   l'Espace (`scope` = id du Space actif). L'input d'ajout est namespacé par conteneur
   (`mem-add-input-<containerId>`) ; les ids par entrée restent globaux (id de
-  souvenir unique). **Promotion Space → profile** (`promoteMemoryEntry`,
+  souvenir unique). Contenu de l'écran : `docs/memory.md`. **Promotion Space → profile** (`promoteMemory`,
   bouton visible uniquement quand `scope !== 'profile'`) : réécrit `scope` en
   place, pas de nouvelle entrée. **Démotion volontairement absente en v1** —
   non-goal, à revalider explicitement si demandée plus tard. Chaque écriture
   rafraîchit aussi les comptes de l'Espace (`syncSpaceCounts`).
-- **Rafraîchissement au point d'écriture** : `persistMemories` (storage.js)
+- **Rafraîchissement au point d'écriture** : `persistMemories` (memory.js)
   appelle `refreshVisibleMemoryLists` (ui.js), qui re-rend les deux listes
   déjà rendues et les comptes de l'Espace —
   quel que soit l'écrivain, outils `memory__*` du modèle compris (sans DOM,
   ils n'avaient personne pour le faire : la liste ouverte à côté du fil
-  gardait l'ancien contenu). Une liste en cours de saisie (focus dedans,
+  gardait l'ancien contenu). Une liste en cours de saisie (curseur dans un champ,
   édition ouverte, brouillon d'ajout) est laissée telle quelle ; le geste qui
   conclut la saisie re-rend de toute façon. Vérifié de bout en bout, appel
   par un modèle stubé compris, par `verify-memory-update.mjs`.
@@ -186,7 +183,7 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
   `'profile'` (appel `renderMemoryList()` sans argument = défaut) — pas de
   liste mixte, pas de badge de scope à afficher.
   « Par espace », dessous, compte ceux de chaque Space et mène à sa page
-  (`renderMemorySpaces`).
+  (`renderMemorySpaces`) ; les comptes suivent chaque écriture (`syncMemorySpaceCounts`).
 - **Création de conversation** : `ensureConversation()` (main.js) stampe
   `spaceId: activeSpaceId` au moment de la création (point unique).
 - **Déplacement de conversation entre Spaces (brief Cter, livré)** :
@@ -194,6 +191,8 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
   v1 initial, **levé**). Seule mutation : `conv.spaceId` — résumés,
   souvenirs et pièces jointes suivent automatiquement (scopés par `convId`,
   jamais de copie côté Space).
+  - **Souvenirs** : ceux qu'elle a donnés restent dans l'Espace quitté. Ses messages non analysés le seront dans le
+    nouveau, sauf si la mémoire automatique était coupée dans l'ancien (`noteConversationsLeaving`).
   - **Persistance (lot U-1)** : `moveSelectedConversations(targetSpaceId)`
     (main.js) écrit `spaceId` par id déplacé via `persistConversationField`,
     qui ne touche **jamais** `messages` — une conversation froide n'a pas les
@@ -222,7 +221,7 @@ montre jamais un fil hors du Space actif. Décision Julien, S5 du lot AG — cf.
   - **Follow post-déplacement** : si la conversation ouverte fait partie du
     lot déplacé, la vue bascule vers le Space destination SANS vider le fil
     (`followSpace(id)`, variante de `pickSpace` sans `resetToEmpty()` ni
-    `summarizeIfNeeded` — on ne quitte rien, on suit). Si la conversation
+    `settleConversation` — on ne quitte rien, on suit). Si la conversation
     ouverte n'est PAS dans le lot, rien ne bouge pour elle : le follow est
     strictement borné à son propre cas, pas de bascule de filtre par
     ricochet. `_lastContextManifest` est invalidé dans les deux branches où

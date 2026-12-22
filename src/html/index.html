@@ -93,6 +93,7 @@ if (window.requestAnimationFrame) {
         </button>
         <button type="button" class="space-open" id="space-open" onclick="openSpacePage()" data-tip="Ouvrir la page de l'espace">
           <span id="space-open-label"></span>
+          <i class="mem-dot" id="space-open-new" role="img" hidden></i>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6"/></svg>
         </button>
         <div class="model-menu space-menu" id="space-menu"></div>
@@ -215,6 +216,16 @@ if (window.requestAnimationFrame) {
         </div>
       </div>
       <div class="thread" id="thread"></div>
+      <!-- Ce que la mémoire automatique a retenu de cette conversation, jusqu'au
+           message suivant (renderMemoryPassLine, memory-auto.js). -->
+      <section class="mem-pass" id="memory-pass" aria-label="Mémoire de MIAOU" onclick="onMemoryPassClick(event)" hidden>
+        <div class="mem-pass-head">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+          <span>Mémoire de MIAOU, mise à jour d'après cette conversation</span>
+          <button type="button" class="link-btn" onclick="openSpacePageOf(activeSpaceId, 'memories')">Souvenirs</button>
+        </div>
+        <div id="memory-pass-rows"></div>
+      </section>
       <!-- Espace vide sous le fil : garde la bulle envoyée en haut de l'écran
            (réglage « Garder le message envoyé en haut »). Hauteur posée en JS
            par syncThreadTailSpace (ui.js), nulle hors de ce réglage. -->
@@ -422,7 +433,7 @@ if (window.requestAnimationFrame) {
     <section class="space-body" id="space-body" aria-label="Contenu de l'espace">
       <div class="space-tabs" role="tablist" onkeydown="onSpaceTabKey(event)">
         <button type="button" role="tab" class="space-tab" id="space-tab-files" aria-controls="space-panel-files" onclick="selectSpaceTab('files')">Fichiers<em></em></button>
-        <button type="button" role="tab" class="space-tab" id="space-tab-memories" aria-controls="space-panel-memories" onclick="selectSpaceTab('memories')">Souvenirs<em></em></button>
+        <button type="button" role="tab" class="space-tab" id="space-tab-memories" aria-controls="space-panel-memories" onclick="selectSpaceTab('memories')">Souvenirs<em></em><i class="mem-dot" id="space-tab-memories-new" role="img" hidden></i></button>
         <button type="button" role="tab" class="space-tab" id="space-tab-summaries" aria-controls="space-panel-summaries" onclick="selectSpaceTab('summaries')">Résumés<em></em></button>
         <button type="button" role="tab" class="space-tab" id="space-tab-instructions" aria-controls="space-panel-instructions" onclick="selectSpaceTab('instructions')">Instructions</button>
         <button type="button" role="tab" class="space-tab" id="space-tab-settings" aria-controls="space-panel-settings" onclick="selectSpaceTab('settings')">Réglages</button>
@@ -484,6 +495,17 @@ if (window.requestAnimationFrame) {
         </div>
       </div>
       <div class="space-panel" id="space-panel-settings" role="tabpanel" hidden>
+        <div class="set-row check-row">
+          <div class="label-col">
+            <label id="space-auto-memory-label">Mémoire automatique</label>
+            <span class="hint" id="space-auto-memory-hint"></span>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="space-auto-memory" aria-labelledby="space-auto-memory-label" checked onchange="onToggleSpaceAutoMemory()">
+            <span class="track"></span>
+            <span class="thumb"></span>
+          </label>
+        </div>
         <div class="set-row check-row">
           <div class="label-col">
             <label>Écriture dans la bibliothèque</label>
@@ -879,6 +901,18 @@ if (window.requestAnimationFrame) {
       </div>
       <div class="set-page drawer-body" id="set-page-memoire" data-page="memoire" data-words="souvenirs profil résumés" data-heading="Mémoire" hidden>
         <section class="set-group">
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-auto-memory-label">Mémoire automatique</label>
+              <span class="hint" id="set-auto-memory-hint">MIAOU retient de lui-même des faits utiles, tirés des messages envoyés. Chaque changement est signalé et s'annule.</span>
+              <details class="set-more"><summary>Précisions</summary><p>Un appel de plus au modèle de la conversation, quand elle reste une minute au repos ou qu'on la quitte. Pour le profil, MIAOU propose et attend l'accord. Désactivée, les souvenirs déjà retenus restent, et ce qui s'écrit entre-temps ne sera jamais analysé.</p></details>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-auto-memory" aria-labelledby="set-auto-memory-label" checked>
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
           <div class="set-row check-row">
             <div class="label-col">
               <label>Conversations passées</label>

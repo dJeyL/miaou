@@ -201,7 +201,7 @@ const c1 = await page.evaluate(() => {
   // façon franche — un outil inconnu produit lui aussi un ack `tool_failed`,
   // donc les contrôles de forme passaient et seul le TEXTE trahissait qu'on
   // testait un échec de ROUTAGE au lieu d'un échec MÉTIER.
-  const res = callTool('miaou__memory__update', { id: 'inexistant', content: 'x' });
+  const res = callTool('miaou__memory__update', { id: 'inexistant', content: 'x', scope: 'space' });
   const acks = getPendingToolAcks();
   return {
     text: flattenToolResult(res),
@@ -314,7 +314,7 @@ const d1 = await page.evaluate(() => {
   clearPendingToolAcks();
   const enrich = (name, args, result) => updateLastPendingToolAck(
     ackEnrichmentFields({ name, args, result, ts: Date.now(), group: 'gverif' }));
-  const a1 = { content: 'un fait vérifié', miaou_intent: 'Mémorisation du fait' };
+  const a1 = { content: 'un fait vérifié', scope: 'space', miaou_intent: 'Mémorisation du fait' };
   const r1 = callTool('miaou__memory__create', a1, ctx);
   enrich('miaou__memory__create', a1, flattenToolResult(r1));
   // Agent déjà terminé : avant correction, ce handler ne poussait AUCUN ack.

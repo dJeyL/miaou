@@ -3213,6 +3213,7 @@ function renderThread(msgs) {
   }
   for (const a of pendingAcks) thread.appendChild(buildToolAck(a));
   if (highlightEnabled && window.Prism) Prism.highlightAll();
+  renderMemoryPassLine();   // memory-auto.js — avant d'aller au fond, qu'elle déplace
   scrollBottom(true);   // ouverture/rechargement de conversation : toujours au fond
   stickToBottomWhileSettling();   // ... et y RESTER le temps que la hauteur se fixe
   syncConvDownloadBtn();
@@ -3336,6 +3337,7 @@ function appendUserMessage(text, ts, attachments, agentResult, quotes) {
   }
   const el = buildMsg('user', text, undefined, undefined, ts, undefined, undefined, attachments, agentResult, quotes);
   $('thread').appendChild(el);
+  $('memory-pass').hidden = true;   // la passe d'avant ce message n'est plus la dernière nouvelle
   highlightUnder(el);
   // Bulle envoyée gardée en haut : une bulle user qui arrive PENDANT ce tour
   // (interjection, compte rendu d'agent) ne fait pas sauter la vue — sinon
@@ -7863,6 +7865,17 @@ const CTX_EXPLAIN_USER_PROMPT_EXCLUDED = 'Les instructions système saisies dans
 // règle que plus haut.
 const CTX_EXPLAIN_IDENTITY_ADDENDUM = 'Le bloc d\'identité : il indique au modèle quelle application il pilote et ce qu\'elle sait faire, suivi d\'un complément propre à ce déploiement, fixé à la construction de l\'application.';
 
+// Ajoutée aux lignes qui portent des souvenirs quand la conversation garde ceux
+// de son début (`convMemoriesHeld`, memory.js). Une phrase de plus, et non une
+// variante : elle vaut pour chaque forme du bloc Espace. Lue au rendu, pas dans le
+// manifeste : elle compare ce qui est servi au stockage de maintenant.
+const CTX_EXPLAIN_MEMORIES_HELD = ' Souvenirs du début de la conversation\u00a0: des changements automatiques plus récents n\'y figurent pas.';
+
+function contextMemoriesHeld(source) {
+  if (source === 'memories_profile') return convMemoriesHeld('profile');
+  return source === 'space' && !bareModeActive() && convMemoriesHeld('space');
+}
+
 // Explication affichée pour une source, résolue contre l'état courant.
 // Pure : les formes (`libraryForm`, `skillsContextForm`, `userPromptForm`, `identityForm`) sont passées, pas lues — le seul
 // appelant (le rendu du drawer) fait la lecture impure. Toute source sans variante, et tout état sans
@@ -8431,7 +8444,8 @@ function renderContextInspector() {
       // apostrophes. L'échappement reste inconditionnel pour qu'un jour où
       // cette valeur deviendrait dynamique, le point d'injection ne soit pas
       // déjà ouvert.
-      const why = contextExplainFor(e.source, libraryForm, skillsContextForm, userPromptForm, identityForm);
+      const why = contextExplainFor(e.source, libraryForm, skillsContextForm, userPromptForm, identityForm)
+        + (!e.excluded && contextMemoriesHeld(e.source) ? CTX_EXPLAIN_MEMORIES_HELD : '');
       const tipAttr = why ? tipAttrs(why, { text: e.label }) : '';
       const labelCls = why ? ' class="ctx-label-explained"' : '';
       const check = filterOn ? contextFilterCheckbox(e, excludedNow, filterLock) : '';
@@ -8512,20 +8526,33 @@ function renderSummaryList() {
 }
 
 // Réglages › Mémoire, « Par espace » : combien de souvenirs, et le chemin vers eux.
-async function renderMemorySpaces() {
+function renderMemorySpaces() {
   const box = $('memory-spaces');
   const rows = [];
   for (const s of sortedSpacesByName(loadSpaces())) {
-    const c = await spaceCounts(s.id);
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'space-row';
+    b.dataset.spaceId = s.id;
     b.innerHTML = spaceTileHtml(s) + `<span class="space-opt-name">${escHtml(s.name || '')}</span>` +
-      `<small>${escHtml(spaceCountText(c.memories, 'souvenir', 'souvenirs'))}</small>` + ICON_CHEVRON_RIGHT;
+      '<small></small>' + ICON_CHEVRON_RIGHT;
     b.addEventListener('click', () => openSpacePageOf(s.id, 'memories'));
     rows.push(b);
   }
   box.replaceChildren(...rows);
+  syncMemorySpaceCounts();
+}
+
+// Comptes seuls, à chaque écriture de souvenir : les lignes gardent leur focus.
+function syncMemorySpaceCounts() {
+  const box = $('memory-spaces');
+  if (!box || !box.childElementCount) return;
+  const all = listMemoryEntries(), entries = loadMemoryJournal().entries;
+  for (const row of box.children) {
+    const news = memoryUnseen(entries, row.dataset.spaceId).length;
+    const n = all.filter(m => (m.scope || DEFAULT_SPACE_ID) === row.dataset.spaceId).length;
+    row.querySelector('small').innerHTML = (news ? `<b>${memoryNewsText(news)}</b>, ` : '') + spaceCountText(n, 'souvenir', 'souvenirs');
+  }
 }
 
 function deleteSummaryItem(id) { suppressSummary(id); renderSummaryList(); }
@@ -9068,7 +9095,7 @@ function pickSpace(id) {
   syncSpaceUI();
   $('space-menu').classList.remove('show');
   discardFreshSpace(leavingSpace);   // jamais touché et vide : il disparaît (space-page.js)
-  summarizeIfNeeded(leaving);
+  settleConversation(leaving);
   armIdleSummaryTimer();
   if (isMobileLayout()) closeSidebarMobile();
 }
@@ -9076,7 +9103,7 @@ function pickSpace(id) {
 // Variante de pickSpace pour le « follow » post-déplacement (brief Cter) :
 // bascule la vue vers le Space destination SANS vider le fil affiché — utilisée
 // uniquement quand la conversation ouverte fait partie du lot déplacé (sinon
-// aucun follow n'a lieu, cf. audit §3). Pas de summarizeIfNeeded(leaving) : on
+// aucun follow n'a lieu, cf. audit §3). Pas de settleConversation(leaving) : on
 // ne quitte aucune conversation, on la suit dans son nouveau Space.
 function followSpace(id) {
   activeSpaceId = id;
@@ -9176,6 +9203,16 @@ function renderMcpServersIfOpen() {
 // Page « Skills » montrée ? (synchro multi-onglets, lot J : re-rendu sur
 // réception `skills-updated` seulement si elle est visible.)
 function isSkillsDrawerOpen() { return settingsPageShown('skills'); }
+
+// Re-rendu de la page Skills après une écriture, quel que soit l'écrivain :
+// outil du modèle, geste ici (`putSkill`/`deleteSkillDb`, skills.js), autre
+// onglet (multitab.js). Une carte en édition est laissée telle quelle, le
+// re-rendu détruirait sa saisie ; Enregistrer et Annuler rattrapent. La légende
+// du composer, elle, suit toujours.
+function refreshVisibleSkills() {
+  if (isSkillsDrawerOpen() && !_settingsCardsBusy('skill-list')) renderSkills();
+  else syncSkillHintUI();
+}
 
 function renderMcpServers() {
   // Ici et pas seulement dans `renderMcpServersIfOpen` : six sites appellent
@@ -11206,7 +11243,10 @@ function buildSkillCard(skill, isNew) {
   saveBtn.addEventListener('click', () => onSaveSkillCard(card, originalSlug));
   const cancelBtn = document.createElement('button');
   cancelBtn.className = 'drawer-btn skill-cancel'; cancelBtn.textContent = 'Annuler';
-  cancelBtn.addEventListener('click', () => { if (isNew) card.remove(); else card.classList.remove('is-editing'); });
+  cancelBtn.addEventListener('click', () => {
+    if (isNew) card.remove(); else card.classList.remove('is-editing');
+    refreshVisibleSkills();   // rattrape une écriture reçue pendant l'édition
+  });
   actions.append(saveBtn, cancelBtn);
   if (!isNew) {
     const delBtn = document.createElement('button');
@@ -11463,82 +11503,231 @@ function setMemItemLoading(item, label) {
   btn.innerHTML = '<span class="spin"></span>' + escHtml(label);
 }
 
-// ── Souvenirs utilisateur (onglet Souvenirs du drawer combiné = profile ;
-//    écran Space = scope de ce Space, lot C) ────────────────────────
-// Paramétrée conteneur + scope (au lieu de dupliquer, cf. audit §7) :
-// `containerId` = id de l'élément conteneur ; `scope` = 'profile' (défaut,
-// drawer réglages) ou un spaceId (écran Space, promotion disponible en plus).
-// L'input d'ajout est namespacé par conteneur ('mem-add-input-' + containerId)
-// pour coexister sans collision si les deux écrans étaient un jour montés
-// simultanément ; les ids par ENTRÉE restent globaux (memory id unique).
+// ── Souvenirs utilisateur (Réglages › Mémoire = profil ; page d'Espace = sa
+//    portée) ─────────────────────────────────────────────────────────────────
+// Paramétrée conteneur + scope : `containerId` = id de l'élément conteneur ;
+// `scope` = 'profile' (défaut, Réglages) ou un spaceId (promotion en plus).
+// L'input d'ajout est namespacé par conteneur ('mem-add-input-' + containerId) ;
+// les ids par ENTRÉE restent globaux (memory id unique).
+//
+// État de vue, hors des données : replis ouverts et longueur de l'historique, par
+// liste et par portée. Un re-rendu les retrouve.
+const _memoryView = new Map();
+const MEMORY_LOG_PAGE = 20;
+function memoryViewOf(containerId, scope) {
+  const key = containerId + '/' + scope;
+  if (!_memoryView.has(key)) _memoryView.set(key, { discarded: false, log: false, shown: MEMORY_LOG_PAGE });
+  return _memoryView.get(key);
+}
+
+function _memBtn(act, label, cls) {
+  return `<button type="button" class="drawer-btn${cls ? ' ' + cls : ''}" data-act="${act}">${escHtml(label)}</button>`;
+}
+function _memDate(t) { return t ? new Date(t).toLocaleDateString('fr-FR') : ''; }
+function _memQuoted(text) { return '«\u00a0' + escHtml(text || '') + '\u00a0»'; }
+
+// Ligne de provenance : les morceaux absents tombent, un point médian entre les autres.
+function _memOriginHtml(parts, ref) {
+  const out = parts.filter(Boolean);
+  if (ref && ref.id) out.push(`<button type="button" class="link-btn" data-act="open-conv" data-conv="${escHtml(ref.id)}">${escHtml(ref.title || 'sans titre')}</button>`);
+  else if (ref && ref.gone) out.push('conversation déplacée ou supprimée');
+  else if (ref) out.push(escHtml('depuis l\'espace ' + ref.space));
+  return `<div class="mem-origin">${out.map(p => `<span>${p}</span>`).join('')}</div>`;
+}
+
+function _memWhyHtml(e) {
+  const lines = [e.quote ? _memQuoted(e.quote) : '', e.reason ? escHtml(e.reason) : ''].filter(Boolean);
+  return lines.length ? `<div class="mem-why">${lines.join('<br>')}</div>` : '';
+}
+
+// Le contenu de cette carte vient en partie du modèle : tout passe par escHtml.
+function _memCardHtml(e, scope, ref, isNew) {
+  const auto = e.origin === 'auto', right = e.verdict === 'right';
+  const origin = memoryOriginText(e);
+  const judge = auto
+    ? `<button type="button" class="drawer-btn${right ? ' is-on' : ''}" data-act="right" aria-pressed="${right}">Juste</button>` + _memBtn('wrong', 'Faux') + _memBtn('useless', 'Inutile') + '<span class="sep"></span>'
+    : '';
+  return _memOriginHtml([isNew ? '<b>Nouveau</b>' : '', auto ? `<b>${origin}</b>` : origin, right ? 'jugé juste, verrouillé' : '', _memDate(e.updated_at || e.created_at)], ref) +
+    `<div class="mem-content" id="mem-content-${escHtml(e.id)}">${escHtml(e.content || '')}</div>` + _memWhyHtml(e) +
+    `<div class="mem-btns" id="drawer-btns-${escHtml(e.id)}">` + judge + _memBtn('edit', 'Modifier') +
+    (scope !== 'profile' ? _memBtn('promote', 'Promouvoir en profil') : '') +
+    (auto ? '' : '<span class="sep"></span>' + _memBtn('discard', 'Oublier', 'danger')) + '</div>' +
+    `<div class="mem-edit-wrap hidden" id="mem-edit-${escHtml(e.id)}">` +
+    `<textarea class="mem-edit-input" id="mem-edit-input-${escHtml(e.id)}" aria-label="Texte du souvenir">${escHtml(e.content || '')}</textarea>` +
+    `<div class="mem-edit-actions">${_memBtn('edit-save', 'Enregistrer', 'primary')}${_memBtn('edit-cancel', 'Annuler')}</div></div>`;
+}
+
+function _memDiscardedHtml(e, entries, isNew) {
+  return _memOriginHtml([isNew ? '<b>Nouveau</b>' : '', memoryDiscardText(e), _memDate(memoryDiscardedAt(entries, e.id))]) +
+    `<div class="mem-content">${escHtml(e.content || '')}</div>` +
+    `<div class="mem-btns">${_memBtn('restore', 'Rétablir')}${_memBtn('forget', 'Supprimer', 'danger')}</div>`;
+}
+
+// Titre, puis ce que devient un refus : avec une copie dans l'Espace, ou sans.
+const MEMORY_PROPOSAL_CARD = {
+  add: ['Ajout proposé', 'Refusé, il reste dans l\'espace.', 'Refusé, il n\'est pas retenu.'],
+  edit: ['Correction proposée', 'Refusée, elle reste dans l\'espace.', 'Refusée, le souvenir ne change pas.'],
+  remove: ['Retrait proposé', 'Refusé, le souvenir est gardé.'],
+};
+function _memProposalHtml(p, ref) {
+  const t = MEMORY_PROPOSAL_CARD[p.op] || ['', ''];
+  const old = p.op !== 'add' ? `<del>${escHtml(p.before || '')}</del>` : '';
+  const text = p.op !== 'remove' ? escHtml(p.content || '') : '';
+  return _memOriginHtml([t[0], _memDate(p.at)], ref) + `<div class="mem-content">${old}${old && text ? '<br>' : ''}${text}</div>` + _memWhyHtml(p) +
+    `<div class="mem-btns">${_memBtn('accept', 'Accepter', 'primary')}${_memBtn('refuse', 'Refuser')}<span class="hint">${escHtml(p.spaceMemId || !t[2] ? t[1] : t[2])}</span></div>`;
+}
+
+function _memLogHtml(e, memories) {
+  const text = e.op === 'edit'
+    ? `<del>${escHtml(e.before.content)}</del> → ${escHtml(e.after.content)}` : _memQuoted((e.after || {}).content);
+  const block = memoryUndoState(memories, e);
+  const when = new Date(e.at || 0).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
+  return `<div><b>${escHtml(memoryJournalLabel(e))}</b> ${text}<small>${escHtml(memoryJournalAuthor(e))} · ${escHtml(when)}${e.by === 'auto' && e.reason ? '<br>' + escHtml(e.reason) : ''}</small></div>` +
+    (block ? `<span class="mem-log-state">${block}</span>` : _memBtn('undo', 'Annuler'));
+}
+
+function _memEl(cls, html, data) {
+  const el = document.createElement('div');
+  el.className = cls;
+  el.innerHTML = html;
+  Object.assign(el.dataset, data || {});
+  return el;
+}
+
+function _memFold(view, key, label, count, children) {
+  const fold = document.createElement('details');
+  fold.className = 'mem-fold';
+  fold.dataset.fold = key;
+  fold.open = view[key];
+  fold.innerHTML = `<summary>${label}<em>${count}</em></summary>`;
+  const body = _memEl('mem-fold-body', '');
+  body.append(...children);
+  fold.appendChild(body);
+  fold.addEventListener('toggle', () => { view[key] = fold.open; });
+  return fold;
+}
+
+// Saisies non enregistrées et focus clavier d'une liste, repris après son re-rendu :
+// un geste sur une carte ne doit pas coûter ce qu'on tapait dans une autre.
+function _memoryListKeep(wrap, containerId) {
+  const add = $('mem-add-input-' + containerId);
+  const f = wrap.contains(document.activeElement) && document.activeElement.matches(':focus-visible') ? document.activeElement : null;
+  const item = f && f.closest('[data-id]');
+  return {
+    add: add ? add.value : '',
+    edits: [...wrap.querySelectorAll('.mem-edit-wrap:not(.hidden)')].map(w => [w.closest('.mem-item').dataset.id, w.querySelector('textarea').value]),
+    focus: f && { id: item ? item.dataset.id : '', act: f.dataset.act || '', fold: f.tagName === 'SUMMARY' ? f.parentElement.dataset.fold : '' },
+  };
+}
+function _memoryListRestore(wrap, containerId, keep) {
+  $('mem-add-input-' + containerId).value = keep.add;
+  for (const [id, value] of keep.edits) {
+    const area = $('mem-edit-input-' + id);
+    if (!area || !wrap.contains(area)) continue;
+    showMemoryEntryEdit(id, true);
+    area.value = value;
+  }
+  if (!keep.focus) return;
+  const { id, act, fold } = keep.focus;
+  const host = id ? [...wrap.querySelectorAll('[data-id]')].find(el => el.dataset.id === id) : wrap;
+  const target = fold ? wrap.querySelector(`[data-fold="${fold}"] > summary`)
+    : (host && act && host.querySelector(`[data-act="${act}"]`)) || (host || wrap).querySelector('button');
+  if (target) target.focus({ preventScroll: true });
+}
+
 function renderMemoryList(containerId, scope) {
   containerId = containerId || 'memory-list';
   scope = scope || 'profile';
   const wrap = $(containerId);
   if (!wrap) return;
-  wrap.innerHTML = '';
-  const addInputId = 'mem-add-input-' + containerId;
+  // Même portée seulement : un brouillon ne suit pas l'utilisateur dans un autre Espace.
+  const keep = wrap.childElementCount && wrap.dataset.scope === scope ? _memoryListKeep(wrap, containerId) : null;
+  wrap.dataset.scope = scope;
+  const fresh = scope === 'profile' ? new Set() : visitMemories(scope);   // memory-auto.js
+  const view = memoryViewOf(containerId, scope);
+  const state = loadMemoryState();
+  const convs = loadConversations(), spaces = loadSpaces();
+  const refOf = convId => memoryConvRef(convId, scope, activeSpaceId, convs, spaces);
+  const out = [];
 
-  const addArea = document.createElement('div');
-  addArea.className = 'mem-add';
-  addArea.innerHTML =
-    `<textarea class="mem-add-input" id="${addInputId}" rows="2" placeholder="Nouveau souvenir…"></textarea>` +
-    `<button class="drawer-btn mem-add-btn" onclick="addMemoryEntry('${containerId}','${scope}')">Ajouter</button>`;
-  wrap.appendChild(addArea);
-
-  const all = listMemoryEntries([scope]).concat(loadMemories().filter(e => e.suppressed && (e.scope || DEFAULT_SPACE_ID) === scope))
-    .sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
-  if (!all.length) {
-    const empty = document.createElement('div');
-    empty.className = 'mem-empty';
-    empty.textContent = 'Aucun souvenir pour l\'instant.';
-    wrap.appendChild(empty);
-    return;
+  const pending = state.proposals.filter(p => p.state === 'pending' && p.target === scope).reverse();
+  if (pending.length) {
+    out.push(_memEl('mem-pending-title', `En attente d'accord (${pending.length})`));
+    for (const p of pending) out.push(_memEl('mem-item mem-prop', _memProposalHtml(p, refOf(p.convId)), { id: p.id }));
   }
 
-  const promoteBtn = scope !== 'profile'
-    ? `<button class="drawer-btn" onclick="promoteMemoryEntry('${'{{ID}}'}','${containerId}','${scope}')">Promouvoir en profil</button>`
-    : '';
+  const used = memoryUsage(state.memories, scope);
+  const usage = _memEl('mem-usage' + (used > MEMORY_BUDGET ? ' is-over' : ''),
+    `<span>${used.toLocaleString('fr-FR')} / ${MEMORY_BUDGET.toLocaleString('fr-FR')} caractères</span><span class="bar" aria-hidden="true"><i></i></span>`);
+  usage.querySelector('i').style.width = Math.min(100, used / MEMORY_BUDGET * 100) + '%';
+  out.push(usage);
+  if (scope !== 'profile' && memoryProtectedUsage(state.memories, scope) >= MEMORY_BUDGET && autoMemoryOn(loadSettings(), spaces.find(s => s.id === scope))) {
+    out.push(_memEl('hint mem-usage-note', 'Les souvenirs écrits à la main, demandés ou jugés justes prennent toute la place\u00a0: MIAOU n\'en ajoute plus ici de lui-même. En oublier quelques-uns lui en rend.'));
+  }
 
-  for (const e of all) {
-    const item = document.createElement('div');
-    item.className = 'mem-item' + (e.suppressed ? ' suppressed' : '');
-    item.dataset.id = e.id;
-    const date = new Date(e.updated_at || e.created_at || 0).toLocaleDateString('fr-FR');
+  out.push(_memEl('mem-add',
+    `<textarea class="mem-add-input" id="mem-add-input-${containerId}" rows="2" placeholder="Nouveau souvenir…" aria-label="Nouveau souvenir"></textarea>` +
+    _memBtn('add', 'Ajouter', 'mem-add-btn')));
 
-    if (e.suppressed) {
-      item.innerHTML =
-        `<div class="mem-header"><div class="mem-meta"><div class="mem-sub">oublié · ${escHtml(date)}</div></div></div>` +
-        `<div class="mem-excerpt">${escHtml((e.content || '').slice(0, 120))}${(e.content || '').length > 120 ? '…' : ''}</div>` +
-        `<div class="drawer-btns">` +
-        `<button class="drawer-btn" onclick="restoreMemoryEntry('${e.id}','${containerId}','${scope}')">Rétablir</button>` +
-        `<button class="drawer-btn danger" onclick="forgetMemoryEntry(this,'${e.id}','${containerId}','${scope}')">Supprimer</button>` +
-        `</div>`;
-    } else {
-      item.innerHTML =
-        `<div class="mem-header"><div class="mem-meta"><div class="mem-sub">${escHtml(date)}</div></div></div>` +
-        `<div class="mem-content" id="mem-content-${e.id}">${escHtml(e.content || '')}</div>` +
-        `<div class="drawer-btns" id="drawer-btns-${e.id}">` +
-        `<button class="drawer-btn" onclick="startEditMemoryEntry('${e.id}')">Modifier</button>` +
-        (promoteBtn ? promoteBtn.replace('{{ID}}', e.id) : '') +
-        `<button class="drawer-btn danger" onclick="deleteMemoryEntry('${e.id}','${containerId}','${scope}')">Oublier</button>` +
-        `</div>` +
-        `<div class="mem-edit-wrap hidden" id="mem-edit-${e.id}">` +
-        `<textarea class="mem-edit-input" id="mem-edit-input-${e.id}">${escHtml(e.content || '')}</textarea>` +
-        `<div class="mem-edit-actions">` +
-        `<button class="drawer-btn primary" onclick="saveMemoryEntryEdit('${e.id}','${containerId}','${scope}')">Enregistrer</button>` +
-        `<button class="drawer-btn" onclick="cancelMemoryEntryEdit('${e.id}')">Annuler</button>` +
-        `</div></div>`;
-    }
-    wrap.appendChild(item);
+  const mine = state.memories.filter(e => e && (e.scope || DEFAULT_SPACE_ID) === scope).sort((a, b) => (b.created_at || 0) - (a.created_at || 0));
+  const active = mine.filter(e => !e.suppressed), discarded = mine.filter(e => e.suppressed);
+  if (!active.length) out.push(_memEl('mem-empty', 'Aucun souvenir pour l\'instant.'));
+  for (const e of active) out.push(_memEl('mem-item', _memCardHtml(e, scope, refOf(e.convId), fresh.has(e.id)), { id: e.id }));
+
+  if (discarded.length) {
+    const news = discarded.filter(e => fresh.has(e.id)).length;
+    out.push(_memFold(view, 'discarded', news ? `Écartés<i class="mem-dot" role="img" aria-label="${memoryNewsText(news)}"></i>` : 'Écartés', discarded.length,
+      discarded.map(e => _memEl('mem-item suppressed', _memDiscardedHtml(e, state.journal.entries, fresh.has(e.id)), { id: e.id }))));
+  }
+  const log = memoryJournalFor(state.journal.entries, scope);
+  if (log.length) {
+    const rows = log.slice(0, view.shown).map(e => _memEl('mem-log', _memLogHtml(e, state.memories), { id: e.id }));
+    if (log.length > view.shown) rows.push(_memEl('mem-btns', _memBtn('log-more', 'Afficher les plus anciens')));
+    out.push(_memFold(view, 'log', 'Historique', log.length, rows));
+  }
+
+  wrap.replaceChildren(...out);
+  wrap.onclick = ev => onMemoryListClick(ev, containerId, scope);
+  if (keep) _memoryListRestore(wrap, containerId, keep);
+}
+
+// Un clic dans une liste de souvenirs. `data-act` nomme le geste, le `data-id` le
+// plus proche dit sur quoi : souvenir, proposition ou entrée du journal.
+function onMemoryListClick(ev, containerId, scope) {
+  const btn = ev.target.closest('[data-act]');
+  if (!btn) return;
+  const host = btn.closest('[data-id]');
+  const id = host ? host.dataset.id : '';
+  const done = r => concludeMemoryGesture(r, containerId, scope, host);
+  switch (btn.dataset.act) {
+    case 'add': addMemoryEntry(containerId, scope); break;
+    case 'open-conv': openSummaryConv(btn.dataset.conv); break;
+    case 'right': done(judgeMemory(id, btn.getAttribute('aria-pressed') === 'true' ? null : 'right')); break;
+    case 'wrong': case 'useless': done(judgeMemory(id, btn.dataset.act)); break;
+    case 'edit': startEditMemoryEntry(id); break;
+    case 'edit-save': saveMemoryEntryEdit(id, containerId, scope); break;
+    case 'edit-cancel': cancelMemoryEntryEdit(id, containerId, scope); break;
+    // Promotion Espace → profil : la portée change, l'entrée reste. Démotion
+    // volontairement absente (cf. docs/spaces.md, non-goal).
+    case 'promote': done(promoteMemory(id)); break;
+    // « Oublier » écarte (réversible), « Supprimer » efface pour de bon, d'où sa
+    // garde à deux clics.
+    case 'discard': done(suppressMemory(id)); break;
+    case 'restore': done(restoreMemory(id)); break;
+    case 'forget': armThenRun(btn, () => done(forgetMemory(id)), 'Confirmer\u00a0?'); break;
+    case 'accept': done(acceptMemoryProposal(id)); break;
+    case 'refuse': done(refuseMemoryProposal(id)); break;
+    case 'undo': done(undoMemoryJournal(id)); break;
+    case 'log-more': memoryViewOf(containerId, scope).shown += MEMORY_LOG_PAGE; renderMemoryList(containerId, scope); break;
   }
 }
 
 // Re-rendu des deux listes de souvenirs après une écriture, appelé par
-// `persistMemories` (storage.js) quel que soit l'écrivain — outil du modèle
-// compris. Une liste où l'utilisateur est en train de saisir (focus dedans,
-// édition ouverte, brouillon d'ajout) est laissée telle quelle : le re-rendu
-// détruirait sa saisie, et le geste qui la conclura re-rend de toute façon.
+// `persistMemories` (memory.js) quel que soit l'écrivain — outil du modèle
+// compris. Une liste où l'utilisateur est en train de saisir (curseur dans un
+// champ, édition ouverte, brouillon d'ajout) est laissée telle quelle : le
+// re-rendu lui ferait perdre son curseur, et le geste qui conclura re-rend de toute
+// façon. Un bouton ou un repli qui a le focus ne retient rien.
 // Les listes masquées sont re-rendues aussi : c'est peu coûteux, et rien ne les
 // rafraîchit quand la barre latérale repliée se rouvre.
 function refreshVisibleMemoryLists() {
@@ -11546,13 +11735,16 @@ function refreshVisibleMemoryLists() {
   for (const [containerId, scope] of lists) {
     const wrap = $(containerId);
     if (!wrap || !wrap.childElementCount) continue;   // jamais rendue : celui qui l'ouvre la rendra
-    if (wrap.contains(document.activeElement)) continue;
+    if (wrap.contains(document.activeElement) && document.activeElement.tagName === 'TEXTAREA') continue;
     if (wrap.querySelector('.mem-edit-wrap:not(.hidden)')) continue;
     const draft = $('mem-add-input-' + containerId);
     if (draft && draft.value.trim()) continue;
     renderMemoryList(containerId, scope);
   }
   syncSpaceCounts();
+  syncMemorySpaceCounts();
+  if (typeof syncMemoryProposalUI === 'function') syncMemoryProposalUI();   // acks.js
+  renderMemoryPassLine();   // memory-auto.js
 }
 
 function addMemoryEntry(containerId, scope) {
@@ -11562,29 +11754,27 @@ function addMemoryEntry(containerId, scope) {
   const content = input ? input.value.trim() : '';
   if (!content) return;
   const now = Date.now();
-  saveMemory({ id: genMemoryId(), content, created_at: now, updated_at: now, suppressed: false, scope });
-  renderMemoryList(containerId, scope);
+  const r = saveMemory({ id: genMemoryId(), content, created_at: now, updated_at: now, suppressed: false, scope });
+  if (r.ok) input.value = '';
+  concludeMemoryGesture(r, containerId, scope, input.closest('.mem-add'));
 }
 
-// Libellés à l'écran croisés avec les noms : « Oublier » écarte le souvenir du
-// contexte (réversible, `deleteMemoryEntry`), « Supprimer », proposé ensuite,
-// l'efface pour de bon (`forgetMemoryEntry`), d'où sa garde à deux clics.
-function deleteMemoryEntry(id, containerId, scope) { suppressMemory(id); renderMemoryList(containerId, scope); }
-function restoreMemoryEntry(id, containerId, scope) { restoreMemory(id); renderMemoryList(containerId, scope); }
-function forgetMemoryEntry(btn, id, containerId, scope) {
-  armThenRun(btn, () => { forgetMemory(id); renderMemoryList(containerId, scope); }, 'Confirmer\u00a0?');
-}
-
-// Promotion Space → profile (UI-only, lot C) : réécrit le scope en
-// place, pas de nouvelle entrée. Démotion volontairement absente en v1 (cf.
-// docs/spaces.md, non-goal) — décision à revalider avec Julien si demandée.
-function promoteMemoryEntry(id, containerId, scope) {
-  const arr = loadMemories();
-  const e = arr.find(x => x.id === id);
-  if (!e) return;
-  e.scope = 'profile';
-  persistMemories(arr);
-  renderMemoryList(containerId, scope);
+// Suite d'un geste sur un souvenir. Écriture refusée : le dire dans `host` et ne
+// PAS re-rendre, la saisie serait perdue avec elle. Tout autre refus vient d'un
+// état dépassé (supprimé, modifié ou tranché ailleurs) : la liste à jour le montre,
+// sauf une saisie sur un souvenir disparu, qu'il faut garder.
+function concludeMemoryGesture(r, containerId, scope, host) {
+  const typing = host && host.querySelector('.mem-edit-wrap:not(.hidden)');
+  if (r.ok || !host || (r.reason !== 'write' && !typing)) { renderMemoryList(containerId, scope); return; }
+  let err = host.querySelector(':scope > .cfg-err');
+  if (!err) {
+    err = Object.assign(document.createElement('div'), { className: 'cfg-err' });
+    err.setAttribute('role', 'alert');
+    host.appendChild(err);
+  }
+  err.textContent = r.reason === 'write'
+    ? 'Rien n\'a été enregistré\u00a0: le navigateur a refusé l\'écriture.'
+    : 'Ce souvenir a été supprimé entre-temps\u00a0: rien n\'a été enregistré.';
 }
 
 // ── Bibliothèque de fichiers d'espace (lot Cbis) ─────────────────────────
@@ -12098,24 +12288,24 @@ function onDeleteSpaceFile(btn, id, spaceId) {
   });
 }
 
-function startEditMemoryEntry(id) {
-  const btns = $('drawer-btns-' + id);
-  const contentEl = $('mem-content-' + id);
-  const editWrap = $('mem-edit-' + id);
-  if (btns) btns.classList.add('hidden');
-  if (contentEl) contentEl.hidden = true;
-  if (editWrap) editWrap.classList.remove('hidden');
-  const area = $('mem-edit-input-' + id);
-  if (area) { area.focus(); area.selectionStart = area.selectionEnd = area.value.length; }
+function showMemoryEntryEdit(id, on) {
+  $('drawer-btns-' + id).classList.toggle('hidden', on);
+  $('mem-content-' + id).hidden = on;
+  $('mem-edit-' + id).classList.toggle('hidden', !on);
 }
 
-function cancelMemoryEntryEdit(id) {
-  const btns = $('drawer-btns-' + id);
-  const editWrap = $('mem-edit-' + id);
-  const contentEl = $('mem-content-' + id);
-  if (btns) btns.classList.remove('hidden');
-  if (editWrap) editWrap.classList.add('hidden');
-  if (contentEl) contentEl.hidden = false;
+function startEditMemoryEntry(id) {
+  showMemoryEntryEdit(id, true);
+  const area = $('mem-edit-input-' + id);
+  area.focus();
+  area.selectionStart = area.selectionEnd = area.value.length;
+}
+
+// La liste a pu être épargnée par un re-rendu pendant l'édition (écriture d'un
+// autre onglet, du modèle) : la rattraper ici.
+function cancelMemoryEntryEdit(id, containerId, scope) {
+  showMemoryEntryEdit(id, false);
+  renderMemoryList(containerId, scope);
 }
 
 function saveMemoryEntryEdit(id, containerId, scope) {
@@ -12123,6 +12313,7 @@ function saveMemoryEntryEdit(id, containerId, scope) {
   if (!area) return;
   const content = area.value.trim();
   if (!content) return;
-  editMemory(id, content);
-  renderMemoryList(containerId, scope);
+  const r = editMemory(id, content);
+  if (r.ok) showMemoryEntryEdit(id, false);
+  concludeMemoryGesture(r, containerId, scope, area.closest('.mem-item'));
 }

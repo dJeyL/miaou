@@ -217,6 +217,11 @@ describe('acks d\'outils — helpers', function() {
     expect(ackLabel('memory_delete', { content: 'x' })).toContain('oublié');
     // delete sans content : pas de séparateur
     expect(ackLabel('memory_delete', {})).toBe('Souvenir oublié');
+    // Avec une portée : la destination, et « ancien » → « nouveau ».
+    var up = ackLabel('memory_update', { content: 'neuf', prevContent: 'vieux', scope: 'space' });
+    expect(up).toContain('mémoire de MIAOU (espace)');
+    expect(up.indexOf('vieux') < up.indexOf('→') && up.indexOf('→') < up.indexOf('neuf')).toBe(true);
+    expect(ackLabel('memory_delete', { content: 'x', scope: 'profile' })).toContain('Retrait proposé');
   });
   it('ackLabel conversation_read : titre ou repli', function() {
     expect(ackLabel('conversation_read', { title: 'Titre' })).toContain('Titre');
@@ -265,11 +270,11 @@ describe('callTool : intent ne déborde pas sur l\'ack d\'un outil précédent (
     localStorage.clear();
     clearPendingToolAcks();
     // 1er appel : memory__create pousse un ack memory_create + son intent.
-    callTool('memory__create', { content: 'un fait à retenir', miaou_intent: 'intent-un' });
+    callTool('memory__create', { content: 'un fait à retenir', scope: 'space', miaou_intent: 'intent-un' });
     // 2e appel : memory__update sur un id inexistant → 'Souvenir introuvable.'.
     // Depuis les acks d'échec, il pousse SON PROPRE ack tool_failed : l'intent du
     // 2e doit s'y poser, et surtout PAS réécrire celui du 1er (invariant B5).
-    callTool('memory__update', { id: 'inexistant', content: 'x', miaou_intent: 'intent-deux' });
+    callTool('memory__update', { id: 'inexistant', content: 'x', scope: 'space', miaou_intent: 'intent-deux' });
     var acks = getPendingToolAcks();
     expect(acks.length).toBe(2);
     expect(acks[0].kind).toBe('memory_create');
@@ -282,8 +287,8 @@ describe('callTool : intent ne déborde pas sur l\'ack d\'un outil précédent (
   it('deux outils poussant chacun un ack : chaque intent va sur le bon ack', function() {
     localStorage.clear();
     clearPendingToolAcks();
-    callTool('memory__create', { content: 'premier fait', miaou_intent: 'intent-A' });
-    callTool('memory__create', { content: 'second fait', miaou_intent: 'intent-B' });
+    callTool('memory__create', { content: 'premier fait', scope: 'space', miaou_intent: 'intent-A' });
+    callTool('memory__create', { content: 'second fait', scope: 'space', miaou_intent: 'intent-B' });
     var acks = getPendingToolAcks();
     expect(acks.length).toBe(2);
     expect(acks[0].intent).toBe('intent-A');
@@ -307,7 +312,7 @@ describe('callTool : un handler interne sans ack reçoit un ack tool_called', fu
     localStorage.clear();
     clearPendingToolAcks();
     withFakeTool('test__noack', function() { return 'rien à signaler'; }, function() {
-      callTool('memory__create', { content: 'un fait', miaou_intent: 'intent-un' });
+      callTool('memory__create', { content: 'un fait', scope: 'space', miaou_intent: 'intent-un' });
       updateLastPendingToolAck({ name: 'miaou__memory__create', args: { content: 'un fait' } });
       callTool('miaou__test__noack', { miaou_intent: 'intent-deux' });
       // Ce que fait onEnrichLastAck (main.js) pour un outil interne.
@@ -327,7 +332,7 @@ describe('callTool : un handler interne sans ack reçoit un ack tool_called', fu
   it('un handler qui pousse son ack n\'en reçoit pas un second', function() {
     localStorage.clear();
     clearPendingToolAcks();
-    callTool('memory__create', { content: 'un fait' });
+    callTool('memory__create', { content: 'un fait', scope: 'space' });
     var acks = getPendingToolAcks();
     expect(acks.length).toBe(1);
     expect(acks[0].kind).toBe('memory_create');
@@ -367,7 +372,7 @@ describe('callTool : la file du tour suit l\'appel, pas la page (AZ-0a)', functi
     localStorage.clear();
     clearPendingToolAcks();
     var sink = createToolSink();
-    callTool('memory__create', { content: 'un fait', miaou_intent: 'intent-un' }, { sink: sink });
+    callTool('memory__create', { content: 'un fait', scope: 'space', miaou_intent: 'intent-un' }, { sink: sink });
     expect(getPendingToolAcks().length).toBe(0);
     expect(sink.acks.length).toBe(1);
     expect(sink.acks[0].kind).toBe('memory_create');
@@ -391,10 +396,10 @@ describe('callTool : la file du tour suit l\'appel, pas la page (AZ-0a)', functi
       return gate.promise.then(function () { held.acks.push({ kind: 'test_slow' }); return 'fini'; });
     }, function () {
       // Tour de A : un outil synchrone, puis l'outil lent.
-      callTool('memory__create', { content: 'fait de A', miaou_intent: 'liste-A' }, { sink: sinkA });
+      callTool('memory__create', { content: 'fait de A', scope: 'space', miaou_intent: 'liste-A' }, { sink: sinkA });
       var pendingA = callTool('miaou__test__slow', { miaou_intent: 'lent-A' }, { sink: sinkA });
       // Tour complet de B pendant l'attente de A, puis vidage de SA file.
-      callTool('memory__create', { content: 'fait de B', miaou_intent: 'liste-B' }, { sink: sinkB });
+      callTool('memory__create', { content: 'fait de B', scope: 'space', miaou_intent: 'liste-B' }, { sink: sinkB });
       var drainedB = drainToolAcks(sinkB);
       expect(drainedB.length).toBe(1);
       expect(drainedB[0].intent).toBe('liste-B');
@@ -676,8 +681,13 @@ describe('ask_confirmation — question posée dans le tour (AZ-0)', function() 
   it('absent avec une liste blanche, et jamais délégable à un agent', function() {
     var names = toolDefinitions(['miaou__js__eval']).map(function(d) { return d.function.name; });
     expect(names).toEqual(['miaou__js__eval']);
+    var names2 = toolDefinitions().map(function(d) { return d.function.name; });
     expect(agentDelegatableToolNames().indexOf('miaou__ask_confirmation') >= 0).toBe(false);
-    expect(agentDelegatableToolNames().indexOf('miaou__memory__create') >= 0).toBe(true);
+    // Personne ne dit « souviens-toi » à un agent : les écritures en mémoire non plus.
+    ['create', 'update', 'delete'].forEach(function(n) {
+      expect(names2.indexOf('miaou__memory__' + n) >= 0).toBe(true);
+      expect(agentDelegatableToolNames().indexOf('miaou__memory__' + n) >= 0).toBe(false);
+    });
   });
   it('la description dit la garantie du même tour (autre outil du même tour non exécuté)', function() {
     expect(def().function.description).toContain('dans le même tour, n\'est pas exécuté');
@@ -797,7 +807,7 @@ describe('memory__create — écriture directe', function() {
   it('enregistre le souvenir, retourne un accusé avec identifiant et pousse un ack', function() {
     localStorage.clear();
     clearPendingToolAcks();
-    var r = ct('memory__create', { content: 'préfère les réponses courtes' });
+    var r = ct('memory__create', { content: 'préfère les réponses courtes', scope: 'space' });
     expect(r).toContain('enregistré');
     expect(r).toContain('Identifiant');
     var entries = listMemoryEntries();
@@ -812,7 +822,7 @@ describe('memory__create — écriture directe', function() {
   it('rejette un contenu vide : rien d\'écrit, ack d\'échec (pas de memory_create)', function() {
     localStorage.clear();
     clearPendingToolAcks();
-    var r = ct('memory__create', { content: '   ' });
+    var r = ct('memory__create', { content: '   ', scope: 'space' });
     expect(r).toContain('ignoré');
     expect(listMemoryEntries().length).toBe(0);
     var acks = getPendingToolAcks();
@@ -824,7 +834,7 @@ describe('memory__create — écriture directe', function() {
     localStorage.clear();
     activeSpaceId = 'sp1';
     try {
-      ct('memory__create', { content: 'x' });
+      ct('memory__create', { content: 'x', scope: 'space' });
       expect(listMemoryEntries()[0].scope).toBe('sp1');
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
@@ -877,51 +887,60 @@ describe('Herméticité des Spaces — outils modèle (brief D2/D3)', function()
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'sp-other' });
     activeSpaceId = 'sp1';
     try {
-      var r = ct('memory__update', { id: 'm1', content: 'y' });
+      var r = ct('memory__update', { id: 'm1', content: 'y', scope: 'space' });
       expect(r).toContain('introuvable');
       expect(loadMemories()[0].content).toBe('x');   // pas modifié
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
   });
-  // Le scope 'profile' est transverse, PAS « un autre Space » : il est injecté au
-  // modèle par buildMemoryEntriesBlock() avec son id, donc le refuser était un
-  // mensonge (« introuvable » sur une entrée qu'il venait de lire). L'ancien test
-  // verrouillait ce comportement au motif que le profil ne serait « pas exposé
-  // aux outils Space » — il l'est. La portée modifiable suit désormais la portée
-  // visible (memoryScopesForSpace).
-  it('memory__update accepte un souvenir de scope profile (transverse, visible du modèle)', function() {
+  // Le profil est visible du modèle, avec ses ids : il n'est ni « introuvable »,
+  // ni modifiable par lui. Il propose, l'utilisateur accepte.
+  it('memory__update d\'un souvenir de profil : profil intact, copie d\'Espace, proposition', function() {
     localStorage.clear();
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'profile' });
     activeSpaceId = 'sp1';
     try {
-      var r = ct('memory__update', { id: 'm1', content: 'y' });
-      expect(r).toContain('mis à jour');
-      expect(loadMemories()[0].content).toBe('y');
-      expect(loadMemories()[0].scope).toBe('profile');   // scope préservé, pas re-stampé
+      var r = ct('memory__update', { id: 'm1', content: 'y', scope: 'profile' });
+      expect(r).toContain('ATTEND');
+      expect(loadMemories().map(function(m) { return m.content + ':' + m.scope; })).toEqual(['x:profile', 'y:sp1']);
+      var p = loadMemoryProposals()[0];
+      expect([p.state, p.op, p.memId, p.before, p.content].join()).toBe('pending,edit,m1,x,y');
+      expect(p.spaceMemId).toBe(loadMemories()[1].id);
+      expect(r).toContain(p.spaceMemId);
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
   });
-  it('memory__delete accepte un souvenir de scope profile (tombstone, scope préservé)', function() {
+  it('memory__delete d\'un souvenir de profil : rien n\'est retiré, une proposition attend', function() {
     localStorage.clear();
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'profile' });
     activeSpaceId = 'sp1';
     try {
-      var r = ct('memory__delete', { id: 'm1' });
-      expect(r).toContain('supprimé');
-      expect(loadMemories()[0].suppressed).toBe(true);
-      expect(loadMemories()[0].scope).toBe('profile');
+      expect(ct('memory__delete', { id: 'm1', scope: 'profile' })).toContain('Rien n\'est encore retiré');
+      expect(loadMemories().length).toBe(1);
+      expect(loadMemories()[0].suppressed).toBe(false);
+      expect(loadMemoryProposals()[0].op).toBe('remove');
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
   });
-  it('un souvenir de profil reste éditable depuis N\'IMPORTE quel Space (transverse)', function() {
+  it('portée déclarée fausse, absente ou inconnue : refus qui dit la vraie, rien d\'écrit', function() {
     localStorage.clear();
-    saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'profile' });
-    activeSpaceId = 'sp-tout-autre';
+    saveMemory({ id: 'mp', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'profile' });
+    saveMemory({ id: 'ms', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'sp1' });
+    activeSpaceId = 'sp1';
+    var before = localStorage.getItem(MEMORIES_KEY);
     try {
-      expect(ct('memory__update', { id: 'm1', content: 'y' })).toContain('mis à jour');
+      ['memory__update', 'memory__delete'].forEach(function(t) {
+        expect(ct(t, { id: 'mp', content: 'y', scope: 'space' })).toContain('scope "profile"');
+        expect(ct(t, { id: 'ms', content: 'y', scope: 'profile' })).toContain('scope "space"');
+        expect(ct(t, { id: 'ms', content: 'y' })).toContain('Portée manquante');
+      });
+      expect(ct('memory__create', { content: 'y' })).toContain('Portée manquante');
+      expect(ct('memory__create', { content: 'y', scope: 'global' })).toContain('Portée manquante');
+      expect(localStorage.getItem(MEMORIES_KEY)).toBe(before);
+      expect(loadMemoryProposals().length).toBe(0);
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
@@ -931,13 +950,13 @@ describe('Herméticité des Spaces — outils modèle (brief D2/D3)', function()
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'sp-other' });
     activeSpaceId = 'sp1';
     try {
-      expect(ct('memory__delete', { id: 'm1' })).toContain('introuvable');
+      expect(ct('memory__delete', { id: 'm1', scope: 'space' })).toContain('introuvable');
       expect(loadMemories()[0].suppressed).toBeFalsy();
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
   });
-  it('ce que le modèle VOIT est exactement ce qu\'il peut TOUCHER (pas de divergence)', function() {
+  it('ce que le modèle VOIT est exactement ce qu\'il peut VISER (pas de divergence)', function() {
     localStorage.clear();
     saveMemory({ id: 'mp', content: 'profil', created_at: 1, updated_at: 1, suppressed: false, scope: 'profile' });
     saveMemory({ id: 'ms', content: 'space', created_at: 2, updated_at: 2, suppressed: false, scope: 'sp1' });
@@ -946,12 +965,12 @@ describe('Herméticité des Spaces — outils modèle (brief D2/D3)', function()
     try {
       var visibles = listMemoryEntries(memoryScopesForSpace(activeSpaceId)).map(function(e) { return e.id; });
       expect(visibles.join(',')).toBe('mp,ms');
-      // chaque entrée visible est modifiable…
-      visibles.forEach(function(id) {
-        expect(ct('memory__update', { id: id, content: 'z' })).toContain('mis à jour');
+      expect(ct('memory__update', { id: 'mp', content: 'z', scope: 'profile' })).toContain('Correction enregistrée');
+      expect(ct('memory__update', { id: 'ms', content: 'z', scope: 'space' })).toBe('Souvenir corrigé.');
+      // L'invisible répond comme un id inexistant, quelle que soit la portée déclarée.
+      ['space', 'profile'].forEach(function(sc) {
+        expect(ct('memory__update', { id: 'mo', content: 'z', scope: sc })).toBe(ct('memory__update', { id: 'nul', content: 'z', scope: sc }));
       });
-      // …et l'invisible ne l'est pas.
-      expect(ct('memory__update', { id: 'mo', content: 'z' })).toContain('introuvable');
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
     }
@@ -961,7 +980,7 @@ describe('Herméticité des Spaces — outils modèle (brief D2/D3)', function()
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'sp-other' });
     activeSpaceId = 'sp1';
     try {
-      var r = ct('memory__delete', { id: 'm1' });
+      var r = ct('memory__delete', { id: 'm1', scope: 'space' });
       expect(r).toContain('introuvable');
       expect(loadMemories()[0].suppressed).toBeFalsy();   // pas tombstoné
     } finally {
@@ -973,8 +992,8 @@ describe('Herméticité des Spaces — outils modèle (brief D2/D3)', function()
     saveMemory({ id: 'm1', content: 'x', created_at: 1, updated_at: 1, suppressed: false, scope: 'sp1' });
     activeSpaceId = 'sp1';
     try {
-      var r = ct('memory__update', { id: 'm1', content: 'y' });
-      expect(r).toContain('mis à jour');
+      var r = ct('memory__update', { id: 'm1', content: 'y', scope: 'space' });
+      expect(r).toBe('Souvenir corrigé.');
       expect(loadMemories()[0].content).toBe('y');
     } finally {
       activeSpaceId = DEFAULT_SPACE_ID;
@@ -987,8 +1006,8 @@ describe('memory__update — correction in-place', function() {
     localStorage.clear();
     clearPendingToolAcks();
     saveMemory({ id: 'm1', content: 'avant', created_at: 1, updated_at: 1, suppressed: false });
-    var r = ct('memory__update', { id: 'm1', content: 'après' });
-    expect(r).toContain('mis à jour');
+    var r = ct('memory__update', { id: 'm1', content: 'après', scope: 'space' });
+    expect(r).toBe('Souvenir corrigé.');
     var all = loadMemories();
     expect(all.length).toBe(1);
     expect(all[0].content).toBe('après');
@@ -1015,8 +1034,8 @@ describe('memory__delete — tombstone', function() {
     localStorage.clear();
     clearPendingToolAcks();
     saveMemory({ id: 'm1', content: 'obsolète', created_at: 1, updated_at: 1, suppressed: false });
-    var r = ct('memory__delete', { id: 'm1' });
-    expect(r).toContain('supprimé');
+    var r = ct('memory__delete', { id: 'm1', scope: 'space' });
+    expect(r).toContain('Souvenir retiré');
     expect(loadMemories()[0].suppressed).toBe(true);
     expect(listMemoryEntries().length).toBe(0);
     var pending = getPendingToolAcks();
@@ -1040,9 +1059,11 @@ describe('MEMORY_DOCTRINE (constante, partie inconditionnelle de ROOT_SYSTEM_PRO
   it('retourne une chaîne non vide', function() {
     expect(MEMORY_DOCTRINE.length > 0).toBeTruthy();
   });
-  it('mentionne memory__create et ask_confirmation pour orienter le modèle', function() {
-    expect(MEMORY_DOCTRINE.indexOf('memory__create') >= 0).toBeTruthy();
-    expect(MEMORY_DOCTRINE.indexOf('ask_confirmation') >= 0).toBeTruthy();
+  it('nomme les trois outils, et ne fait plus demander à l\'utilisateur s\'il faut retenir', function() {
+    ['create', 'update', 'delete'].forEach(function(n) { expect(MEMORY_DOCTRINE).toContain('miaou__memory__' + n); });
+    expect(MEMORY_DOCTRINE.indexOf('ask_confirmation')).toBe(-1);
+    var ask = TOOLS.find(function(t) { return t.name === 'ask_confirmation'; });
+    expect(ask.description.indexOf('retenir')).toBe(-1);
   });
 });
 
@@ -2279,7 +2300,7 @@ describe('T-1c — ctx d\'exécution : le ctx explicite prime sur l\'écran', fu
     localStorage.clear();
     activeSpaceId = 'sp-ecran';
     try {
-      callTool('memory__create', { content: 'fait de la génération' },
+      callTool('memory__create', { content: 'fait de la génération', scope: 'space' },
         { convId: 'c9', spaceId: 'sp-gen' });
       var mems = loadMemories();
       expect(mems.length).toBe(1);

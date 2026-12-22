@@ -890,7 +890,8 @@ stubant `Intl` le temps du test, `dispatchSend` par lecture de sa source.
 - **`summarizeIfNeeded(id)`** refuse une conversation qui génère (`isGenerating`).
   Résumer un thread non stabilisé produirait un résumé d'état intermédiaire, et
   le `messageCount` enregistré empêcherait le vrai résumé plus tard. Vaut aussi
-  pour la conversation qu'on **quitte** (`selectConv` → `summarizeIfNeeded(leaving)`)
+  pour la conversation qu'on **quitte** (`selectConv` → `settleConversation(leaving)`),
+  et la passe de mémoire qui suit a la même garde
   — précisément le cas que ce lot rend possible.
 
 ## Vérification

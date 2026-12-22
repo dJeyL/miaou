@@ -407,8 +407,8 @@ check('12e. précoce ON : pleine opacité (la ligne n\'est pas grisée à tort)'
   ui.on.locked === false && ui.on.labelOpacity === '1' && ui.on.trackOpacity === '1',
   JSON.stringify(ui.on));
 
-// Capture des DEUX états côte à côte, drawer ouvert et déroulé sur la catégorie
-// « Mémoire » . Cadrée sur la ligne, pas sur la page : un plein écran ne
+// Capture des DEUX états côte à côte, drawer ouvert et déroulé sur la page
+// « Conversation ». Cadrée sur la ligne, pas sur la page : un plein écran ne
 // montrerait pas l'écart d'opacité.
 for (const early of [true, false]) {
   await page.evaluate((e) => {
@@ -420,6 +420,9 @@ for (const early of [true, false]) {
   await page.waitForTimeout(400);
   const row = await page.$('#set-retitle-after-reply');
   const box = await page.evaluate(() => {
+    // Sous le pli de la page « Conversation » : un cadre hors écran fait lever
+    // `screenshot`, et le script s'arrêtait sans rendre aucun résultat.
+    document.getElementById('set-early-title').closest('.set-row').scrollIntoView({ block: 'center', behavior: 'instant' });
     const r = document.getElementById('set-early-title').closest('.set-row').getBoundingClientRect();
     const r2 = document.getElementById('set-retitle-after-reply').closest('.set-row').getBoundingClientRect();
     return { x: r.x - 12, y: r.y - 10, width: r.width + 24, height: (r2.bottom - r.top) + 20 };

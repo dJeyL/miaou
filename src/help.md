@@ -14,8 +14,8 @@ Ce que tu peux faire ici :
   PDF, classeurs Excel, documents Word et présentations PowerPoint.
 - **Organiser** ton travail en Espaces étanches, chacun avec ses conversations,
   ses fichiers et ses souvenirs.
-- **Garder de la mémoire** : le modèle résume tes échanges et peut enregistrer
-  des souvenirs durables pour te reconnaître d'une conversation à l'autre.
+- **Garder de la mémoire** : MIAOU résume tes échanges et retient des souvenirs
+  durables, à ta demande ou de lui-même, en te le signalant à chaque fois.
 - **Étendre** le modèle avec des skills (instructions réutilisables) et des
   outils distants (serveurs compagnons, si configurés).
 - **Analyser** un ou plusieurs fichiers volumineux (log, JSON, CSV, texte) : le
@@ -391,6 +391,10 @@ conversations, ses fichiers et ses souvenirs propres (second clic pour
 confirmer) ; les souvenirs de profil, valables partout, restent intacts
 (détails : sujet `memoire`).
 
+Le même onglet permet de couper la **mémoire automatique** pour cet Espace
+seulement (sujet `memoire`). Une conversation déplacée laisse dans son ancien
+Espace les souvenirs qu'elle a donnés.
+
 Tu peux **déplacer des conversations** d'un Espace à l'autre : sélecteur
 d'Espace en haut de la barre latérale → « Déplacer des conversations… »
 (visible dès qu'il existe au moins deux Espaces et que l'Espace actif contient
@@ -404,14 +408,67 @@ conversation.
 ## memoire — mémoire et souvenirs
 
 Le modèle peut garder des **souvenirs** durables : des faits sur toi ou sur ton
-travail qu'il réutilise d'une conversation à l'autre. Il les écrit sur ton
-instruction explicite (« retiens que… »), ou te demande confirmation quand il
-infère quelque chose de lui-même — rien n'est enregistré en douce.
+travail qu'il réutilise d'une conversation à l'autre. Ils s'écrivent de deux façons :
+- **à ta demande** (« retiens que… », « corrige… », « oublie… ») : le modèle
+  l'écrit aussitôt, sans te redemander ;
+- **automatiquement** : MIAOU relève de lui-même, dans tes messages, ce qui
+  servira encore dans des semaines (ton rôle, tes préférences durables, les choix
+  arrêtés d'un projet). Le modèle, lui, ne retient rien en cours de réponse sans
+  que tu le demandes.
+
+**La mémoire automatique.** Quand une conversation reste une minute au repos, que
+tu la quittes ou que tu changes d'onglet, MIAOU envoie tes nouveaux messages au
+modèle de cette conversation, dans un appel à part. Le plus souvent, il n'y a
+rien à retenir et rien ne s'affiche. Sinon :
+- une notification le dit, et « Voir » mène à la conversation ;
+- une ligne au bas de la conversation montre ce qui a été ajouté, corrigé ou
+  retiré, avec la raison et « Annuler ». Elle disparaît à ton message suivant ;
+- un point marque la barre latérale et l'onglet Souvenirs jusqu'à ce que tu
+  l'ouvres. Pour les autres Espaces, Réglages › Mémoire donne le nombre de
+  nouveautés.
+
+Elle n'apprend que ce que tu as écrit toi-même, preuve à l'appui : la phrase dont
+un souvenir est tiré est gardée avec lui. Elle ne lit ni tes fichiers joints, ni
+les réponses des agents. Consigne lui est donnée de laisser de côté mots de passe,
+santé, religion, opinions, vie intime et faits privés sur d'autres personnes ; un
+modèle peut se tromper, d'où l'annulation. Elle peut aussi corriger ou
+retirer un souvenir que tes messages contredisent, ou dont la date est passée. Un
+souvenir que tu as jugé juste, ou de profil, ne change jamais sans ton accord :
+elle le propose.
+
+Elle est active par défaut et s'annonce une fois. Pour la couper : partout dans
+**Réglages › Mémoire**, « Mémoire automatique », ou pour un seul Espace dans
+l'onglet Réglages de sa page. Les souvenirs déjà retenus restent. Ce que tu as
+écrit avant son activation, ou pendant une coupure, n'est jamais analysé.
+Supprimer le résumé d'une conversation l'exclut aussi de cette mémoire.
+
+**Espace ou profil.** Un souvenir vaut pour l'Espace courant, ou partout : c'est
+le **profil**. Pour le profil, le modèle ne peut que proposer, et toi seul acceptes :
+- « retiens partout que… » : le souvenir est écrit dans l'Espace, et proposé
+  pour le profil ;
+- corriger un souvenir de profil : la correction est écrite dans l'Espace, et
+  proposée pour le profil ;
+- oublier un souvenir de profil : rien n'est retiré tant que tu n'as pas accepté.
+
+La proposition s'affiche sous la trace de l'appel, avec « accepter » et
+« refuser », et en tête de Réglages › Mémoire, « En attente d'accord ». Celle de la
+mémoire automatique est dans la ligne au bas de la conversation, et rien n'est
+écrit avant ta réponse ; si elle vise un souvenir d'Espace que tu as jugé juste,
+elle attend dans l'onglet Souvenirs de cet Espace. Elle attend sans limite de temps et ne bloque rien. Refusée, elle
+laisse le profil intact et le souvenir de l'Espace en place ; tu peux la
+redemander. Elle tombe si le souvenir visé change entre-temps. Quand trop de
+propositions attendent, le modèle te dit qu'il ne peut pas en ajouter.
+
+**Quand l'Espace dit que c'est tenu ailleurs.** Si les instructions de l'Espace
+disent que les connaissances sur un sujet sont tenues dans une base ou une
+documentation, le modèle est invité à te renvoyer vers elle au lieu d'en faire un
+souvenir. Certains modèles l'écrivent quand même : la trace le montre, et
+s'annule. Dire « dans la mémoire de MIAOU » lève le doute.
 
 **Répondre à une question du modèle.** La question s'affiche en carte au bas
 de la conversation, avec « Oui » et « Non ». « Répondre autrement… » ouvre un
-champ pour répondre en toutes lettres, par exemple pour corriger le fait
-proposé ; ce que tu y as tapé reste là si tu changes de conversation avant
+champ pour répondre en toutes lettres, par exemple pour corriger ce qu'il
+propose ; ce que tu y as tapé reste là si tu changes de conversation avant
 d'envoyer. Le modèle reçoit ta réponse et continue dans la foulée, sans
 nouveau message de ta part. Un message tapé en bas pendant ce temps part après
 ta réponse. Le bouton d'arrêt abandonne la question. Si la conversation n'est
@@ -419,28 +476,50 @@ pas affichée, une notification et une pastille sur la conversation te le
 signalent. La trace de l'outil garde la question et ta réponse. Un agent ne
 pose jamais de question.
 
-Tu gardes la main : ceux d'un Espace se consultent, se modifient et se
+Tu gardes la main : les souvenirs d'un Espace se consultent, se modifient et se
 suppriment dans l'onglet Souvenirs de sa page, ceux du profil dans
 Réglages › Mémoire, qui liste aussi tes Espaces avec leur nombre de souvenirs.
-**Oublier** un souvenir l'écarte du contexte sans l'effacer : il reste dans la
-liste, où tu peux le **Rétablir**, ou le **Supprimer** définitivement (second
-clic pour confirmer).
+**Oublier** un souvenir l'écarte du contexte sans l'effacer : il passe dans le
+repli **Écartés**, sous la liste, où tu peux le **Rétablir**, ou le **Supprimer**
+définitivement (second clic pour confirmer).
+
+Chaque carte dit d'où vient le souvenir : écrit à la main, à la demande, ou
+retenu automatiquement, avec sa date et la conversation d'origine quand elle est
+dans l'Espace affiché. Un souvenir retenu automatiquement montre aussi la phrase
+dont il est tiré, et trois avis remplacent « Oublier » : **Juste** le garde et le
+verrouille (un second clic retire l'avis), **Faux** et **Inutile** l'écartent. Le
+modifier en fait un souvenir écrit à la main.
+
+Le repli **Historique** liste les ajouts, corrections et retraits, avec leur
+auteur et l'ancien texte. **Annuler** défait une ligne tant que le souvenir n'a
+pas changé depuis ; sinon la ligne le dit. Supprimer définitivement un souvenir
+efface aussi son historique. En haut de la liste, un compte donne la place
+occupée, sur 4 000 caractères visés : au-delà, tu peux toujours en ajouter. La
+mémoire automatique, elle, s'y tient : pour faire de la place, elle retire ses
+propres souvenirs les moins utiles, jamais ceux que tu as écrits, demandés ou jugés
+justes. Si ceux-là prennent tout, elle n'ajoute plus rien et l'écran le dit.
+
 Les souvenirs actifs sont réinjectés dans le contexte à chaque message, pour
-que le modèle en tienne compte.
+que le modèle en tienne compte. Ce que tu demandes, ou changes toi-même dans
+l'écran, vaut dès ton message suivant, y compris dans une conversation en cours.
+Un souvenir écrit sans demande de ta part n'entre, lui, que dans les nouvelles
+conversations : il peut donc être visible dans l'écran sans que la conversation
+en cours en tienne compte (motif au sujet `contexte`).
 
 Les souvenirs appartiennent à l'Espace où ils sont créés (sujet `espaces`) ;
 ils suivent donc son étanchéité et sa suppression en cascade. Un souvenir qui
 doit rester valable partout peut être promu au **profil** (portée globale,
 présente dans tous les Espaces) depuis l'onglet Souvenirs de l'Espace.
 
-Le modèle voit les souvenirs de l'Espace courant **et** ceux du profil, et il
-peut corriger ou supprimer les uns comme les autres : ce qu'il lit, il peut y
-toucher. En revanche il crée toujours dans l'Espace courant — promouvoir un
-souvenir au profil reste ton geste, jamais le sien. Les souvenirs des autres
-Espaces lui sont, eux, entièrement invisibles.
+Le modèle voit les souvenirs de l'Espace courant **et** ceux du profil. Il écrit
+dans l'Espace, il propose pour le profil. Les souvenirs des autres Espaces lui
+sont, eux, entièrement invisibles. Un agent n'écrit aucun souvenir, et ses
+conversations ne sont pas analysées.
 
 Chaque écriture de souvenir par le modèle laisse une trace visible dans la
-conversation, annulable d'un clic. Il n'existe pas d'outil de lecture : un
+conversation : où il est écrit, et l'ancien texte à côté du nouveau pour une
+correction. Elle s'annule d'un clic tant que le souvenir n'a pas changé depuis :
+sinon MIAOU refuse et dit pourquoi, pour ne pas écraser ta modification. Il n'existe pas d'outil de lecture : un
 souvenir actif est simplement réinjecté dans le contexte à chaque message,
 sans trace dans la conversation (mécanisme détaillé au sujet `contexte`).
 
@@ -617,7 +696,8 @@ cher que de le faire lui-même.
 agent n'a aucun outil (il peut quand même rédiger, résumer, reformuler,
 analyser un texte qu'on lui donne). S'il a besoin de lire un fichier ou de
 calculer, le modèle doit le lui accorder explicitement. Un agent ne peut jamais
-en lancer un autre.
+en lancer un autre, ni écrire dans ta mémoire ; la mémoire automatique ne lit pas
+non plus sa conversation (sujet `memoire`).
 
 **Les fichiers.** Un agent ne voit aucun de tes fichiers par défaut — ni ce que
 tu as joint à un message, ni la bibliothèque de l'espace. C'est la même logique
@@ -1207,7 +1287,9 @@ Les **vrais leviers** pour alléger ce qui part à chaque tour :
 - **Résumés** : leur injection a un mode réglable (automatique, sur proposition,
   ou jamais). En mode « jamais », aucun résumé n'est ajouté au contexte.
 - **Souvenirs** : les souvenirs actifs sont réinjectés à chaque message ; en
-  supprimer ou en mettre en veille réduit d'autant le contexte.
+  supprimer ou en mettre en veille réduit d'autant le contexte. La mémoire
+  automatique (sujet `memoire`) travaille dans un appel à part, qui n'alourdit
+  pas la conversation.
 - **Liste des fichiers de l'Espace** : par défaut, le modèle apprend seulement
   combien de fichiers contient la bibliothèque, et en demande la liste quand il
   en a besoin. Le réglage « Envoyer la liste des fichiers » (Réglages › Outils)
@@ -1244,6 +1326,11 @@ déclenchement automatique et des skills de serveur approuvées, et un bloc uniq
 description, ce qu'il dit de sa bibliothèque — le nombre de fichiers, ou leur
 liste si tu as activé le réglage ci-dessus —, les souvenirs qui lui sont
 rattachés). Côté éphémère : la date et l'heure, et les résumés injectés.
+Les souvenirs y sont ceux du début de la conversation. Une écriture que tu as
+demandée ou faite dans l'écran les met à jour ; une écriture sans demande de ta
+part attend une nouvelle conversation, une compaction ou un rechargement de la
+page, pour ne pas faire recalculer toute la partie stable. L'inspecteur de
+contexte le dit au survol des lignes concernées quand il y a un écart.
 Un backend qui gère un cache KV par préfixe (Ollama, par exemple) peut ainsi
 réutiliser le calcul de la partie stable au lieu de tout recalculer à chaque
 tour.
@@ -1260,6 +1347,7 @@ serveur.
 
 Certains gestes cassent volontairement ce préfixe stable, parce que le contexte
 change réellement : changer d'Espace actif, modifier tes instructions système,
+demander ou modifier un souvenir,
 brancher, débrancher, cocher ou décocher un serveur compagnon, retirer ou
 rétablir une section avec le filtre du contexte, activer une skill ou approuver
 celle d'un serveur, déposer un
@@ -1351,7 +1439,8 @@ idée de son usage, ou pour surveiller un quota chez un fournisseur externe.
 Tout appel au modèle compte, pas seulement tes messages : les réponses, bien
 sûr, mais aussi chaque tour d'outils (chaque fois que le modèle appelle des
 outils puis reprend la main, c'est une requête de plus), le travail des agents, et les appels que MIAOU fait de
-lui-même — titrage, résumés, descriptions de fichiers, astuces de l'accueil.
+lui-même — titrage, résumés, mémoire automatique, descriptions de fichiers, étapes
+d'outils, astuces de l'accueil.
 
 Pour les consulter : **Réglages › Consommation**, la
 palette de commandes (touche `U`), ou le petit graphique en barres sur la fiche
@@ -1587,8 +1676,9 @@ Quelques repères pour te déplacer dans MIAOU :
   serveur qui refuse une requête (modèle inaccessible avec ton offre, clef
   refusée, trop de requêtes d'un coup : son message est repris tel quel), un
   stockage plein, un export, une copie ou un résumé automatique qui a échoué,
-  le résultat d'un agent qui n'a pas pu être remis. Rouge pour une erreur,
-  ambre pour un avertissement, vert pour un service rétabli. Une notification
+  le résultat d'un agent qui n'a pas pu être remis, un souvenir que MIAOU vient
+  de retenir de lui-même (sujet `memoire`). Rouge pour une erreur, ambre pour un
+  avertissement, vert pour un service rétabli ou une simple nouvelle. Une notification
   cliquable mène où agir ; la croix la ferme. Les erreurs qui touchent tes
   données restent jusqu'à ce que tu les fermes, les autres partent seules après
   quelques secondes (le survol les retient). Elles ne prennent jamais le
@@ -1868,7 +1958,7 @@ sans perdre ta place.
   s'affiche pas. Voir le sujet `mcp`.
 - **Plusieurs onglets** : tu peux ouvrir MIAOU dans plusieurs onglets du même
   navigateur ; ils restent synchronisés. Une modification faite dans un onglet
-  (nouveau message, titre, réglage, fichier, réponse non lue, ou la liste des
+  (nouveau message, titre, réglage, fichier, souvenir, réponse non lue, ou la liste des
   Espaces quand tu en crées, renommes ou supprimes un…) se reflète dans les autres sans rechargement.
   L'Espace **actif**, en revanche, reste propre à chaque onglet : c'est ce que
   tu regardes, pas une donnée partagée — tu peux donc travailler dans deux

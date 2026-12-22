@@ -12,7 +12,7 @@ Code : `src/js/usage-stats.js` (purs et point d'enregistrement), stockage dans
 
 **Tout appel de complétion, aux deux seuls points réseau** : `streamCompletion`
 (chat, agents, parent réveillé) et `silentCompletion` (titrage, titrage précoce,
-résumé, compaction, description de fichier, astuce « Le saviez-vous »). Aucun
+résumé, mémoire automatique, compaction, description de fichier, astuce « Le saviez-vous »). Aucun
 appelant n'enregistre lui-même : il passe seulement sa nature (`purpose`), que le
 point réseau ne peut pas deviner.
 

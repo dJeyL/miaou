@@ -182,10 +182,89 @@ function libraryWriteAckKind(icon) {
   };
 }
 
+// Libellé d'un ack de souvenir : destination, portée, et « ancien » → « nouveau ».
+// Sans `scope`, c'est un ack d'avant la portée : son libellé d'alors. Pure.
+function memoryAckText(kind, m) {
+  const q = t => '«\u00a0' + (t || '') + '\u00a0»';
+  const change = m.prevContent ? q(m.prevContent) + ' → ' + q(m.content) : q(m.content);
+  if (!m.scope) {
+    if (kind === 'memory_create') return 'Mémorisé\u00a0: ' + q(m.content);
+    if (kind === 'memory_update') return 'Souvenir mis à jour\u00a0: ' + q(m.content);
+    return 'Souvenir oublié' + (m.content ? '\u00a0: ' + q(m.content) : '');
+  }
+  if (kind === 'memory_create') return 'Ajouté à la mémoire de MIAOU (espace)\u00a0: ' + q(m.content);
+  if (kind === 'memory_update') return 'Corrigé dans la mémoire de MIAOU (espace)\u00a0: ' + change;
+  return (m.scope === 'profile' ? 'Retrait proposé dans la mémoire de MIAOU (profil)' : 'Retiré de la mémoire de MIAOU (espace)') + '\u00a0: ' + q(m.content);
+}
+
+// Ligne de la proposition sous un ack de souvenir. Pure.
+const MEMORY_PROPOSAL_TEXTS = {
+  memory_create: { pending: 'Proposé aussi pour le profil, valable partout', accepted: 'Accepté\u00a0: valable partout', refused: 'Refusé pour le profil\u00a0: reste dans l\'espace' },
+  memory_update: { pending: 'Correction proposée aussi pour le profil', accepted: 'Acceptée\u00a0: profil corrigé', refused: 'Refusée pour le profil\u00a0: reste dans l\'espace' },
+  memory_delete: { pending: 'Gardé tant que le retrait n\'est pas accepté', accepted: 'Accepté\u00a0: souvenir retiré du profil', refused: 'Refusé\u00a0: souvenir gardé' },
+};
+function memoryProposalText(m, view) {
+  if (view.state === 'full') return 'Non proposé pour le profil\u00a0: trop de propositions en attente';
+  if (view.state === 'closed') return 'Proposition sans objet\u00a0: souvenir changé depuis';
+  const t = (MEMORY_PROPOSAL_TEXTS[ackKindOf(m)] || {})[view.state] || '';
+  const moved = view.state === 'pending' && view.content != null && view.content !== m.content;
+  return t + (moved ? ', corrigé depuis\u00a0: «\u00a0' + view.content + '\u00a0»' : '');
+}
+
+// Pose ou repeint cette ligne. « annuler » s'efface une fois la proposition
+// acceptée (l'ajout qu'il défaisait est devenu un souvenir de profil), et n'existe
+// pas quand l'appel n'a rien écrit (retrait proposé, copie déjà là) : refuser suffit.
+function syncMemoryProposalRow(wrap, m) {
+  if (!wrap || (!m.proposalId && m.proposalState !== 'full')) return;
+  const old = wrap.querySelector(':scope > .ack-proposal');
+  if (old) old.remove();
+  const state = loadMemoryState();
+  const view = memoryProposalView(m, state.proposals, state.journal.entries);
+  const undo = wrap.querySelector('.ack-undo');
+  if (undo) undo.hidden = view.state === 'accepted' || !m.journalId;
+  if (m.resolved) return;
+  const row = document.createElement('div');
+  row.className = 'ack-proposal';
+  row.setAttribute('role', 'status');
+  row.appendChild(Object.assign(document.createElement('span'), { className: 'ack-proposal-text', textContent: memoryProposalText(m, view) }));
+  if (view.state === 'pending') {
+    for (const accept of [true, false]) {
+      const btn = Object.assign(document.createElement('button'), { className: 'ack-proposal-btn', type: 'button', textContent: accept ? 'accepter' : 'refuser' });
+      btn.addEventListener('click', ev => { ev.stopPropagation(); decideMemoryProposal(m, wrap, accept); });
+      row.appendChild(btn);
+    }
+  }
+  wrap.classList.add('has-proposal');
+  wrap.appendChild(row);
+}
+
+// Repeint la ligne de chaque proposition du fil affiché, nœuds détachés d'un
+// groupe compact compris : elle a pu être tranchée ailleurs. Appelée à toute
+// écriture de souvenir (refreshVisibleMemoryLists).
+function syncMemoryProposalUI() {
+  if (typeof currentThread === 'undefined' || !Array.isArray(currentThread)) return;
+  for (const m of currentThread) {
+    if (!m || !m.proposalId || !isAckRole(m.role)) continue;
+    const node = ackNodeOf.get(m);
+    if (node) syncMemoryProposalRow(node, m);
+  }
+}
+
+function decideMemoryProposal(m, wrap, accept) {
+  const r = accept ? acceptMemoryProposal(m.proposalId) : refuseMemoryProposal(m.proposalId);
+  if (r.ok) m.proposalState = accept ? 'accepted' : 'refused';
+  syncMemoryProposalRow(wrap, m);
+  if (r.ok) { persistCurrent(); return; }
+  if (r.reason !== 'write') return;   // déjà tranchée ou sans objet : la ligne le dit
+  const row = wrap.querySelector(':scope > .ack-proposal');
+  row.appendChild(Object.assign(document.createElement('span'),
+    { className: 'ack-undo-refused', textContent: 'Rien n\'a changé\u00a0: le navigateur a refusé l\'écriture' }));
+}
+
 const ACK_KINDS = {
-  memory_create: { destination: 'both', undo: forgetMemory,  icon: ICON_MEMORY, label: m => 'Mémorisé : « ' + (m.content || '') + ' »' },
-  memory_update: { destination: 'both', undo: (id, entry) => { if (entry && entry.prevContent != null) editMemory(id, entry.prevContent); }, icon: ICON_EDIT, label: m => 'Souvenir mis à jour : « ' + (m.content || '') + ' »' },
-  memory_delete: { destination: 'both', undo: restoreMemory, icon: ICON_TRASH,  label: m => 'Souvenir oublié' + (m.content ? ' : « ' + m.content + ' »' : '') },
+  memory_create: { destination: 'both', undo: undoMemoryAck, icon: ICON_MEMORY, label: m => memoryAckText('memory_create', m) },
+  memory_update: { destination: 'both', undo: undoMemoryAck, icon: ICON_EDIT, label: m => memoryAckText('memory_update', m) },
+  memory_delete: { destination: 'both', undo: undoMemoryAck, icon: ICON_TRASH, label: m => memoryAckText('memory_delete', m) },
   conversation_read: { destination: 'user', undo: null, icon: ICON_EYE,
     label: m => 'Conversation consultée : « ' + (m.title || 'sans titre') + ' »',
     renderLabel: (m, el) => {
@@ -1509,6 +1588,7 @@ function buildToolAck(m) {
       wrap.appendChild(btn);
     }
   }
+  syncMemoryProposalRow(wrap, m);
   // « défaire » / « refaire » d'une écriture d'un serveur `local` (lot AY-2d) :
   // prédicat et rendu dans mcp-local-restore.js, jamais un test de kind ici.
   // Comme `.ack-dl`, ABSENT des exports : `_formatToolCallHtml` ne passe pas

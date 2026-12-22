@@ -84,19 +84,36 @@ pas de `fetch` réel sous QuickJS. Les chemins réseau, DOM et la boucle
    ack rouge dont le message nomme la borne (jamais « tu l'as déjà »).
 7. **Suppression réversible** : supprimer un souvenir → plus jamais re-résumé,
    même après redémarrage ; « Ré-autoriser » → régénéré au passage suivant.
-8. **Souvenirs — chemin direct** : "souviens-toi que X" → le modèle appelle
-   `memory__create` immédiatement, narration en un tour (pas de widget). Un
-   tool-ack (icône + label + bouton « annuler ») s'insère dans la bulle ; annuler
-   supprime définitivement l'entrée. Persiste au rechargement.
-   **Chemin inféré** : mentionner un fait non sollicité → le modèle appelle
-   `miaou__ask_confirmation`, carte « MIAOU » au bas du fil, voile posé, composer
-   actif (un message tapé attend la réponse). Oui → `memory__create` + tool-ack
-   dans le MÊME échange, puis la réponse. Non → rien écrit. « Répondre
-   autrement… » → champ libre ; « non, plutôt Y » → `memory__create` avec Y.
-   L'ack « Question · réponse : … » garde la question en entier.
-   `memory__update` : tool-ack avec bouton annuler → rétablit le contenu précédent
-   (no-op si `prevContent` absent). `memory__delete` : tool-ack avec bouton annuler
-   → lève la tombstone.
+8. **Souvenirs — sur demande** : « souviens-toi que ce projet est en X » → le modèle appelle
+   `memory__create` sans rien demander. Un tool-ack « Ajouté à la mémoire de MIAOU (espace) » avec
+   « annuler » s'insère dans la bulle ; annuler supprime définitivement l'entrée. Persiste au
+   rechargement. Mentionner un fait sans demander de le retenir → le modèle n'écrit rien et ne
+   propose pas de le retenir ; c'est la mémoire automatique qui s'en charge, plus tard.
+   **Profil** : « retiens partout que je préfère des réponses courtes » → même ack, plus une ligne
+   « Proposé aussi pour le profil » avec « accepter » et « refuser ». Le modèle dit que c'est en
+   attente. Accepter → le souvenir passe dans Réglages › Mémoire, la ligne le dit, « annuler » disparaît.
+   Refuser → il reste dans l'Espace. Demander de corriger ou d'oublier un souvenir de profil → le profil
+   ne bouge pas avant l'accord. L'issue tient au rechargement.
+   `memory__update` : ack « ancien » → « nouveau », annuler rétablit le contenu précédent
+   (refusé, et dit sur la ligne, si le souvenir a changé depuis). `memory__delete` : annuler
+   lève la tombstone.
+   **Conversation en cours** : corriger un souvenir dans l'écran puis envoyer un message → le modèle en
+   tient compte. Écriture automatique, à la console : `commitMemoryOps([{ op: 'edit', id: '…', content:
+   '…' }], { by: 'auto' })` → la liste change, la conversation en cours garde l'ancien texte (l'inspecteur
+   de contexte le dit au survol), une conversation neuve a le nouveau.
+   **Écrans** : « Oublier » → le souvenir passe dans « Écartés » ; « Historique » → « Annuler » le ramène.
+   Souvenir automatique (même commande, `{ op: 'add', entry: { id: 'x1', content: '…', scope: 'default' } }`, avec
+   `quote` et `reason` dans le second argument) → carte avec citation et raison ; Juste s'allume et s'éteint,
+   Faux et Inutile l'écartent avec leur motif. Proposition en attente → en tête de Réglages › Mémoire.
+   **Mémoire automatique** : premier démarrage → annonce, qui reste jusqu'à être fermée. Dire « on a décidé de partir sur
+   PostgreSQL pour ce projet » au milieu d'une question, attendre la réponse, puis « Nouvelle » → toast « Ajouté à la
+   mémoire de MIAOU », point sur la barre latérale et l'onglet Souvenirs. « Voir » → la conversation, avec la ligne et
+   « Annuler ». Un message de plus → la ligne part. Une conversation sans rien à retenir → aucun signal. Couper dans
+   l'onglet Réglages de l'Espace, puis dans Réglages › Mémoire → plus rien, et la ligne de l'Espace est grisée.
+   **Question du modèle** (`miaou__ask_confirmation`) : carte « MIAOU » au bas du fil, voile posé, composer
+   actif (un message tapé attend la réponse). Oui, Non ou « Répondre autrement… » (champ libre) →
+   la génération continue dans le MÊME échange. L'ack « Question · réponse : … » garde la question en
+   entier.
 9. **Pas de résumé sur conversation fraîche** : créer une conversation, envoyer un
    message, la quitter sans contenu substantiel → aucun résumé généré. La
    conversation courante est exclue des résultats de recherche pour la bannière
@@ -679,7 +696,7 @@ multimodaux) pour les tests 50-51 ; 52-53 ne nécessitent qu'un texte quelconque
     vers « Général » → symétrique (« Test A » visible, « Test B » invisible
     partout).
 59. **Spaces — mémoire scopée et promotion.** Depuis « Perso », demander au
-    modèle de mémoriser un fait (`memory__create`, chemin direct). Basculer
+    modèle de mémoriser un fait (`memory__create`, portée espace). Basculer
     vers « Général » : le souvenir ne doit apparaître ni dans l'injection de
     contexte ni dans l'onglet « Souvenirs » de « Général ». Retourner dans
     « Perso », ouvrir la page de l'Espace, onglet « Souvenirs » → le souvenir est listé

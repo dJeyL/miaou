@@ -23,6 +23,9 @@
 //     sentinelle est la LISTE des serveurs de config déjà traités : `'1'` ne
 //     neutralise plus rien (valeur héritée, lue comme liste vide), d'où
 //     `seededMcpSentinel()`, qui la compose depuis le config.jsonc local ;
+//   - memory : annonce de la mémoire automatique déjà vue, sans date d'activation :
+//     ni notification persistante sur les boutons, ni appel de plus. Un script qui
+//     écrit lui-même `miaou-settings` y met `autoMemoryNoticed: true` ;
 //   - native : la sonde native d'Ollama sur stub.local répond 404 (« pas un
 //     Ollama »), au lieu de partir sur le réseau (ERR_NAME_NOT_RESOLVED) ;
 //   - serve  : liste de modèles et chat servis sur stub.local — le chat en SSE
@@ -103,7 +106,7 @@ export function seededApiSentinel() {
   return JSON.stringify(list.filter(Boolean).map((c) => ({ name: c.name || '', url: c.url })));
 }
 
-const DEFAULTS = { server: true, mcp: true, native: true, serve: true, models: [STUB_MODEL] };
+const DEFAULTS = { server: true, mcp: true, memory: true, native: true, serve: true, models: [STUB_MODEL] };
 
 // Exécutée DANS la page (sérialisée par addInitScript) : aucune fermeture sur
 // le module, tout passe par `o`.
@@ -120,6 +123,9 @@ function installStubBackend(o) {
     if (o.mcp && localStorage.getItem('miaou-mcp-seeded') === null) {
       localStorage.setItem('miaou-mcp-servers', '[]');
       localStorage.setItem('miaou-mcp-seeded', o.mcpSeeded);
+    }
+    if (o.memory && localStorage.getItem('miaou-settings') === null) {
+      localStorage.setItem('miaou-settings', JSON.stringify({ autoMemoryNoticed: true }));
     }
   } catch (e) { /* storage indisponible : rien à isoler */ }
 

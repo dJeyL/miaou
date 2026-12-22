@@ -17,8 +17,9 @@ bandeau déguisé : tout branchement qui en ferait le porteur d'un état durable
 est hors critère.
 
 Pas de toast de succès pur (génération ou agent terminé hors écran,
-conversation déplacée : les badges le disent). Seule exception, le « service
-rétabli », qui referme un incident annoncé.
+conversation déplacée : les badges le disent). Deux exceptions. Le « service
+rétabli » referme un incident annoncé. La mémoire automatique annonce ce qu'elle
+a écrit : l'utilisateur ne l'a pas demandé, il doit le savoir et pouvoir le défaire.
 
 La ligne des raccourcis masquée d'un clic (`composer-hint`) n'en est pas une non
 plus : le toast y porte l'annulation, seul endroit où la retrouver est dit.
@@ -26,7 +27,7 @@ plus : le toast y porte l'annulation, seul endroit où la retrouver est dit.
 ## API
 
 ```js
-showToast({ key, level, theme, text, action, body, persistent })
+showToast({ key, level, theme, text, action, body, persistent, onClose })
 dismissToast(key)
 ```
 
@@ -73,6 +74,10 @@ dismissToast(key)
   posé sur l'annonce de nouvelle version, qui n'est pas une erreur mais attend
   un geste.
 
+- `onClose` — appelé quand l'utilisateur ferme à la croix, et seulement alors : ni
+  éviction, ni remplacement, ni action. Seul usage : l'annonce de la mémoire
+  automatique, remontrée au démarrage tant qu'elle n'a pas été vue.
+
 ## Thèmes et glyphes
 
 Aucun glyphe n'est dessiné pour les toasts : chacun reprend celui qui dit déjà
@@ -89,6 +94,7 @@ leur source citée dans le commentaire de `TOAST_GLYPHS` — les retoucher ensem
 | `files` | le bouton « Fichiers de l'espace » de la topbar |
 | `settings` | la roue dentée du bouton des Réglages |
 | `summary` | la bulle du bandeau de résumés liés |
+| `memory` | `ICON_MEMORY` (acks.js), le signet des souvenirs |
 | `update` | les flèches du bouton « Reconnecter » d'une carte MCP |
 
 Le cylindre et la prise sont des glyphes pleins, les autres au trait : écart
@@ -234,6 +240,10 @@ relance le geste confirmé), `…:result` et `…:wait`. Thème `update` partout
 Les refus de garde locale (`app-update-wait` et les `…:wait`) sont en `warn` :
 le geste proposé par le toast n'a pas eu lieu, et le vert de l'`info` le
 faisait lire comme un succès.
+
+**Mémoire automatique** (`docs/memory.md`) : `toastAutoMemoryNotice`, clé `memory-notice`, persistant, clic vers
+Réglages › Mémoire ; `toastMemoryPasses`, clé `memory:<convId>`, ou `memory` pour un toast groupé. Le clic mène à la
+ligne au bas de la conversation, où l'on peut annuler, sinon à l'onglet Souvenirs. Niveau `info`.
 
 **Mots de passe volatils — émis hors de toasts.js** (mcp-secrets.js, cf.
 `docs/mcp.md`, point 23). Un toast persistant par clef en attente, clé

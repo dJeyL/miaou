@@ -367,7 +367,7 @@ check('7. B inchangé', (await kindsOf(convPB)).join('|') === 'conversation_list
 
 // ── 9. Même tour ────────────────────────────────────────────────────────────
 console.log('\n— 9. [question, memory__create] dans le même tour');
-await plan('M', ask('Question M ?', [{ name: 'miaou__memory__create', args: { content: 'SOUVENIR-INTERDIT' } }]));
+await plan('M', ask('Question M ?', [{ name: 'miaou__memory__create', args: { content: 'SOUVENIR-INTERDIT', scope: 'space' } }]));
 await newConv();
 await send('CONV-M question.');
 await waitCard();
@@ -408,10 +408,13 @@ const ag = await page.evaluate(() => {
   const names = toolDefinitions(agentDelegatableToolNames()).map(d => d.function.name);
   const r = callTool('miaou__agent__spawn', { prompt: 'x', intent: 'x', tools: ['miaou__ask_confirmation'] },
     { convId: currentConvId, spaceId: activeSpaceId });
-  return { has: names.indexOf('miaou__ask_confirmation') >= 0, hasMem: names.indexOf('miaou__memory__create') >= 0,
+  return { has: names.indexOf('miaou__ask_confirmation') >= 0, witness: names.indexOf('miaou__conv__get') >= 0,
+    mem: names.filter(n => n.indexOf('miaou__memory__') === 0),
     refused: r && r.then ? 'async' : (r.content[0].text || '') };
 });
-check('11. trousse d\'un agent : pas d\'ask_confirmation (témoin : memory__create y est)', !ag.has && ag.hasMem, ag);
+check('11. trousse d\'un agent : pas d\'ask_confirmation (témoin : conv__get y est)', !ag.has && ag.witness, ag);
+// Témoin jusqu'à la portée déclarée ; un agent n'a plus d'écriture en mémoire.
+check('11. trousse d\'un agent : aucun outil memory__*', ag.witness && ag.mem.length === 0, ag.mem);
 check('11. agent__spawn qui le nomme est refusé', /Outil inconnu/.test(ag.refused), ag.refused);
 
 check('aucune erreur console', errors.length === 0, errors.slice(0, 5));

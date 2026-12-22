@@ -224,6 +224,12 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
    `[A-Za-z0-9_-]`, longueur ≤ 48, unicité. Toggle `autotrigger` (stage 2) en
    section édition uniquement (`.skill-autotrigger`), à côté du toggle `enabled`
    existant ; lu par `onSaveSkillCard` comme `enabled`.
+   - **Rafraîchissement au point d'écriture** : `putSkill`/`deleteSkillDb`
+     appellent `refreshVisibleSkills()` (ui.js), donc une écriture du modèle
+     (`skills__write`, `skills__replace`) se voit sur la page ouverte ; la
+     réception multi-onglets passe par la même fonction. Une carte en édition
+     n'est jamais re-rendue (la saisie serait détruite) : « Enregistrer » et
+     « Annuler » rattrapent.
    - **Import de cartouche au collage** (`.skill-content`, listener `paste`) :
      `parseSkillFrontmatter` (skills.js, pur) détecte un bloc `---\n…\n---` en
      tête du texte collé (format **Agent Skills**, celui de Claude Code) et

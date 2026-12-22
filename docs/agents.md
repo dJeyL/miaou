@@ -219,6 +219,10 @@ question. Son handler refuse aussi par `canAskUser` (mcp-elicit.js), défense en
 profondeur ; un parent réveillé, conversation racine, peut en poser une
 (carte, ou toast et pastille `asking` s'il n'est pas affiché).
 
+Les trois `miaou__memory__*` sont exclus aussi : la mémoire ne s'écrit que sur demande de
+l'utilisateur, et aucun utilisateur ne parle à un agent. Leurs handlers refusent en défense
+(`memoryToolRefusal`), un agent d'avant cette règle pouvant les avoir dans sa trousse.
+
 ### `attachments` : la délégation de fichiers (X-1b)
 
 Le trou fermé ici a survécu à tout X-1 : **un agent n'atteignait aucun fichier du
@@ -453,7 +457,8 @@ vraie en *contexte* et fausse en *calcul* ; ici le calcul l'emporte.
 de `systemMessageParts()` n'est conditionnée à la présence d'un outil. Les neuf
 doctrines d'outils sont concaténées en dur dans `ROOT_SYSTEM_PROMPT`, sans gate.
 Restreindre la trousse d'un agent ne fait donc **pas** diverger son prompt
-système.
+système. Les souvenirs, eux, le feraient : l'agent reprend ceux que voit son parent
+(`pinConvMemories(ctx, parentConvId)`, `docs/memory.md`), pas les derniers écrits.
 
 Ce qui reste vrai, et c'est le seul point à tenir : **pas l'historique du
 parent**. C'est tout l'intérêt d'un agent d'isoler le contexte — et c'est aussi

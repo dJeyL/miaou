@@ -21,6 +21,7 @@
 //   settings  — la roue dentée du bouton des Réglages (index.html)
 //   files     — l'onglet « Fichiers » de la sidebar (index.html)
 //   summary   — la bulle du bandeau de résumés liés (index.html)
+//   memory    — ICON_MEMORY (acks.js), le signet des souvenirs
 //   update    — les flèches du bouton « Reconnecter » d'une carte MCP (ui.js)
 // Les tracés sont recopiés : ceux d'index.html sont du markup statique, non
 // adressables depuis ici. Retoucher l'un sans l'autre les ferait diverger.
@@ -33,6 +34,7 @@ const TOAST_GLYPHS = {
   files:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M13 2v7h7"/></svg>',
   summary:   '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>',
   aside:     '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 9a2 2 0 0 1-2 2H6l-4 4V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2z"/><path d="M18 9h2a2 2 0 0 1 2 2v11l-4-4h-6a2 2 0 0 1-2-2v-1"/></svg>',
+  memory:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>',
   update:    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>',
   settings:  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
 };
@@ -52,10 +54,12 @@ const _toastLive = new Map();   // key → { el, timer, remaining, startedAt, pa
 let _toastLayoutWired = false;
 
 // Affiche (ou remplace, par sa clé) un toast.
-//   opts = { key, level: 'info'|'warn'|'error', theme, text, action?, body?, persistent? }
+//   opts = { key, level: 'info'|'warn'|'error', theme, text, action?, body?, persistent?, onClose? }
 //   action = { label, run } : le clic sur le corps appelle `run()`, puis ferme
 //   — sauf si `run()` rend exactement `false` : l'action a refusé (elle a dit
 //   pourquoi), le toast reste pour qu'on puisse la retenter.
+//   onClose = fermé à la croix par l'utilisateur ; ni éviction, ni remplacement,
+//   ni action.
 //   body = nœud DOM fourni par l'appelant (un formulaire de saisie), placé sous
 //   le texte. Exclusif d'`action` : un champ ne peut pas vivre dans le
 //   <button> d'un corps cliquable, le corps reste donc un <div>.
@@ -148,7 +152,7 @@ function buildToastEl(item, opts) {
   close.setAttribute('aria-label', 'Fermer la notification');   // d'auteur, AVANT setTip
   close.innerHTML = TOAST_CLOSE_SVG;
   setTip(close, 'Fermer');
-  close.addEventListener('click', function() { dismissToast(item.key); });
+  close.addEventListener('click', function() { dismissToast(item.key); if (opts.onClose) opts.onClose(); });
   el.appendChild(body);
   el.appendChild(close);
   // Minuteur en pause au survol ET au focus (D9, WCAG 2.2.1) : lire un toast au
@@ -362,6 +366,22 @@ function toastConvServerMissing(convId) {
 function toastSummaryFailed(convId) {
   showToast({ key: 'summary:' + convId, level: 'warn', theme: 'summary',
     text: 'Le résumé automatique de ' + toastTitleOf(convId) + ' a échoué' + NBSP + '; il sera retenté.' });
+}
+
+// ── Mémoire automatique (memory-auto.js) ─────────────────────────────────────
+// Un succès annoncé, contre la règle : l'utilisateur ne l'a pas demandé, il doit
+// le savoir et pouvoir le défaire.
+function toastAutoMemoryNotice() {
+  if (_toastLive.has('memory-notice')) return;
+  showToast({ key: 'memory-notice', level: 'info', theme: 'memory', persistent: true, onClose: noteAutoMemoryNoticed,
+    text: 'MIAOU retient désormais de lui-même des faits utiles, tirés des messages envoyés. Il le signale à chaque fois, et tout s\'annule. '
+      + 'Les messages déjà envoyés ne sont pas analysés.',
+    action: { label: 'Régler ou couper', run: function() { noteAutoMemoryNoticed(); openSettingsCategory('memoire'); } } });
+}
+function toastMemoryPasses(notices) {
+  showToast({ key: notices.length === 1 ? 'memory:' + notices[0].convId : 'memory', level: 'info', theme: 'memory',
+    text: memoryNoticeText(notices, activeSpaceId, loadSpaces()),
+    action: { label: 'Voir', run: function() { openMemoryNotice(notices); } } });
 }
 
 // ── Fronts de santé des services ─────────────────────────────────────────────

@@ -23,6 +23,8 @@ JS_ORDER = [
     'docs.js',
     'sync.js',
     'storage.js',
+    'memory.js',
+    'memory-auto.js',
     'branches.js',
     'modes.js',
     'usage-stats.js',

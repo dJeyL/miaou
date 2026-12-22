@@ -39,6 +39,9 @@ function ackKindOf(m) {
 const ACK_COPY_FIELDS = [
   'kind', 'ackType',                     // kind canonique / legacy (jamais réécrit)
   'id', 'content', 'prevContent',        // souvenirs (create/update/delete)
+  'journalId',                           // souvenirs — entrée du journal à annuler (undoMemoryAck, memory.js)
+  'scope', 'proposalId', 'proposalState', // souvenirs — portée demandée ('space' | 'profile') ; proposition pour le profil et
+                                          // geste de l'utilisateur ('accepted', 'refused') ou 'full' (cf. memoryProposalView)
   'title', 'count', 'convId',            // lectures d'historique
   'server', 'name', 'intent',            // MCP / traçage d'intention
   'goal',                                 // lot AW — étape de la suite d'appels, nommée par MIAOU (étiqueteur, jamais le modèle) ; posée
@@ -3903,6 +3906,12 @@ function userQuestionAckLabel(m) {
   return 'Question' + (a ? ' · ' + a : '');
 }
 
+// Issue d'une proposition de souvenir, pour les exports : le résultat de l'outil
+// y dit encore qu'elle attend. Texte fixe. Pure.
+function memoryProposalExportText(m) {
+  return { accepted: 'Proposition acceptée par l\'utilisateur', refused: 'Proposition refusée par l\'utilisateur' }[m && m.proposalState] || '';
+}
+
 // Représentation textuelle d'un appel d'outil pour l'export (un seul ack,
 // déjà enrichi : args/result présents). `m.name` peut être préfixé
 // (`miaou__memory__create`) ou breadcrumb distant (`server__tool`) — affiché tel quel.
@@ -3915,6 +3924,7 @@ function _formatToolCallMd(m) {
     lines.push('   Défait par l\'utilisateur (' + localRestoreDoneText(m.localRestore).replace(/^défait · /, '') + ')');
   }
   if (m.libraryRestore && m.libraryRestore.state === 'undone') lines.push('   Défait par l\'utilisateur');
+  if (memoryProposalExportText(m)) lines.push('   ' + memoryProposalExportText(m));
   if (m.args != null) lines.push('   Arguments : `' + _truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX) + '`');
   if (ackIsError(m)) {
     lines.push('   Résultat (erreur) : `' + _truncMd(m.result, EXPORT_RESULT_MAX) + '`');
@@ -4020,6 +4030,7 @@ function _formatToolCallHtml(m) {
     lines.push('<br>Défait par l\'utilisateur (' + escHtml(localRestoreDoneText(m.localRestore).replace(/^défait · /, '')) + ')');
   }
   if (m.libraryRestore && m.libraryRestore.state === 'undone') lines.push('<br>Défait par l\'utilisateur');
+  if (memoryProposalExportText(m)) lines.push('<br>' + memoryProposalExportText(m));   // texte fixe (piège 21)
   if (m.args != null) {
     lines.push('<br>Arguments : <code>' + escHtml(_truncMd(JSON.stringify(m.args), EXPORT_ARGS_MAX)) + '</code>');
   }

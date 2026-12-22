@@ -282,42 +282,27 @@ const REFS_DOCTRINE =
   "résultat d'outil sans res_ se range d'abord avec miaou__resource__from_result.";
 
 // Doctrine de déclenchement des outils mémoire. Partie de ROOT_SYSTEM_PROMPT.
-// v2 (campagne contexte) : resserrée sur place, SANS extraction en skill. Les
-// quatre chemins sont conservés tels quels — ce sont des règles réelles, pas du
-// remplissage. Ce qui part est la redondance de rédaction : la liste des
-// formules déclenchantes ramenée à un échantillon suivi de « etc. » (elle n'a
-// jamais été une liste fermée à matcher, et un modèle qui la lit comme telle
-// est plus fautif qu'un modèle qui généralise), les deux « Ne JAMAIS » du
-// chemin inféré fusionnés, et les périphrases contractées. Pas d'extraction en
-// skill ici, contrairement à files-library : la mémoire se déclenche à
-// n'importe quel tour, donc le coût d'un aller-retour skills__read se paierait
-// souvent — alors qu'un dépôt en bibliothèque est un geste rare. Les noms
-// d'outils restent PRÉFIXÉS (docs/mcp.md §2).
+// Le modèle n'écrit que sur demande explicite, et ne peut que PROPOSER pour le
+// profil. Texte mesuré sur six modèles : chaque phrase y répond à un échec
+// constaté, ne pas la retoucher sans rejouer la mesure (docs/memory.md). Pas
+// d'extraction en skill : la mémoire se déclenche à n'importe quel tour,
+// l'aller-retour se paierait souvent. Noms d'outils PRÉFIXÉS (docs/mcp.md §2).
 const MEMORY_DOCTRINE =
-  "Doctrine de déclenchement pour les outils mémoire :\n\n" +
-  "CHEMIN DIRECT — appelle miaou__memory__create immédiatement (sans demander) quand l'utilisateur :\n" +
-  "  - donne une instruction durable explicite (\"souviens-toi que\", \"retiens\", " +
-  "\"dorénavant\", \"appelle-moi X\", \"ne fais plus jamais Y\", etc.)\n" +
-  "  - communique un fait stable sur lui-même (métier, projet, contrainte personnelle)\n" +
-  "  - exprime une préférence de fond sur le format ou le ton de tes réponses\n" +
-  "Sur ce chemin tu PEUX narrer « c'est noté » : l'écriture a déjà eu lieu.\n\n" +
-  "CHEMIN INFÉRÉ — appelle miaou__ask_confirmation quand tu DÉDUIS, sans demande explicite, " +
-  "qu'un fait durable mérite d'être retenu. Compte parmi eux la localisation " +
-  "géographique et l'environnement quotidien, même mentionnés en passant pour situer " +
-  "une question technique. La question doit contenir LITTÉRALEMENT le contenu " +
-  "envisagé : « Tu veux que je retienne : « … » ? ». Le résultat te donne la réponse. " +
-  "N'écris JAMAIS en mémoire sans cette confirmation, et n'affirme JAMAIS avoir " +
-  "enregistré quoi que ce soit sans avoir appelé miaou__memory__create dans le même tour.\n\n" +
-  "CHEMIN CORRECTION — si le résultat de miaou__ask_confirmation porte une réponse libre " +
-  "qui corrige la valeur (« non, plutôt un modèle Y »), appelle miaou__memory__create avec la valeur " +
-  "corrigée : ne te contente pas d'acquitter en texte.\n\n" +
-  "MISE À JOUR / SUPPRESSION : un souvenir devenu obsolète ou inexact se corrige par " +
-  "miaou__memory__update (in-place) ou miaou__memory__delete (tombstone réversible).\n\n" +
-  "Le contenu stocké est toujours à la 3e personne, factuel, sans interprétation.\n" +
-  "Ne déclenche PAS pour une instruction valable seulement pour la réponse en cours.\n" +
-  "Un DOCUMENT (pièce jointe, glossaire, liste, texte de référence) n'est jamais un " +
-  "souvenir, même s'il servira dans d'autres conversations : il va dans la bibliothèque " +
-  "de l'espace (doctrine bibliothèque).";
+  "Doctrine mémoire. Quand l'utilisateur demande de retenir, corriger ou oublier quelque chose\n" +
+  "(« souviens-toi », « retiens », « note », « dorénavant »…), choisis d'abord la destination :\n" +
+  "1. Un fait, une règle ou une décision sur un sujet dont la description de l'espace dit que les connaissances\n" +
+  "   sont tenues ailleurs (une base, une documentation) : n'appelle aucun outil mémoire. Réponds que ce fait a sa place là-bas,\n" +
+  "   pas dans la mémoire de MIAOU, et comment l'y mettre. En cas de doute, demande en une phrase. Deux exceptions vont en\n" +
+  "   3 : ce que l'utilisateur dit de lui-même (préférence, rôle), et ce qu'il demande de noter « dans la mémoire de MIAOU ».\n" +
+  "2. Un DOCUMENT (pièce jointe, glossaire, liste, texte de référence) n'est jamais un souvenir, même s'il\n" +
+  "   servira dans d'autres conversations : il va dans la bibliothèque de l'espace (doctrine bibliothèque).\n" +
+  "3. Tout le reste est un souvenir : ta réponse COMMENCE par l'appel à miaou__memory__create, miaou__memory__update ou\n" +
+  "   miaou__memory__delete, sans confirmation ni question. Sans cet appel, rien n'est retenu : ne dis jamais « c'est noté ».\n" +
+  "scope : \"profile\" si cela vaut partout (« partout », « toujours », identité, langue, ton ou forme des réponses) ou si\n" +
+  "le souvenir visé est dans les souvenirs de profil ; sinon \"space\". Le profil attend l'accord de\n" +
+  "l'utilisateur : tant qu'il ne l'a pas donné, dis que c'est en attente, pas que c'est fait.\n" +
+  "Contenu à la 3e personne, factuel. Sans demande de sa part, ou pour une consigne limitée à la réponse en cours,\n" +
+  "n'écris rien et ne propose pas de retenir.";
 
 // Doctrine de la bibliothèque de fichiers d'espace (lot Cbis, voie 3 ; v3 lot
 // AZ-2). Depuis AZ-2, le consentement ne repose plus sur la discipline du
@@ -900,6 +885,85 @@ function toolFail(toolName, message, fields) {
 function toolFailIn(sink, toolName, message, fields) {
   (sink || toolSink()).acks.push(Object.assign({ kind: 'tool_failed', name: 'miaou__' + toolName, message, error: true }, fields || null));
   return message;
+}
+
+// Écriture d'un souvenir refusée par le navigateur (stockage plein, le plus
+// souvent). `done` : le participe du geste qui n'a pas eu lieu.
+function memoryWriteFailText(done) {
+  return 'Souvenir non ' + done + ' : le navigateur a refusé l\'écriture (stockage local plein ou bloqué). Rien n\'a changé.';
+}
+
+// ── Outils memory__* ────────────────────────────────────────────────────────
+// Portée requise, déclarée par le modèle : sans elle, une correction visait un
+// souvenir de profil en croyant viser l'Espace.
+const MEMORY_TOOL_SCOPES = ['space', 'profile'];
+
+// Textes rendus au modèle : ce qui EST fait, ce qui ATTEND. Mesurés, comme la
+// doctrine. `full` : trop de propositions en attente.
+const MEMORY_TOOL_RESULTS = {
+  create: {
+    space: "Souvenir enregistré dans la mémoire de MIAOU, pour cet espace. Identifiant : {id}",
+    profile: "Souvenir enregistré dans la mémoire de MIAOU, pour cet espace. Identifiant : {id}\nPour qu'il vaille partout (profil), une proposition ATTEND l'accord de l'utilisateur, à donner dans l'interface. Tant qu'il n'a pas accepté, le profil est inchangé.",
+  },
+  update: {
+    space: "Souvenir corrigé.",
+    profile: "Correction enregistrée pour cet espace. Identifiant : {id}\nLa correction du profil ATTEND l'accord de l'utilisateur, à donner dans l'interface. Tant qu'il n'a pas accepté, le profil est inchangé.",
+  },
+  delete: {
+    space: "Souvenir retiré (rétablissable depuis l'interface).",
+    profile: "Rien n'est encore retiré : c'est un souvenir de profil. Une proposition de retrait ATTEND l'accord de l'utilisateur, à donner dans l'interface.",
+  },
+  full: {
+    create: "Souvenir enregistré dans la mémoire de MIAOU, pour cet espace. Identifiant : {id}\nIl n'est PAS proposé pour le profil, qui est inchangé : trop de propositions attendent déjà l'accord de l'utilisateur. Dis-lui d'en accepter ou d'en refuser dans l'interface.",
+    update: "Correction enregistrée pour cet espace. Identifiant : {id}\nElle n'est PAS proposée pour le profil, qui est inchangé : trop de propositions attendent déjà l'accord de l'utilisateur. Dis-lui d'en accepter ou d'en refuser dans l'interface.",
+    delete: "Rien n'a changé : c'est un souvenir de profil, et trop de propositions attendent déjà l'accord de l'utilisateur. Dis-lui d'en accepter ou d'en refuser dans l'interface.",
+  },
+};
+function memoryToolResult(tool, scope, id, proposalState) {
+  const text = proposalState === 'full' ? MEMORY_TOOL_RESULTS.full[tool] : MEMORY_TOOL_RESULTS[tool][scope];
+  return text.replace('{id}', id || '');
+}
+
+// Refus commun aux trois outils, ou ''. `target` : le souvenir visé, omis pour
+// une création. Hors de la portée de l'Espace (`isMemoryInScope`), il répond comme
+// inexistant ; dans la portée, le refus dit la vraie portée, que le contexte
+// montrait déjà au modèle.
+function memoryToolRefusal(args, ctx, target) {
+  if (typeof askUserRefusal === 'function' && askUserRefusal(ctx) === 'agent') {
+    return 'Un agent n\'écrit pas dans la mémoire de MIAOU. Rien n\'a changé : signale dans ton compte rendu ce qui mérite d\'être retenu.';
+  }
+  if (MEMORY_TOOL_SCOPES.indexOf(args.scope) < 0) return 'Portée manquante ou inconnue : passe scope, "space" ou "profile". Rien n\'a changé.';
+  if (arguments.length < 3) return '';
+  if (!isMemoryInScope(target, ctx.spaceId)) return 'Souvenir introuvable.';
+  if (target.suppressed) return 'Ce souvenir est déjà retiré (rétablissable depuis l\'interface) : rien n\'a changé.';
+  const actual = target.scope === 'profile' ? 'profile' : 'space';
+  if (actual === args.scope) return '';
+  return (actual === 'profile' ? 'C\'est un souvenir de profil, pas de cet espace' : 'C\'est un souvenir de cet espace, pas de profil') +
+    ' : rien n\'a changé. Rappelle l\'outil avec scope "' + actual + '".';
+}
+
+function memoryProposeOp(op, spaceId, fields) {
+  return { op: 'propose', proposal: Object.assign({ id: genMemoryProposalId(), spaceId: spaceId, target: 'profile', op: op,
+    memId: null, spaceMemId: null, before: null, content: null }, fields) };
+}
+// Ce qui vise le profil s'écrit dans l'Espace de la génération et attend l'accord
+// de l'utilisateur. Un souvenir de l'Espace au même texte sert de copie (demande
+// répétée, ou refusée puis redemandée) : l'ack n'a alors pas de `journalId`, il
+// n'a rien écrit à annuler. Rend les champs de l'ack, ou null si rien n'est écrit.
+function proposeWithSpaceCopy(op, content, ctx, target) {
+  const copy = loadMemories().find(e => e && !e.suppressed && e.scope === ctx.spaceId && e.content === content);
+  const id = copy ? copy.id : genMemoryId(), now = Date.now(), ops = [];
+  if (!copy) ops.push({ op: 'add', entry: { id, content, created_at: now, updated_at: now, suppressed: false, scope: ctx.spaceId } });
+  ops.push(memoryProposeOp(op, ctx.spaceId, { memId: target ? target.id : null, before: target ? target.content : null, spaceMemId: id, content }));
+  const r = commitMemoryOps(ops, { by: 'model', convId: ctx.convId });
+  if (!r.ok && r.reason !== 'full') return null;
+  const added = r.applied.find(a => a.op === 'add');
+  return Object.assign({ id, journalId: added ? added.journalId : null }, memoryProposalFields(r));
+}
+// Champs d'ack d'une proposition, depuis ce que commitMemoryOps rend.
+function memoryProposalFields(r) {
+  const p = r.applied.concat(r.unchanged).find(a => a.proposalId);
+  return p ? { proposalId: p.proposalId } : { proposalState: 'full' };
 }
 
 // Échec d'une lecture de skill MCP. Refusée faute d'autorisation ou de mot de
@@ -1509,67 +1573,77 @@ const TOOLS = [
   },
   {
     name: 'memory__create',
-    description:
-      "Enregistre immédiatement un nouveau souvenir persistant. Utiliser sur le " +
-      "CHEMIN DIRECT uniquement (instruction explicite de l'utilisateur). Voir doctrine mémoire.",
+    description: "Enregistre un souvenir persistant que l'utilisateur vient de demander. Voir doctrine mémoire.",
     inputSchema: {
       type: 'object',
       properties: {
-        content: { type: 'string', description: 'Contenu du souvenir (3e personne, factuel)' },
+        content: { type: 'string', description: "Contenu du souvenir (3e personne, factuel)" },
+        scope: { type: 'string', enum: MEMORY_TOOL_SCOPES, description: "space : cet espace ; profile : partout, soumis à l'accord de l'utilisateur" },
       },
-      required: ['content'],
+      required: ['content', 'scope'],
     },
     annotations: { readOnlyHint: false, destructiveHint: false },
     handler: (args, ctx) => {
       if (!args.content || !args.content.trim()) return toolFail('memory__create', 'Contenu vide — souvenir ignoré.');
-      const id = genMemoryId();
-      const now = Date.now();
+      const refusal = memoryToolRefusal(args, ctx);
+      if (refusal) return toolFail('memory__create', refusal);
       const content = args.content.trim();
-      // Stampe le Space actif (brief C) : pas de paramètre scope exposé au
-      // modèle, écriture toujours dans le Space courant ; promotion vers
-      // 'profile' réservée à une action UI (jamais depuis cet outil).
-      const scope = ctx.spaceId;
-      saveMemory({ id, content, created_at: now, updated_at: now, suppressed: false, scope });
-      toolAcks().push({ kind: 'memory_create', id, content });
-      return 'Souvenir enregistré. Identifiant : ' + id;
+      const ack = { kind: 'memory_create', content, scope: args.scope };
+      if (args.scope === 'profile') {
+        const w = proposeWithSpaceCopy('add', content, ctx, null);
+        if (!w) return toolFail('memory__create', memoryWriteFailText('enregistré'));
+        toolAcks().push(Object.assign(ack, w));
+        return memoryToolResult('create', 'profile', w.id, w.proposalState);
+      }
+      const id = genMemoryId(), now = Date.now();
+      const saved = saveMemory({ id, content, created_at: now, updated_at: now, suppressed: false, scope: ctx.spaceId },
+        { by: 'model', convId: ctx.convId });
+      if (!saved.ok) return toolFail('memory__create', memoryWriteFailText('enregistré'));
+      toolAcks().push(Object.assign(ack, { id, journalId: saved.journalId }));
+      return memoryToolResult('create', 'space', id);
     },
   },
   {
     name: 'memory__update',
-    description:
-      "Corrige un souvenir existant en place (pas de tombstone). Utiliser quand " +
-      "un fait enregistré est devenu inexact ou doit être précisé. Voir doctrine mémoire.",
+    description: "Corrige un souvenir existant, à la demande de l'utilisateur. Voir doctrine mémoire.",
     inputSchema: {
       type: 'object',
       properties: {
-        id:      { type: 'string', description: 'Identifiant du souvenir à corriger' },
-        content: { type: 'string', description: 'Nouveau contenu (3e personne, factuel)' },
+        id: { type: 'string', description: "Identifiant du souvenir à corriger" },
+        scope: { type: 'string', enum: MEMORY_TOOL_SCOPES, description: "Portée du souvenir visé" },
+        content: { type: 'string', description: "Nouveau contenu (3e personne, factuel)" },
       },
-      required: ['id', 'content'],
+      required: ['id', 'scope', 'content'],
     },
     annotations: { readOnlyHint: false, destructiveHint: true },
     handler: (args, ctx) => {
       if (!args.id || !args.content || !args.content.trim()) return toolFail('memory__update', 'Paramètres invalides.');
-      const content = args.content.trim();
-      const existing = loadMemories().find(e => e.id === args.id);   // avant écrasement
-      // Herméticité (brief C) : hors de portée du Space actif =
-      // « introuvable », même posture sans-oracle que conv__get. La portée est
-      // celle de `isMemoryInScope` — Space actif ET scope transverse 'profile',
-      // soit exactement ce que les deux blocs de souvenirs (profil + Space,
-      // main.js) injectent au modèle, dont la réunion vaut cette portée :
-      // refuser un souvenir de profil qu'on vient de lui montrer avec son id
-      // n'était pas de l'herméticité, juste un prédicat inter-Spaces recopié
-      // trop loin. `editMemory` mute en place sans toucher au scope.
-      const spaceId = ctx.spaceId;
-      if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__update', 'Souvenir introuvable.');
-      editMemory(args.id, content);
-      toolAcks().push({
-        kind: 'memory_update',
-        id: args.id,
-        content,
-        prevContent: existing ? existing.content : null,
-      });
-      return 'Souvenir mis à jour.';
+      const existing = loadMemories().find(e => e.id === args.id);
+      const refusal = memoryToolRefusal(args, ctx, existing);
+      if (refusal) return toolFail('memory__update', refusal);
+      const content = args.content.trim(), meta = { by: 'model', convId: ctx.convId };
+      if (content === existing.content) return toolFail('memory__update', 'Ce souvenir a déjà ce contenu : rien n\'a changé.');
+      const ack = { kind: 'memory_update', id: args.id, content, prevContent: existing.content, scope: args.scope };
+      if (args.scope === 'space') {
+        const saved = editMemory(args.id, content, meta);
+        if (!saved.ok) return toolFail('memory__update', memoryWriteFailText('corrigé'));
+        toolAcks().push(Object.assign(ack, { journalId: saved.journalId }));
+        return memoryToolResult('update', 'space');
+      }
+      // Profil : la correction s'écrit dans une copie d'Espace, et attend. Une
+      // seconde correction du même souvenir reprend la copie de la première : la
+      // proposition suit son texte (reconcileMemoryProposals).
+      const pending = pendingMemoryEdit(args.id, ctx.spaceId);
+      if (pending) {
+        const saved = editMemory(pending.spaceMemId, content, meta);
+        if (!saved.ok) return toolFail('memory__update', memoryWriteFailText('corrigé'));
+        toolAcks().push(Object.assign(ack, { id: pending.spaceMemId, journalId: saved.journalId, proposalId: pending.id }));
+        return memoryToolResult('update', 'profile', pending.spaceMemId);
+      }
+      const w = proposeWithSpaceCopy('edit', content, ctx, existing);
+      if (!w) return toolFail('memory__update', memoryWriteFailText('corrigé'));
+      toolAcks().push(Object.assign(ack, w));
+      return memoryToolResult('update', 'profile', w.id, w.proposalState);
     },
   },
   {
@@ -1991,11 +2065,13 @@ const TOOLS = [
       const ref = String(args.ref || '').trim();
       const description = String(args.description || '').trim();
       const name = args.name ? String(args.name).trim() : 'resource';
-      const thread = typeof currentThread !== 'undefined' ? currentThread : [];
+      // Fil de la conversation qui APPELLE, pas celui de l'écran (piège 28) : un
+      // agent ou une génération quittée des yeux répondaient « introuvable ».
+      const target = workingThreadFor(ctx.convId);
       // Résolution + gel de la cible AVANT tout await (réentrance, mémoire
       // await_reentrancy_guard) : findAckByCallId partage la dérivation d'id
       // avec expandThread (source unique, jamais dupliquée).
-      const hit = findAckByCallId(thread, ref);
+      const hit = findAckByCallId(target ? target.thread : [], ref);
       if (!hit) return toolFailIn(sink, 'resource__from_result', 'Résultat introuvable.');
       const targetAck = hit.ack;
       if (isInlineHandleResult(targetAck.result)) {
@@ -2032,13 +2108,14 @@ const TOOLS = [
       // APRÈS l'await : re-vérifier que la cible existe toujours (suppression/
       // navigation concurrente). Absente → la ressource reste valide, on renvoie
       // le handle sans réécrire (dégradation propre, PLAN-O étape 5).
-      const still = findAckByCallId(typeof currentThread !== 'undefined' ? currentThread : [], ref);
+      const now = workingThreadFor(ctx.convId);
+      const still = now && findAckByCallId(now.thread, ref);
       if (still && !isInlineHandleResult(still.ack.result)) {
         // SEUL champ muté : le `result` de l'ack passé (payload modèle). Le rendu
-        // UI de l'ack d'origine ne lit pas `result` → inchangé. persistCurrent
+        // UI de l'ack d'origine ne lit pas `result` → inchangé. `persist`
         // durabilise et émet conv-updated post-commit (piège 24, via saveConversation).
         still.ack.result = handle;
-        if (typeof persistCurrent === 'function') persistCurrent();
+        now.persist();
       }
       // L'ack resource_stored est déjà poussé par _storeBlock ; rien à pousser.
       return handle;
@@ -2182,27 +2259,33 @@ const TOOLS = [
   },
   {
     name: 'memory__delete',
-    description:
-      "Supprime un souvenir (tombstone réversible depuis l'interface). Utiliser " +
-      "quand un fait enregistré n'est plus pertinent. Voir doctrine mémoire.",
+    description: "Retire un souvenir, à la demande de l'utilisateur (rétablissable depuis l'interface). Voir doctrine mémoire.",
     inputSchema: {
       type: 'object',
       properties: {
-        id: { type: 'string', description: 'Identifiant du souvenir à supprimer' },
+        id: { type: 'string', description: "Identifiant du souvenir à retirer" },
+        scope: { type: 'string', enum: MEMORY_TOOL_SCOPES, description: "Portée du souvenir visé" },
       },
-      required: ['id'],
+      required: ['id', 'scope'],
     },
     annotations: { readOnlyHint: false, destructiveHint: true },
     handler: (args, ctx) => {
       if (!args.id) return toolFail('memory__delete', 'Identifiant manquant.');
       const existing = loadMemories().find(e => e.id === args.id);
-      // Même portée que memory__update (cf. commentaire là-bas) : Space actif +
-      // 'profile'. `suppressMemory` pose un tombstone sans toucher au scope.
-      const spaceId = ctx.spaceId;
-      if (!isMemoryInScope(existing, spaceId)) return toolFail('memory__delete', 'Souvenir introuvable.');
-      suppressMemory(args.id);
-      toolAcks().push({ kind: 'memory_delete', id: args.id, content: existing ? existing.content : null });
-      return 'Souvenir supprimé (réversible depuis les paramètres).';
+      const refusal = memoryToolRefusal(args, ctx, existing);
+      if (refusal) return toolFail('memory__delete', refusal);
+      const meta = { by: 'model', convId: ctx.convId };
+      const ack = { kind: 'memory_delete', id: args.id, content: existing.content, scope: args.scope };
+      if (args.scope === 'space') {
+        const saved = suppressMemory(args.id, meta);
+        if (!saved.ok) return toolFail('memory__delete', memoryWriteFailText('retiré'));
+        toolAcks().push(Object.assign(ack, { journalId: saved.journalId }));
+        return memoryToolResult('delete', 'space');
+      }
+      const r = commitMemoryOps([memoryProposeOp('remove', ctx.spaceId, { memId: args.id, before: existing.content })], meta);
+      if (!r.ok) return toolFail('memory__delete', r.reason === 'full' ? MEMORY_TOOL_RESULTS.full.delete : memoryWriteFailText('retiré'));
+      toolAcks().push(Object.assign(ack, memoryProposalFields(r)));
+      return memoryToolResult('delete', 'profile');
     },
   },
   {
@@ -3593,8 +3676,8 @@ const TOOLS = [
     description:
       "Pose une question fermée à l'utilisateur et attends sa réponse : le résultat te " +
       "la donne (oui, non, ou une réponse libre) et tu continues dans le même tour. À " +
-      "utiliser quand une doctrine exige une confirmation (fait inféré à retenir, ajout " +
-      "à la bibliothèque…). La question inclut littéralement le contenu concerné. " +
+      "utiliser quand une doctrine exige une confirmation (ajout à la " +
+      "bibliothèque…). La question inclut littéralement le contenu concerné. " +
       "Un autre outil appelé après la question, dans le même tour, n'est pas exécuté : " +
       "appelle-le une fois la réponse reçue. N'agis jamais sans la confirmation.",
     inputSchema: {
@@ -3629,7 +3712,10 @@ const TOOLS = [
 // d'AZ-i) : un agent n'écrit que ses ressources res_…, que la conversation qui
 // l'a lancé applique. Leurs handlers le refusent aussi, en défense.
 // `files__promote` reste délégable : il dépose en « Fichiers libres ».
-const AGENT_EXCLUDED_TOOLS = ['miaou__ask_confirmation', 'miaou__files__edit', 'miaou__files__write', 'miaou__skills__replace'];
+// Les écritures en mémoire aussi : aucun utilisateur ne parle à un agent, donc
+// personne ne lui dit « souviens-toi » (memoryToolRefusal le refuse, en défense).
+const AGENT_EXCLUDED_TOOLS = ['miaou__memory__create', 'miaou__memory__update', 'miaou__memory__delete',
+  'miaou__ask_confirmation', 'miaou__files__edit', 'miaou__files__write', 'miaou__skills__replace'];
 function agentDelegatableToolNames(ctx) {
   return exposedTools(ctx).map(t => t.name)
     .filter(n => n.indexOf('miaou__agent__') !== 0 && AGENT_EXCLUDED_TOOLS.indexOf(n) < 0);

@@ -218,8 +218,14 @@ describe('storageEventDecision (relecture sur événement storage)', function() 
     expect(storageEventDecision(MCP_DISABLED_DEFAULTS_KEY, '[]', '["p"]'))
       .toEqual({ action: 'apply-settings', keys: ['mcp-disabled-defaults'] });
   });
+  it('souvenirs, journal, propositions : liste relue ; les repères ne se voient pas', function() {
+    [MEMORIES_KEY, MEMORY_JOURNAL_KEY, MEMORY_PROPOSALS_KEY].forEach(function(k) {
+      expect(storageEventDecision(k, '[]', '[{}]')).toEqual({ action: 'memory-list' });
+    });
+    expect(storageEventDecision(MEMORY_MARKS_KEY, '{}', '{"c1":1}')).toBe(null);
+  });
   it('autre clé, ou clear() (clé null) : rien — full-reload couvre l\'import', function() {
-    expect(storageEventDecision('miaou-memories', '[]', '[{}]')).toBe(null);
+    expect(storageEventDecision('miaou-library-view', '[]', '[{}]')).toBe(null);
     expect(storageEventDecision(null, null, null)).toBe(null);
   });
 });

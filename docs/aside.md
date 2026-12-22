@@ -18,7 +18,7 @@ reprend. `purpose: 'aside'` dans les statistiques.
 ## Garder le préfixe en cache
 
 La requête est composée comme celle de `dispatchSend` : message système, fil, définitions
-d'outils et `tool_choice` identiques. Mesuré le 2026-12-22, contexte réel d'environ 20 000 tokens :
+d'outils et `tool_choice` identiques, souvenirs compris (`pinConvMemories`, `docs/memory.md`). Mesuré le 2026-12-22, contexte réel d'environ 20 000 tokens :
 
 | Aparté | Ollama 9B local | À distance (5 modèles) |
 |---|---|---|

@@ -540,11 +540,10 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   qui sérialise deux onglets), lu en bloc par `readAllUsageStats`. Aucun
   broadcast. Forme du record, règles de comptage et motifs :
   `docs/usage-stats.md`.
-- `miaou-memories` : tableau `[{ id, content, created_at, updated_at, suppressed, scope? }]`.
-  **Deux chemins d'écriture distincts** : édition directe utilisateur →
-  `editMemory(id, newContent)` (in-place) ; écriture par le modèle →
-  `memory__create` / `memory__update` (in-place) /
-  `memory__delete` (tombstone). `listMemoryEntries(scopes?)` renvoie les
+- `miaou-memories`, `miaou-memory-journal`, `miaou-memory-proposals`, `miaou-memory-marks` :
+  souvenirs, historique de leurs écritures, propositions et repères d'analyse. Schéma, écrivain
+  unique et annulation : `docs/memory.md`. Les repères ne s'exportent pas ; l'import les vide et repose
+  `autoMemorySince` (`miaou-settings`). `listMemoryEntries(scopes?)` renvoie les
   non-supprimées ; sans argument, toutes (usage historique, export/import) ;
   avec un tableau de scopes (ex. `['profile', activeSpaceId]`), filtre en plus
   sur `scope` (cf. Spaces ci-dessous). `forgetMemory(id)` supprime définitivement l'entrée du tableau.
@@ -739,9 +738,9 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   n'en est que le miroir. Diffusé par `unread-updated` et relu sur l'événement
   `storage`. Élagué au démarrage des conversations disparues et des agents
   (`pruneUnreadConvIds`, pure).
-- `miaou-spaces` : tableau `[{ id, name, description?, includeUserPrompt?, hue, fresh?, createdAt }]` (feature
+- `miaou-spaces` : tableau `[{ id, name, description?, includeUserPrompt?, hue, fresh?, autoMemory?, autoMemorySince?, createdAt }]` (feature
   Spaces, lot C). `includeUserPrompt` (absent = `true`, forcé à `true` sur le
-  default Space par `normalizeSpace`) : cf. `docs/spaces.md`. `hue`, `fresh` : cf. `docs/space-page.md`. `description` (texte libre) est **ajoutée après** le prompt
+  default Space par `normalizeSpace`) : cf. `docs/spaces.md`. `hue`, `fresh` : cf. `docs/space-page.md`. `autoMemory*` : cf. `docs/memory.md`. `description` (texte libre) est **ajoutée après** le prompt
   système utilisateur global dans `buildSystemMessage()` — ce n'est PAS un
   system prompt de substitution (le brief C d'origine proposait un
   remplacement ; décision inversée, cf. `docs/pitfalls-detail.md` piège 18).
@@ -1016,6 +1015,8 @@ est remplacé par `member` :
   "localStorage": {
     "miaou-settings": { "…": "…" },
     "miaou-memories": [ "…" ],
+    "miaou-memory-journal": { "entries": [ "…" ], "epochs": { "…": "…" } },
+    "miaou-memory-proposals": [ "…" ],
     "miaou-api-servers": [ "…" ],
     "miaou-active-api-server": "srv_…",
     "miaou-mcp-servers": [ "…" ],

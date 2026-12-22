@@ -984,7 +984,7 @@ describe('EXPORT_KEYS', function() {
   it('liste les clés localStorage exportées', function() {
     expect(EXPORT_KEYS.slice().sort()).toEqual([
       'miaou-active-api-server', 'miaou-active-space', 'miaou-api-servers', 'miaou-mcp-servers',
-      'miaou-mcp-skill-approvals', 'miaou-memories', 'miaou-settings', 'miaou-spaces',
+      'miaou-mcp-skill-approvals', 'miaou-memories', 'miaou-memory-journal', 'miaou-memory-proposals', 'miaou-settings', 'miaou-spaces',
     ]);
   });
   // U-4 : sorties d'EXPORT_KEYS, elles n'existent plus en localStorage depuis la
@@ -1003,7 +1003,7 @@ describe('buildExportPayload', function() {
     expect(payload.version).toBe(3);
     expect(typeof payload.exportedAt).toBe('number');
   });
-  it('reprend les 7 clés localStorage désérialisées', function() {
+  it('reprend les clés localStorage désérialisées', function() {
     var ls = {
       'miaou-settings': { theme: 'dark' },
       'miaou-memories': [{ id: 'm1' }],

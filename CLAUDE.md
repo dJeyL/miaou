@@ -158,7 +158,9 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   la cascade** ; `base` porte l'@import des fontes, `theme-light` reste dernier.
 - **`/* __JS__ */`** ← `src/js/*.js` dans l'ordre `JS_ORDER` (`docs.js` porte le
   domaine « ouvrir un document » du lot V, cf. `docs/documents.md` pour la ligne
-  de partage avec `utils` ; `mcp.js` porte le côté DISTANT de l'agrégation MCP —
+  de partage avec `utils` ; `memory.js` porte les souvenirs — écrivain unique, journal,
+  annulation, propositions, cascades — et `memory-auto.js` la mémoire automatique — passe, contrôles,
+  signaux —, cf. `docs/memory.md` ; `mcp.js` porte le côté DISTANT de l'agrégation MCP —
   client JSON-RPC, handshake, `callRemoteTool` — là où ce qui COMPOSE interne et
   distant reste dans `tools.js`, cf. `docs/mcp.md` ; `mcp-skills.js` porte les
   purs des skills SERVIES par un serveur MCP — intégrité (SHA-256, frontmatter
@@ -666,6 +668,10 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   `AUTHORIZATION_REQUIRED`, `_meta`, `instructions`, pastille et reprise, skills
   servies, sélecteur (`mcp-select.js`), questions (`mcp-elicit.js`), extensions :
   `mcp-update.js`, `mcp-secrets.js`, `local` (`mcp-local*.js`, appairage).
+- **`docs/memory.md`** — souvenirs (`memory.js`), mémoire automatique (`memory-auto.js`, `settleConversation`) : avant d'écrire un souvenir, d'ajouter un
+  écrivain (`commitMemoryOps`) ou un point d'ENVOI (`pinConvMemories`), propositions pour le profil (`reconcileMemoryProposals`), textes des
+  outils `memory__*`, journal et annulation (`undoMemoryJournal`, ack à `journalId`),
+  échec d'écriture à remonter, cascades d'une suppression, clés `miaou-memory-*`.
 - **`docs/model-props.md`** — propriétés déclarées des modèles (fenêtre,
   capacités, niveaux de raisonnement) lues dans `/models`, `/api/tags`, `/api/show`,
   `/api/ps` ; `resolveContextWindow`, `resolveModelVision`, `reasoningEffortBlocked` ;

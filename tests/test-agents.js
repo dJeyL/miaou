@@ -2271,3 +2271,62 @@ describe('createAgentGeneration : modèle hérité sans génération parente', f
     currentConvModel = '';
   });
 });
+
+describe('resource__from_result — écrit dans la conversation qui appelle, pas dans l\'écran', function() {
+  const BIG = 'gros résultat de la conversation A';
+  function ackThread(group, result) {
+    return [{ role: 'user', content: 'va' },
+      { role: 'tool-ack', kind: 'mcp_call', name: 'web__fetch_url', args: {}, group: group, result: result }];
+  }
+  // `duringStore` : ce qui se passe pendant l'await du stockage.
+  function run(o) {
+    const saved = { id: currentConvId, thread: currentThread, put: putResource };
+    resetConvCacheForTests();
+    saveConversation({ id: 'A', timestamp: 1, updatedAt: 1, messages: ackThread('gA', BIG) });
+    saveConversation({ id: 'B', timestamp: 1, updatedAt: 1, messages: ackThread('gB', 'résultat de B') });
+    const threadA = ackThread('gA', BIG);
+    const threadB = ackThread('gB', 'résultat de B');
+    const show = function(id) { currentConvId = id; currentThread = id === 'A' ? threadA : threadB; };
+    show(o.screen);
+    if (o.gen) _activeGenerations.set('A', { convId: 'A', thread: threadA });
+    putResource = function(rec) {
+      if (o.duringStore) o.duringStore(show);
+      return Promise.resolve(rec.id);
+    };
+    try {
+      const sink = createToolSink();
+      const res = runAsync(callInternalTool('resource__from_result',
+        { ref: enrichedAckGroups(threadA)[0].ids[0], description: 'résumé', name: 'a.txt' },
+        { convId: 'A', spaceId: 's1', sink: sink }));
+      return { text: res.content[0].text, live: threadA[1].result, other: threadB[1].result,
+        storedA: loadConversation('A').messages[1].result, storedB: loadConversation('B').messages[1].result };
+    } finally {
+      _activeGenerations.delete('A');
+      currentConvId = saved.id; currentThread = saved.thread; putResource = saved.put;
+    }
+  }
+  function expectRewritten(r) {
+    expect(isInlineHandleResult(r.text)).toBe(true);
+    expect(r.live).toBe(r.text);
+    expect(r.storedA).toBe(r.text);
+    expect(r.other).toBe('résultat de B');
+    expect(r.storedB).toBe('résultat de B');
+  }
+  it('génération affichée : résultat réécrit et persisté', function() {
+    expectRewritten(run({ screen: 'A', gen: true }));
+  });
+  it('génération NON affichée (agent, conversation quittée) : trouvé, réécrit, persisté', function() {
+    expectRewritten(run({ screen: 'B', gen: true }));
+  });
+  it('l\'utilisateur change de conversation pendant le stockage : réécrit quand même', function() {
+    expectRewritten(run({ screen: 'A', gen: true, duringStore: function(show) { show('B'); } }));
+  });
+  it('appel hors génération : le fil affiché', function() {
+    expectRewritten(run({ screen: 'A', gen: false }));
+  });
+  it('ni génération ni écran : introuvable, rien n\'est touché', function() {
+    const r = run({ screen: 'B', gen: false });
+    expect(r.text).toContain('introuvable');
+    expect(r.storedA).toBe(BIG);
+  });
+});

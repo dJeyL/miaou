@@ -137,6 +137,7 @@ function askAside(question) {
 function asideRequest(convId, gen, target, aside, q) {
   const ctx = { convId: convId, spaceId: gen ? gen.spaceId : activeSpaceId };
   const thread = gen ? gen.thread : currentThread;
+  pinConvMemories(ctx);   // memory.js
   const sys = buildSystemMessage(systemMessageParts(ctx));
   const msgs = expandThread(resolveRecallImages(resolveResourceRefs(thread)))
     .map(function(m) { return m && m._synthetic ? { role: m.role, content: m.content } : m; }).filter(Boolean);

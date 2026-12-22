@@ -634,13 +634,13 @@ HTML, ou à la synchro multi-onglets.
       spaceId)` (api.js) accepte un 3ᵉ paramètre optionnel qui exclut aussi les
       résumés hors-Space — les résumés (`miaou-summaries`) ne portent PAS de
       `spaceId` dupliqué, la jointure se fait via la conversation.
-    - Mémoire (brief C, souvenirs) : `buildMemoryEntriesBlock()` (main.js) injecte
-      `listMemoryEntries(['profile', activeSpaceId])` — profile (global) + Space
-      actif, jamais les souvenirs d'un autre Space. `memory__create` stampe
-      `scope = activeSpaceId` sans exposer de paramètre scope au modèle ;
-      `memory__update`/`memory__delete` vérifient `existing.scope === activeSpaceId`
-      avant d'agir et répondent « Souvenir introuvable. » sinon — même posture
-      sans-oracle que `conv__get`.
+    - Mémoire : le modèle reçoit les souvenirs de `memoryScopesForSpace(spaceId)` (profil et
+      Espace de la génération), jamais ceux d'un autre Space, et ses outils visent exactement cet
+      ensemble (`isMemoryInScope`) : hors de lui, « Souvenir introuvable. », même posture sans-oracle
+      que `conv__get`. Il n'écrit que dans l'Espace ; pour le profil il propose, l'utilisateur
+      accepte (cf. `docs/memory.md`). La passe automatique écrit dans l'Espace où la conversation se trouve APRÈS
+      l'appel, et abandonne s'il a changé. Son toast ne cite un souvenir que si son Espace est affiché, et la
+      ligne au bas du fil ne montre pas ceux restés dans un Espace quitté.
     - **Bibliothèque de fichiers d'espace (lot Cbis)** : `getResourcesBySpace(spaceId)`
       (resources.js, IDB, index `by_space`) et son miroir synchrone
       `getCachedLibraryEntriesBySpace(spaceId)` (scan du cache session

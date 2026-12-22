@@ -574,3 +574,49 @@ describe('orphanSystemSkillSlugs', function() {
     expect(orphanSystemSkillSlugs([null], ['mermaid']).length).toBe(0);
   });
 });
+
+describe('page Skills : suit toute écriture, épargne une saisie', function() {
+  function withSurface(o, fn) {
+    const saved = { shown: settingsPageShown, busy: _settingsCardsBusy, render: renderSkills,
+      hint: syncSkillHintUI, db: openResourceDB, cache: listAllSkillsCache() };
+    const calls = { render: 0, hint: 0 };
+    settingsPageShown = function(k) { return o.shown && k === 'skills'; };
+    _settingsCardsBusy = function(id) { return o.busy && id === 'skill-list'; };
+    renderSkills = function() { calls.render++; };
+    syncSkillHintUI = function() { calls.hint++; };
+    // Transaction factice : `oncomplete` tombe une fois les gestionnaires posés.
+    openResourceDB = function() {
+      return Promise.resolve({ transaction: function() {
+        const tx = { objectStore: function() { return { put: function() {}, delete: function() {} }; } };
+        Promise.resolve().then(function() { tx.oncomplete(); });
+        return tx;
+      } });
+    };
+    try { fn(calls); } finally {
+      settingsPageShown = saved.shown; _settingsCardsBusy = saved.busy; renderSkills = saved.render;
+      syncSkillHintUI = saved.hint; openResourceDB = saved.db; setSkillsCache(saved.cache);
+    }
+  }
+  it('page affichée : une écriture puis une suppression la re-rendent', function() {
+    withSurface({ shown: true, busy: false }, function(calls) {
+      runAsync(putSkill({ slug: 's-refresh', name: 'S', content: 'x' }));
+      expect(calls.render).toBe(1);
+      runAsync(deleteSkillDb('s-refresh'));
+      expect(calls.render).toBe(2);
+    });
+  });
+  it('carte en édition : pas de re-rendu, la légende du composer suit', function() {
+    withSurface({ shown: true, busy: true }, function(calls) {
+      runAsync(putSkill({ slug: 's-refresh', name: 'S', content: 'x' }));
+      expect(calls.render).toBe(0);
+      expect(calls.hint).toBe(1);
+    });
+  });
+  it('page fermée : la légende seule', function() {
+    withSurface({ shown: false, busy: false }, function(calls) {
+      runAsync(putSkill({ slug: 's-refresh', name: 'S', content: 'x' }));
+      expect(calls.render).toBe(0);
+      expect(calls.hint).toBe(1);
+    });
+  });
+});

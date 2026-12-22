@@ -1347,6 +1347,18 @@ function persistGeneration(gen) {
   renderConvList();
 }
 
+// Fil de TRAVAIL d'une conversation et l'écriture qui va avec, pour un outil qui
+// réécrit le passé (`resource__from_result`) : celui de sa génération, affichée
+// ou non ; à défaut le fil d'écran si c'est bien elle qu'on affiche (appel hors
+// génération). null sinon : aucun fil vivant à réécrire. À redemander après
+// chaque await, jamais à garder.
+function workingThreadFor(convId) {
+  const gen = generationFor(convId);
+  if (gen) return { thread: gen.thread, persist: () => persistGeneration(gen) };
+  if (convId === currentConvId) return { thread: currentThread, persist: () => persistCurrent() };
+  return null;
+}
+
 // ── Résumé sur inactivité ────────────────────────────────────────────────────
 // Durée d'inactivité avant déclenchement d'un résumé de la conversation
 // courante (si substance). Réarmée par l'activité SUR CETTE CONVERSATION :
@@ -1369,8 +1381,8 @@ function armIdleSummaryTimer() {
     _idleSummaryTimer = null;
     // Ne jamais résumer une conversation qui génère — y compris une génération
     // DÉTACHÉE (`sending` ne parle plus que de l'écran depuis T-1a, il ne
-    // suffirait plus). summarizeIfNeeded re-vérifie de son côté.
-    summarizeIfNeeded(currentConvId);
+    // suffirait plus). Résumé et mémoire re-vérifient de leur côté.
+    settleConversation(currentConvId);
   }, IDLE_SUMMARY_MS);
 }
 
@@ -1409,8 +1421,8 @@ function wireIdleSummaryActivity() {
   // est asynchrone et n'aboutirait pas sur une page qui se décharge. Ici la page
   // reste vivante, seul l'onglet passe au second plan.
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) summarizeIfNeeded(currentConvId);
-    else { recheckMcpServers(); maybeProbeBackend(); checkForNewVersion(); checkProxyUpdates(); checkVolatileSecrets(); ackDisplayedConvOnReturn(); }
+    if (document.hidden) settleConversation(currentConvId);
+    else { maybeAnnounceAutoMemory(); flushMemoryNotices(); refreshVisibleMemoryLists(); recheckMcpServers(); maybeProbeBackend(); checkForNewVersion(); checkProxyUpdates(); checkVolatileSecrets(); ackDisplayedConvOnReturn(); }
   });
 
   // DEUXIÈME signal de retour, et non un doublon du précédent : `visibilitychange`
@@ -1613,19 +1625,17 @@ function buildSummaryBlock(matches) {
 // Souvenirs utilisateur actifs injectés en contexte (injection complète, pas de
 // filtrage/ranking : volume faible attendu pour un usage personnel).
 //
-// `scopes` est fourni par l'appelant, mais l'ENSEMBLE des scopes atteignables
-// reste défini par `memoryScopesForSpace` (storage.js) — la MÊME portée
-// qu'appliquent memory__update/memory__delete : ce qu'on montre au modèle et ce
-// qu'il peut toucher doivent rester le même ensemble, jamais deux listes
-// réécrites côte à côte (cf. le bug du profil inéditable). Les deux appelants
-// ci-dessous (profil / Space) découpent cet ensemble, ils ne l'élargissent pas :
-// leur union est exactement `memoryScopesForSpace(activeSpaceId)`.
-function buildMemoryEntriesBlock(scopes) {
-  const entries = listMemoryEntries(scopes);
+// Les entrées viennent de `memoryEntriesFor` (memory.js) et d'elle seule : elle
+// sert la vue figée de la conversation, et tient l'ENSEMBLE des portées
+// atteignables de `memoryScopesForSpace` — la MÊME portée qu'appliquent
+// memory__update/memory__delete : ce qu'on montre au modèle et ce qu'il peut
+// toucher doivent rester le même ensemble, jamais deux listes réécrites côte à
+// côte (cf. le bug du profil inéditable). Les deux appelants ci-dessous
+// (profil / Space) découpent cet ensemble, ils ne l'élargissent pas.
+function buildMemoryEntriesBlock(entries, title) {
   if (!entries.length) return '';
   const lines = entries.map(e => `- [id: ${e.id}] ${e.content}`);
-  return "Souvenirs de l'utilisateur (persistants, à respecter et prendre en compte) :\n" +
-         lines.join('\n');
+  return title + '\n' + lines.join('\n');
 }
 
 // Les deux moitiés de la portée mémoire, séparées parce qu'elles n'ont pas la
@@ -1640,25 +1650,19 @@ function buildMemoryEntriesBlock(scopes) {
 //   et c'est le point : ce qu'un switch de Space invalide est CONTIGU, donc
 //   coûte une seule césure de préfixe.
 //
-// Le scope profil reste néanmoins ÉCRIVABLE par le modèle en cours d'échange
-// (memory__update de scope profile) : il invalide alors le préfixe système une
-// fois. C'est une invalidation PONCTUELLE, pas récurrente — le cas que le
-// piège 16 dit explicitement de ne pas traiter en veto. Le préfixe se
-// re-stabilise au tour suivant.
-function buildProfileMemoriesBlock() {
-  return buildMemoryEntriesBlock(['profile']);
+// Le modèle ne peut que PROPOSER pour le profil : seul un geste de l'utilisateur
+// le change, et invalide alors le préfixe système une fois. C'est une
+// invalidation PONCTUELLE, le cas que le piège 16 dit de ne pas traiter en veto.
+//
+// Chaque titre dit sa portée : le modèle la déclare dans `scope` (memory__*).
+function buildProfileMemoriesBlock(ctx) {
+  return buildMemoryEntriesBlock(memoryEntriesFor('profile', ctx), "Souvenirs de profil (valables partout), à respecter et prendre en compte :");
 }
 
-// `spaceId` : l'Espace de la génération pour laquelle le message est construit
-// (`systemMessageParts`, via `toolCtx`) ; repli sur l'Espace affiché pour les
-// appels sans argument (tests, simulation d'écran).
-function buildSpaceMemoriesBlock(spaceId) {
-  // Le scope du Space = la portée complète MOINS 'profile'. Dérivé de
-  // `memoryScopesForSpace` et non réécrit en `[spaceId]` : le jour où la
-  // portée gagne un scope, ce filtre le suit au lieu de l'ignorer en silence.
-  const sid = spaceId !== undefined ? spaceId : activeSpaceId;
-  const scopes = memoryScopesForSpace(sid).filter(sc => sc !== 'profile');
-  return buildMemoryEntriesBlock(scopes);
+// `ctx` : la génération pour laquelle le message est construit ; repli sur
+// l'écran pour les appels sans argument (tests, simulation), cf. `toolCtx`.
+function buildSpaceMemoriesBlock(ctx) {
+  return buildMemoryEntriesBlock(memoryEntriesFor('space', ctx), "Souvenirs de cet espace (en cas de contradiction, ils l'emportent sur le profil), à respecter et prendre en compte :");
 }
 
 // ── Mode bare : override console ──────────────────────────────────────────
@@ -2012,7 +2016,7 @@ function fullSystemMessageParts(ctx) {
   // du cache. Cf. la garde de position de `skillsContext` juste en dessous, et
   // `buildSystemMessage()` pour l'ordre du join.
   out.mcpInstructions = buildMcpInstructionsBlock(mcpInstructionSources(), mcpDisabled);
-  out.memoriesProfile = buildProfileMemoriesBlock();
+  out.memoriesProfile = buildProfileMemoriesBlock(ctx);
   // L'Espace de la conversation POUR LAQUELLE ce message est construit, pas
   // celui de l'écran (piège 28, « dans quel référentiel je réponds ? ») : un
   // agent, un parent réveillé ou une conversation détachée tournent pendant
@@ -2047,7 +2051,7 @@ function fullSystemMessageParts(ctx) {
   out.libraryForm = !libraryNote
     ? ''
     : (settings.libraryManifestInContext ? 'manifest' : 'note');
-  out.space = buildSpaceBlock(space, libraryNote, buildSpaceMemoriesBlock(spaceId));
+  out.space = buildSpaceBlock(space, libraryNote, buildSpaceMemoriesBlock(ctx));
   const localSkills = getAutotriggerSkillsMeta();
   const servedSkills = filterMcpSkillEntries(approvedMcpSkillsForContext(), mcpDisabled);
   out.skillsContext = buildSkillsContextBlock(localSkills, servedSkills);
@@ -2493,7 +2497,7 @@ function selectConv(id, reveal) {
   }
   const leaving = currentConvId;
   openConversation(id, reveal);
-  summarizeIfNeeded(leaving);   // résumé de la conversation quittée (arrière-plan)
+  settleConversation(leaving);   // résumé et mémoire de la conversation quittée (arrière-plan)
   armIdleSummaryTimer();
   if (isMobileLayout()) closeSidebarMobile();
 }
@@ -2526,6 +2530,7 @@ function moveSelectedConversations(targetSpaceId) {
   // Écriture ciblée par id déplacé : seule la métadonnée `spaceId` bouge, et
   // persistConversationField ne touche jamais `messages` (une conversation
   // froide n'a pas les siens en RAM — les écraser la viderait).
+  noteConversationsLeaving(ids, Date.now());   // memory-auto.js, avant que l'Espace quitté soit perdu
   for (const id of ids) persistConversationField(id, { spaceId: targetSpaceId });
   // Post-commit (piège 24) : un conv-updated par id déplacé (nouveau spaceId).
   // Le récepteur coalesce le re-render de liste via sa file (réception) ; l'herméticité
@@ -2550,7 +2555,7 @@ function newConversation(keepPage) {
   resetToEmpty();
   const ta = $('composer-text');
   if (ta && !ta.disabled) ta.focus();
-  summarizeIfNeeded(leaving);   // résumé de la conversation quittée (arrière-plan)
+  settleConversation(leaving);   // résumé et mémoire de la conversation quittée (arrière-plan)
   armIdleSummaryTimer();
 }
 
@@ -2666,20 +2671,30 @@ function downloadConvMd() {
     lines.join('\n').trimEnd() + '\n', 'text/markdown');
 }
 
-// Annulation d'un ack : dispatch via ACK_KINDS[kind].undo (forgetMemory pour
-// create/update, restoreMemory pour delete). Les lectures (undo: null) n'ont pas
-// de bouton, donc n'arrivent jamais ici. Reçoit l'ENTRÉE et le NŒUD exacts (closure
-// de buildToolAck) : un create et un delete du même souvenir partagent le même
-// `entry.id`, donc on ne peut PAS retrouver l'ack par id sans ambiguïté. L'id du
-// souvenir (entry.id) ne sert qu'à l'opération mémoire (forget/restore).
+// Annulation d'un ack : dispatch via ACK_KINDS[kind].undo, qui rend { ok, reason }.
+// Les lectures (undo: null) n'ont pas de bouton, donc n'arrivent jamais ici. Reçoit
+// l'ENTRÉE et le NŒUD exacts (closure de buildToolAck) : un create et un delete du
+// même souvenir partagent le même `entry.id`, donc on ne peut PAS retrouver l'ack
+// par id sans ambiguïté.
+// Un refus se dit sur la ligne et laisse le bouton : l'ack ne passe « annulé » que
+// si l'annulation a eu lieu.
 function undoToolAck(entry, wrap) {
   if (!entry || entry.resolved) return;
   const spec = ACK_KINDS[ackKindOf(entry)];
   if (!spec || !spec.undo) return;
-  spec.undo(entry.id, entry);   // entry pour memory_update (restaure prevContent) ; create/delete l'ignorent
+  const r = spec.undo(entry);
+  const old = wrap && wrap.querySelector('.ack-undo-refused');
+  if (old) old.remove();
+  if (!r || !r.ok) {
+    const btn = wrap && wrap.querySelector('.ack-undo');
+    if (btn) btn.after(Object.assign(document.createElement('span'),
+      { className: 'ack-undo-refused', role: 'alert', textContent: memoryUndoRefusalText(r && r.reason) }));
+    return;
+  }
   entry.resolved = true;
   if (wrap) {
     wrap.classList.add('resolved');
+    syncMemoryProposalRow(wrap, entry);   // acks.js : l'annulation emporte la proposition
     const btn = wrap.querySelector('.ack-undo');
     if (btn) btn.replaceWith(Object.assign(document.createElement('span'), { className: 'ack-resolved', textContent: 'annulé' }));
   }
@@ -2709,6 +2724,7 @@ function deleteConv(id) {
   dropAnnotations(id);
   deleteConversation(id);
   deleteSummaryEntry(id);   // l'index de résumé devient orphelin sinon
+  dropMemoryConversation(id);   // memory.js — ses citations, pas les souvenirs
   deleteResourcesByConversation(id).catch(function() {});   // cascade IDB (hard-delete)
   clearAttachmentPushState(id);   // libère l'état de push MCP scopé à la conversation
   clearResourcePushState(id);     // idem pour les res_… (lot K, même scope conversation)
@@ -3569,6 +3585,11 @@ async function applyImportedData(payload) {
     if (key === 'miaou-active-api-server' || key === 'miaou-active-space') localStorage.setItem(key, typeof val === 'string' ? val : '');
     else localStorage.setItem(key, JSON.stringify(val));
   }
+  // Repères de la base remplacée : ses conversations n'existent plus.
+  localStorage.removeItem(MEMORY_MARKS_KEY);
+  // La mémoire automatique repart de maintenant : l'historique importé n'est pas
+  // analysé. Une sauvegarde d'avant l'annonce n'a pas de date, elle s'annoncera.
+  if (loadSettings().autoMemorySince) localStorage.setItem(SETTINGS_KEY, JSON.stringify(Object.assign(loadSettingsRaw(), { autoMemorySince: Date.now() })));
   const idb = payload.idb || {};
   const skills = Array.isArray(idb.skills) ? idb.skills : [];
   const resources = Array.isArray(idb.resources) ? idb.resources : [];
@@ -4790,6 +4811,7 @@ async function dispatchSend(matches, continuation) {
   // donc `mcpDisabledFor` lit son champ plutôt que l'état d'écran qui a pu
   // changer depuis.
   const genCtx = { convId: gen.convId, spaceId: gen.spaceId };
+  pinConvMemories(genCtx);   // memory.js
   const sysParts = systemMessageParts(genCtx);
   const sys = buildSystemMessage(sysParts);
   // Résout les références de ressources ([resource_ref:…]) dans les entry.result
@@ -5872,6 +5894,9 @@ async function runCompaction(gen, convId) {
                     estimateTokensFromChars(summary.length);
   thread.push({ role: 'compaction', content: summary, ts: Date.now(),
                 reclaimed: reclaimed > 0 ? reclaimed : 0 });
+  // L'historique part de zéro : autant prendre les souvenirs à jour (memory.js).
+  // Avant toute synchro du compteur, qui relit le message système.
+  dropConvMemories(convId);
 
   // Persistance selon le RÉFÉRENTIEL, pas selon l'écran (piège 28, les deux
   // chemins de `docs/generations.md`) :
@@ -6530,7 +6555,8 @@ async function init() {
   });
   pruneOrphanSummariesOnInit();   // résidus d'une suppression concurrente à une génération (avant le backfill, sinon liste faussée)
   reconcileSummaryTitlesOnInit(); // copies de titre restées sur un ancien titre (persistConvTitle)
-  runBackfill();         // auto-gardé sur la présence d'URL
+  runBackfill().then(settleMemoryBacklog)   // auto-gardés sur la présence d'URL
+    .catch(e => console.warn('[miaou] rattrapage', e));
   armIdleSummaryTimer(); // résumé sur inactivité, réarmé à chaque activité
   registerServiceWorker();   // page servie seulement (pwa.js)
   checkForNewVersion();      // idem : une page lancée depuis le cache du SW (proxy lent) peut être en retard
@@ -6544,6 +6570,7 @@ async function init() {
   // Les tâches async ci-dessus (prefetch/reconnect/skills) ne bloquent pas le
   // visuel — pas la peine de les attendre.
   finishBoot();
+  maybeAnnounceAutoMemory();   // memory-auto.js
 }
 
 if (typeof __TEST_ENV__ === 'undefined') {

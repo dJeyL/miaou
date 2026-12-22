@@ -153,6 +153,8 @@ function storageEventDecision(key, oldValue, newValue) {
   if (key === MCP_DISABLED_DEFAULTS_KEY) return { action: 'apply-settings', keys: ['mcp-disabled-defaults'] };
   if (key === SPACES_KEY) return { action: 'space-list' };
   if (key === UNREAD_CONVS_KEY) return { action: 'unread-list' };
+  // Souvenirs : aucun type de message, cet événement est leur seul chemin.
+  if (key === MEMORIES_KEY || key === MEMORY_JOURNAL_KEY || key === MEMORY_PROPOSALS_KEY) return { action: 'memory-list' };
   return null;
 }
 

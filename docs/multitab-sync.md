@@ -186,12 +186,16 @@ la relit avec lui.
   au boot — le canal est construit (`initSyncChannel`) **après** ces migrations
   dans `init()`, donc `syncPost` y est un no-op (aucun broadcast de démarrage
   parasite).
-- Souvenirs (`saveMemory`/`editMemory`/`suppressMemory`/`restoreMemory`/
-  `forgetMemory`) — même raisonnement que les résumés : le drawer souvenirs est
-  relu à chaque ouverture, pas de surface UI cross-onglet à rafraîchir en
-  direct (« ne pas broadcaster l'invisible »). Contrairement aux résumés, ce
-  store a un chemin d'écriture model-triggered (`memory__create`/`update`/
-  `delete`), mais `<miaou_context>` relit l'état frais au tour suivant.
+- Souvenirs (`commitMemoryOps`, memory.js) — aucun type de message, mais les autres onglets
+  suivent : l'événement `storage` de leurs clés rend `memory-list` (`storageEventDecision`) et
+  re-rend les listes ouvertes, sauf saisie en cours. Tout est en localStorage : l'événement
+  arrive quand la valeur est lisible, un message du canal n'apporterait rien. Les repères
+  d'analyse (`miaou-memory-marks`) ne se voient nulle part et sont ignorés. Les souvenirs figés
+  d'une conversation (`_convMemories`) sont propres à l'onglet : rien à diffuser, une écriture explicite
+  faite ailleurs les périme par les epochs, relus dans le stockage à chaque envoi. Deux onglets peuvent analyser la même
+  conversation : le repère, relu après l'appel, fait perdre le second.
+- **`peerGenerating(convId)`** (multitab.js) : génération d'un autre onglet sur une conversation QUELCONQUE, d'après les
+  battements `conv-generation-started`. Le readonly (`_peersGenerating`) ne suit, lui, que la conversation affichée.
 
 **Init du canal** : `syncOnMessage(handleSyncMessage)` est appelé dans `init()`
 (main.js) juste après `loadApiServers()` et `backfillMessageModels()`, après
@@ -217,9 +221,10 @@ inoffensif, les pairs rechargent de toute façon.
 | `space-list` | `syncSpaceUI()` + `renderConvList()`. Le Space actif local ne change pas. |
 | `apply-settings` | `applySyncedSettings(keys)` : re-render serveurs/sélecteur/thème/surlignage selon les clés (`mcp-skill-approvals` : re-render des fiches MCP seulement — la lecture d'une skill relit la table à chaque appel ; les approbations de session des skills `dynamic` ne sont jamais diffusées), **sans toucher au draft ni au thread**. Sur `active-api-server` (serveur par défaut changé) : la conversation affichée garde sa paire (serveur, modèle) ; `syncModelUI` relit ce qui suit le défaut (piège 15). Sur `showModelSelector`/`showReasoningSelector` (ou `showMcpSelector`) : l'override ou la sélection de la conv affichée s'endort ou se réveille, d'où `syncModelUI`/`syncReasoningUI` et l'invalidation de `_lastContextManifest`. |
 | `invalidate-resources` | `invalidateResourceCache(ids)` ; si conv affichée concernée et `!sending` → `loadConversationResources` + `renderThread`. Si `spaceId` non nul → `refreshVisibleSpaceLibrary(spaceId, ids)` : re-render de la bibliothèque, scroll à l'arrivant seulement si un des `ids` n'a pas encore de carte (sinon position de lecture restaurée — renommage, description aboutie ; cf. `docs/spaces.md`), sous les gardes du helper (Space actif, onglet « Fichiers » visible). Une **suppression** diffusée ne porte pas de `spaceId` (`deleteResource` n'a que l'id) : elle ne repeint donc rien chez le pair, limite assumée — l'onglet qui supprime re-rend le sien. Toujours si `spaceId` non nul, les records de bibliothèque évincés sont **relus** dans IDB et remis en cache (`reloadLibraryRecords`, library.js, lot AZ-2) : avant, ils restaient évincés, et les outils de bibliothèque de l'onglet les disaient « introuvables » jusqu'au prochain chargement de la bibliothèque. Un fichier supprimé n'est pas relu. Rien n'est diffusé pour le store `versions` (aucun autre onglet ne l'affiche). |
-| `reload-skills` | `loadSkillsCache()` ; `renderSkills()` si drawer ouvert (`isSkillsDrawerOpen`), sinon `syncSkillHintUI`. |
+| `reload-skills` | `loadSkillsCache()` puis `refreshVisibleSkills()` (ui.js) : page Skills re-rendue si elle est affichée et sans carte en édition, sinon `syncSkillHintUI` seul. |
 | `full-reload` | `location.reload()`. |
 | `storage-state` | `setStorageFull(full, false)` : applique l'état « stockage plein » (lot AG) sans rediffuser ; au front local, le chat change d'expression et le toast de quota s'affiche ou se retire, comme dans l'onglet émetteur (décision S3 — le quota concerne tous les onglets). L'état est de session, jamais persisté : un onglet ouvert après la pose ne le connaît qu'à sa première écriture en échec, ou au prochain message. Cf. `docs/storage.md`. |
+| `memory-list` | `refreshVisibleMemoryLists()` : listes de souvenirs déjà rendues (propositions et historique compris), comptes et marques de nouveauté de l'Espace et de « Par espace », ligne de mémoire au bas du fil, saisie en cours épargnée. Seulement par l'événement `storage`, jamais par le canal. |
 | `unread-list` | `refreshUnreadConvs()` (relecture du stockage, jamais un delta) puis `renderConvList()` + `syncSpaceUI()` : toutes les surfaces de badges, icône d'application comprise (cf. `docs/badges.md`). Pas de file pendant une génération : le fil n'est pas touché. Aussi déclenché par l'événement `storage` de la clé (`storageEventDecision`). |
 | `usage-refresh` | `scheduleUsageStatsRefresh()` (usage-stats.js) : relecture regroupée du store, seulement si le drawer des statistiques est affiché — rien sinon, la prochaine ouverture relit tout. Même chemin qu'un appel local. Pas de file pendant une génération : le fil n'est pas touché. |
 | `soft-lock` | pair affiche la même conv → l'ajouter à `_peersOnConv`, afficher le bandeau, **re-signaler** si pair nouveau (handshake borné). Soft-lock. |

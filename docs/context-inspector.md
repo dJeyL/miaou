@@ -244,6 +244,8 @@ Les souvenirs restent **scindés** par portée — `buildProfileMemoriesBlock`
 (part `memories_profile`, transverse) / `buildSpaceMemoriesBlock` (à l'intérieur
 du bloc Espace), dont la réunion reste exactement `memoryScopesForSpace`
 (piège 18 — la scission est de placement, jamais de portée, et un test le garde).
+Les deux lisent la vue figée au premier envoi de la conversation (`memoryEntriesFor`,
+`docs/memory.md`) : l'inspecteur montre ce qui part, pas ce que le stockage contient.
 
 L'en-tête du bloc Espace **porte le référentiel** : la ligne « Espace : <nom> »
 ayant quitté le préfixe éphémère, c'est le seul endroit qui dit encore que ce
@@ -462,6 +464,11 @@ de table : une substitution partielle redevient muette au premier reword de
 `CTX_EXPLAIN.space`, sans que rien ne le signale. Et le test d'alignement
 interroge **la fonction dans chacun de ses états**, pas la table seule — sinon
 une variante vide passerait inaperçue, la table restant, elle, bien remplie.
+
+`CTX_EXPLAIN_MEMORIES_HELD` déroge à la première règle : c'est une seconde phrase, complète,
+ajoutée aux lignes `memories_profile` et `space` quand la conversation garde des souvenirs que
+le stockage a dépassés. Elle vaut pour toutes les formes du bloc Espace. Et elle est lue au
+rendu (`contextMemoriesHeld`), pas dans le manifeste : elle compare au stockage de maintenant.
 
 Côté CSS (`drawers.css`), `.ctx-label-explained` pose un souligné pointillé
 discret et `cursor: help`. **Le pointillé est le signal au repos** : sans lui,

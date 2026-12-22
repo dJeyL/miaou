@@ -181,8 +181,9 @@ Figtree/Fira Code).
 - **Sources web vérifiables** : une affirmation tirée du Web porte une pastille
   au nom du site, qui dit si la page a réellement été lue dans la conversation
   — cf. [docs/tools.md](docs/tools.md).
-- Souvenirs persistants : le modèle écrit sur instruction explicite, ou demande
-  confirmation pour un fait inféré. Gestion directe possible sur la page de
+- Souvenirs persistants, écrits sur demande par le modèle ou **retenus automatiquement**
+  par MIAOU, qui le signale à chaque fois ; tout s'annule, et l'automatique se coupe, en général ou par Espace.
+  Pour le profil, valable partout, il propose et l'utilisateur accepte — cf. [docs/memory.md](docs/memory.md). Gestion directe possible sur la page de
   l'Espace et dans les Réglages ; les souvenirs actifs sont réinjectés dans le contexte à chaque envoi.
 - Chaque appel d'outil produit une ligne d'ack visible dans le thread :
   annulable pour les écritures mémoire, informative pour les lectures.

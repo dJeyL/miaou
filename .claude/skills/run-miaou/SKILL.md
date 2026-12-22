@@ -178,7 +178,9 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   backend and proxy, as embedded from `config.jsonc` (see the fifth cause under
   "Replaying the whole suite"). Pass `{ serve: false }` when the script stubs
   chat/models itself (`window.fetch` or `page.route`), `{ native: false }` too
-  when it stubs `/api/*`; the header of the module explains why those are the
+  when it stubs `/api/*`, and `{ memory: false }` when its subject is the automatic
+  memory, whose persistent notice is otherwise marked as seen (it sat over buttons
+  and stopped real clicks); the header of the module explains why those are the
   only two combinations that compose regardless of init-script order.
   To PROVE the isolation rather than assume it, replay with
   `VERIFY_NET_AUDIT=/tmp/netaudit.txt`: every request to a host that is

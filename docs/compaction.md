@@ -532,7 +532,8 @@ résumé le contexte qu'on avait compacté.
    suivante) — après les gardes, jamais avant ;
 3. rédaction du résumé (await réseau) ;
 4. relecture des gardes (piège 24 b) ;
-5. la frontière est poussée dans le thread ;
+5. la frontière est poussée dans le thread, et les souvenirs figés de la conversation
+   sont lâchés (`dropConvMemories`, `docs/memory.md`) ;
 6. `persistCurrent`, puis `rerenderCurrentThread` ;
 7. invalidation du manifeste, bilan, `syncContextCounter` ;
 8. **sortie du registre** dans un `finally`.

@@ -454,6 +454,7 @@
 }
 .mem-item.suppressed { opacity: 0.55; }
 .mem-item:not(.suppressed) { cursor: pointer; }
+#memory-list .mem-item, #space-memory-list .mem-item { cursor: default; }
 .mem-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
 .mem-meta { min-width: 0; flex: 1; }
 .mem-title {
@@ -618,6 +619,94 @@ html[data-theme="light"] .ctx-check { color-scheme: light; }
 .drawer-btn .spin { width: 11px; height: 11px; }
 .drawer-btns { display: flex; gap: 6px; flex-shrink: 0; margin-top: 8px; }
 .drawer-btns.hidden { display: none; }
+
+/* souvenirs : provenance, avis, propositions, occupation, historique */
+.mem-origin { display: flex; flex-wrap: wrap; font-size: var(--fs-xs); color: var(--text-3); }
+.mem-origin > span + span::before { content: '·'; margin: 0 5px; }
+.mem-origin b { color: var(--accent); font-weight: 600; }
+.mem-why {
+  margin-top: 6px;
+  padding-left: 10px;
+  border-left: 2px solid var(--border-2);
+  font-size: var(--fs-sm);
+  color: var(--text-2);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.mem-btns { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 10px; }
+.mem-btns.hidden { display: none; }
+.mem-btns .sep { flex: 1; }
+.drawer-btn.is-on, .drawer-btn.is-on:hover { color: var(--accent); border-color: var(--accent-bd); background: var(--accent-dim); }
+.mem-pending-title { font-size: var(--fs-sm); font-weight: 600; }
+.mem-item.mem-prop { border-color: var(--accent-bd); }
+.mem-item del, .mem-log del { color: var(--text-3); }
+.mem-usage {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: var(--fs-xs);
+  color: var(--text-2);
+  font-variant-numeric: tabular-nums;
+}
+.mem-usage .bar { flex: 1; height: 4px; border-radius: 2px; background: var(--surface-3); overflow: hidden; }
+.mem-usage .bar i { display: block; height: 100%; background: var(--accent); }
+.mem-usage.is-over { color: var(--err); }
+.mem-usage.is-over .bar i { background: var(--err); }
+.mem-fold { border-top: 1px solid var(--border); interpolate-size: allow-keywords; }
+.mem-fold > summary { cursor: pointer; padding: 10px 2px; font-size: var(--fs-md); font-weight: 600; color: var(--text-2); }
+.mem-fold > summary:hover { color: var(--text); }
+.mem-fold > summary em { margin-left: 6px; font-style: normal; font-weight: 400; color: var(--text-3); }
+.mem-fold-body { display: flex; flex-direction: column; gap: 8px; padding-bottom: 8px; }
+.mem-fold::details-content {
+  height: 0;
+  overflow: clip;
+  transition: height 180ms var(--ease), content-visibility 180ms allow-discrete;
+}
+.mem-fold[open]::details-content { height: auto; }
+.mem-log {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 4px 12px;
+  padding: 8px 2px 0;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+}
+.mem-log > div:first-child { flex: 1; min-width: 0; color: var(--text-2); overflow-wrap: anywhere; }
+.mem-log b { color: var(--text); font-weight: 600; }
+.mem-log small { display: block; font-size: var(--fs-xs); color: var(--text-3); }
+.mem-log-state { flex-shrink: 0; padding-top: 3px; font-size: var(--fs-xs); color: var(--text-3); }
+.mem-log > .cfg-err { flex-basis: 100%; }
+
+/* mémoire automatique : marque « nouveau », ligne au bas du fil */
+.mem-dot { display: inline-block; flex-shrink: 0; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.mem-dot[hidden] { display: none; }
+.space-tab .mem-dot, .mem-fold > summary .mem-dot { margin-left: 6px; vertical-align: middle; }
+.space-row small b { color: var(--accent); font-weight: 600; }
+.mem-pass {
+  width: 100%;
+  max-width: var(--col);
+  margin: 14px auto 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--r);
+  font-size: var(--fs-sm);
+  line-height: 1.45;
+  color: var(--text-2);
+}
+.mem-pass[hidden] { display: none; }
+/* Le fil occupe sinon toute la hauteur et repousse la ligne au bas de l'écran. */
+.thread:has(+ .mem-pass:not([hidden])) { flex: none; }
+.mem-pass-head { display: flex; align-items: center; gap: 7px; font-size: var(--fs-xs); color: var(--text-3); }
+.mem-pass-head svg { width: 13px; height: 13px; flex-shrink: 0; color: var(--accent); }
+.mem-pass-head .link-btn { margin-left: auto; font-size: inherit; }
+.mem-pass-row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 8px; margin-top: 6px; }
+.mem-pass-row > div:first-child { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.mem-pass-row b { color: var(--text); font-weight: 600; }
+.mem-pass-row del { color: var(--text-3); }
+.mem-pass-row small { display: block; font-size: var(--fs-xs); color: var(--text-3); }
+.mem-pass-row > .cfg-err { flex-basis: 100%; }
 
 /* zone d'ajout d'un nouveau souvenir */
 .mem-add {

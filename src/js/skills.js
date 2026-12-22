@@ -415,6 +415,13 @@ function getSkillRecord(slug) {
   });
 }
 
+// Point d'écriture unique : la page Skills de CET onglet suit toute écriture,
+// celles du modèle comprises (les handlers de tools.js n'ont pas de DOM) ; les
+// autres onglets suivent par `skills-updated`. Garde `typeof` pour QuickJS.
+function refreshSkillsSurface() {
+  if (typeof refreshVisibleSkills === 'function') refreshVisibleSkills();
+}
+
 // Écrit (insert/replace) un enregistrement skill complet en IDB PUIS synchronise
 // le cache mémoire (méta). Retourne le slug.
 function putSkill(record) {
@@ -432,7 +439,7 @@ function putSkill(record) {
     return new Promise(function(resolve, reject) {
       const tx = db.transaction('skills', 'readwrite');
       tx.objectStore('skills').put(rec);
-      tx.oncomplete = function() { upsertSkillCache(rec); syncPost('skills-updated', {}); resolve(rec.slug); };
+      tx.oncomplete = function() { upsertSkillCache(rec); syncPost('skills-updated', {}); resolve(rec.slug); refreshSkillsSurface(); };
       tx.onerror = function(e) { reject(e.target.error); };
       tx.onabort = function() {
         noteStorageWriteFailure('skill', rec.slug, tx.error);
@@ -449,7 +456,7 @@ function deleteSkillDb(slug) {
     return new Promise(function(resolve, reject) {
       const tx = db.transaction('skills', 'readwrite');
       tx.objectStore('skills').delete(slug);
-      tx.oncomplete = function() { removeSkillCache(slug); syncPost('skills-updated', {}); noteStorageSpaceFreed(); resolve(); };
+      tx.oncomplete = function() { removeSkillCache(slug); syncPost('skills-updated', {}); noteStorageSpaceFreed(); resolve(); refreshSkillsSurface(); };
       tx.onerror = function(e) { reject(e.target.error); };
       tx.onabort = function() {
         noteStorageWriteFailure('skill', slug, tx.error);

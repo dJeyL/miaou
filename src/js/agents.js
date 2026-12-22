@@ -758,7 +758,10 @@ function runAgentGeneration(convId, thread, opts) {
   // (et non un appel nu) est celui de la génération d'agent : la sélection MCP
   // qu'elle a héritée est ainsi celle qui filtre les consignes et skills du
   // message système — un appel sans argument aurait lu l'écran, pas l'agent.
-  const sys = buildSystemMessage(systemMessageParts({ convId: convId, spaceId: gen.spaceId }));
+  // Ses souvenirs sont ceux que voit le parent, pas les derniers écrits.
+  const ctx = { convId: convId, spaceId: gen.spaceId };
+  pinConvMemories(ctx, gen.parentConvId);
+  const sys = buildSystemMessage(systemMessageParts(ctx));
   // matches = [] : un agent n'a pas de passé, lui injecter les résumés
   // d'autres conversations serait un gonflement gratuit. Le reste du bloc
   // <miaou_context> est identique (date, souvenirs, manifeste de bibliothèque).
@@ -1268,7 +1271,9 @@ function runDetachedGeneration(convId, thread) {
   // conversation détachée n'est pas forcément affichée, donc un appel nu aurait
   // lu la sélection MCP de l'écran. `gen.mcpDisabled` a été figé par
   // createGeneration depuis le record de `convId`.
-  const apiMessages = buildAgentApiMessages(buildSystemMessage(systemMessageParts({ convId: convId, spaceId: gen.spaceId })), gen);
+  const ctx = { convId: convId, spaceId: gen.spaceId };
+  pinConvMemories(ctx);
+  const apiMessages = buildAgentApiMessages(buildSystemMessage(systemMessageParts(ctx)), gen);
   driveDetachedConversation(gen, apiMessages);
   return gen;
 }

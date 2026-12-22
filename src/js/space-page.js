@@ -41,6 +41,7 @@ function syncHome(force) {
     const space = getSpace(activeSpaceId);
     ta.placeholder = mode === 'page' && space ? 'Nouvelle conversation dans ' + (space.name || 'cet espace') : 'Message…';
   }
+  if (mode !== 'page') endMemoryVisit();   // memory-auto.js
   if (changed || force) {
     syncDock();
     if (mode === 'page') { if (changed) col.scrollTop = 0; renderSpacePage(); }
@@ -143,6 +144,7 @@ async function spaceCounts(id) {
 let _spaceCountsTimer = null;
 let _spaceCountsSeq = 0;
 function syncSpaceCounts() {
+  syncMemoryMarks();   // memory-auto.js
   if (_spaceCountsTimer || typeof $('space-open') !== 'object' || !$('space-open')) return;
   _spaceCountsTimer = setTimeout(async () => {
     _spaceCountsTimer = null;
@@ -203,6 +205,7 @@ function selectSpaceTab(tab) {
     btn.tabIndex = on ? 0 : -1;
     $('space-panel-' + t).hidden = !on;
   }
+  if (_spaceTab !== 'memories') endMemoryVisit();
   revealSpaceTab($('space-tab-' + _spaceTab));
   if (_spaceTab === 'files') { clearSpaceFilesError(); renderSpaceFilesList(activeSpaceId); }
   else if (_spaceTab === 'memories') renderMemoryList('space-memory-list', activeSpaceId);
@@ -344,6 +347,14 @@ function syncSpaceSettings() {
   paint('space-lib-mode', m.spaceMode, m.max);
   paint('space-lib-max', m.max, null);
   $('space-lib-mode-hint').textContent = libraryModeSpec(m.spaceMode).desc + ' Une conversation peut en choisir un autre, sous le plafond.';
+  const general = loadSettings().autoMemory !== false;
+  const auto = $('space-auto-memory');
+  auto.checked = general && space.autoMemory !== false;
+  auto.disabled = !general;
+  auto.closest('.check-row').classList.toggle('is-locked', !general);
+  $('space-auto-memory-hint').textContent = general
+    ? 'MIAOU retient de lui-même des faits utiles, tirés des conversations de cet espace.'
+    : 'Désactivée pour tous les espaces, dans Réglages, Mémoire.';
   const hue = spaceHue(space);
   const box = $('space-hues');
   box.innerHTML = '';
@@ -359,6 +370,11 @@ function syncSpaceSettings() {
     b.addEventListener('click', () => { patchSpace({ hue: h }); renderSpacePage(); $('space-hues').querySelector('.active').focus(); });
     box.appendChild(b);
   }
+}
+// Réactiver repart de maintenant : ce qui a été écrit pendant la coupure n'est pas analysé.
+function onToggleSpaceAutoMemory() {
+  patchSpace($('space-auto-memory').checked ? { autoMemory: true, autoMemorySince: Date.now() } : { autoMemory: false });
+  syncSpaceSettings();
 }
 function selectSpaceLibraryMode(which, mode) {
   const space = getSpace(activeSpaceId);
@@ -423,12 +439,11 @@ function onDeleteSpace() {
   if (id === DEFAULT_SPACE_ID) return;
   armThenRun($('space-delete-btn'), async () => {
     for (const convId of spaceConvIds(id, loadConversations())) deleteConv(convId);
-    for (const m of loadMemories().filter(m => (m.scope || DEFAULT_SPACE_ID) === id)) forgetMemory(m.id);
     for (const f of await getResourcesBySpace(id)) await deleteResource(f.id);
     await purgeLibraryVersionsOfSpace(id);   // library.js — versions de ses fichiers
     delete _spaceInstructionDrafts[id];
     if (activeSpaceId === id) pickSpace(DEFAULT_SPACE_ID);
-    deleteSpaceEntry(id);
+    deleteSpaceEntry(id);   // emporte aussi les souvenirs de l'Espace et leur journal
     syncSpaceUI();
   }, 'Confirmer ?');
 }

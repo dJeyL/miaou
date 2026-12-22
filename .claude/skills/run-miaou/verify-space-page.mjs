@@ -76,7 +76,7 @@ check('filtre des fichiers', await page.evaluate(() => [...document.querySelecto
 await page.fill('#library-filter', 'zzz');
 check('filtre sans résultat : le dit', await seen('#library-filter-empty'));
 await page.fill('#library-filter', '');
-await page.evaluate(() => { callInternalTool('memory__create', { content: 'Écrit par le modèle' }, { convId: null, spaceId: activeSpaceId }); });
+await page.evaluate(() => { callInternalTool('memory__create', { content: 'Écrit par le modèle', scope: 'space' }, { convId: null, spaceId: activeSpaceId }); });
 check('un souvenir écrit par le modèle change le compte', await counts('3 souvenirs'));
 
 const greet = () => page.evaluate(() => { const k = [...document.querySelectorAll('.welcome-screen > *')].map(e => e.getBoundingClientRect()), w = document.querySelector('.input-wrap').getBoundingClientRect();

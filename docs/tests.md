@@ -176,8 +176,8 @@ conversationId omis, conversationId différent, attId absent ; `getCachedLibrary
 filtre `kind==='library'` et `spaceId`, spaceId sans fichier), **doctrines conditionnelles**
 `intentDoctrinePrompt` (gate `TOOLS.length && settings.intentTracing`, défaut `true`) et
 les **blocs de contexte dynamique** (main.js : `buildSummaryBlock` — vide/1+ match avec
-id/titre/résumé —, `buildMemoryEntriesBlock` — scope profile+Space actif, absent hors
-scope — et `buildSkillsContextBlock` — vide sans autotrigger, listing sinon ; `contextBlockParts`/
+id/titre/résumé —, `buildProfileMemoriesBlock`/`buildSpaceMemoriesBlock` — profil + Space actif, absent hors
+scope ; la vue figée par conversation est dans `tests/test-memory.js` — et `buildSkillsContextBlock` — vide sans autotrigger, listing sinon ; `contextBlockParts`/
 `buildContextBlock` ne sont PAS testés directement, `Intl.DateTimeFormat` n'étant pas
 stubé sous QuickJS),
 **skills** (`validateSkillSlug`, `findSlashTriggers`, `bakeSkillMessage`, sync du
@@ -298,7 +298,9 @@ Couvert aussi : les **Spaces** (lot C, herméticité) — CRUD du registre
 `spaceConvIds` (filtrage par Space, conversation sans `spaceId` traitée comme
 default), `listMemoryEntries(scopes?)` (comportement historique sans argument,
 filtrage par liste de scopes, tombstones toujours respectées), et
-`listAllConversations` qui expose `spaceId` résolu. La couche UI (sélecteur de
+`listAllConversations` qui expose `spaceId` résolu. Mémoire automatique : `tests/test-memory-auto.js` (contrôles des
+changements, entrée du modèle à l'octet, signalement) ; `verify-memory-auto.mjs` (serveur factice : annonce, déclencheurs, tout
+ce qui bouge pendant l'appel, deux onglets, échecs, interrupteurs, rattrapage). La couche UI (sélecteur de
 Space, écran Space, switch avec `resetToEmpty`) et le branchement herméticité
 sur `renderConvList`/`searchConversations`/les outils modèle arrivent avec l'herméticité et l'UI du lot C
 — non couverts ici.

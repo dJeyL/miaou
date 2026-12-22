@@ -652,12 +652,10 @@ describe('buildSummaryBlock (résumés matchés injectés dans le contexte)', fu
   });
 });
 
-// Les souvenirs sont désormais SCINDÉS par destination : le scope `profile`
-// part dans le message système (transverse, stable), le scope du Space actif
-// reste dans le préfixe éphémère (il change au switch de Space). Les deux
-// prédicats ci-dessous sont ce qui porte la portée — `buildMemoryEntriesBlock`
-// n'est plus qu'un formateur, et l'appeler sans scopes ne filtre RIEN (contrat
-// de `listMemoryEntries`). C'est pourquoi les cas d'herméticité sont assertés
+// Les souvenirs sont SCINDÉS par destination, tous deux dans le message système :
+// le profil a sa part, le scope du Space actif vit dans le bloc Espace. Les deux
+// fonctions ci-dessous portent la portée — `buildMemoryEntriesBlock` n'est qu'un
+// formateur. C'est pourquoi les cas d'herméticité sont assertés
 // sur les deux prédicats, jamais sur le formateur nu.
 describe('buildProfileMemoriesBlock / buildSpaceMemoriesBlock (scission par destination)', function() {
   it('aucun souvenir → chaîne vide des deux côtés', function() {
@@ -666,7 +664,7 @@ describe('buildProfileMemoriesBlock / buildSpaceMemoriesBlock (scission par dest
     expect(buildProfileMemoriesBlock()).toBe('');
     expect(buildSpaceMemoriesBlock()).toBe('');
   });
-  it('un souvenir de scope profile → dans le bloc système, pas dans l\'éphémère', function() {
+  it('un souvenir de scope profile → dans le bloc du profil, pas dans celui de l\'Espace', function() {
     localStorage.clear();
     activeSpaceId = DEFAULT_SPACE_ID;
     saveMemory({ id: 'm1', content: 'Aime le café noir', scope: 'profile' });
@@ -675,7 +673,7 @@ describe('buildProfileMemoriesBlock / buildSpaceMemoriesBlock (scission par dest
     expect(b).toContain('Aime le café noir');
     expect(buildSpaceMemoriesBlock()).toBe('');
   });
-  it('un souvenir du Space actif → dans le bloc éphémère, pas dans le système', function() {
+  it('un souvenir du Space actif → dans le bloc de l\'Espace, pas dans celui du profil', function() {
     localStorage.clear();
     activeSpaceId = DEFAULT_SPACE_ID;
     saveMemory({ id: 'm2', content: 'Le projet livre un seul fichier', scope: DEFAULT_SPACE_ID });
@@ -690,6 +688,14 @@ describe('buildProfileMemoriesBlock / buildSpaceMemoriesBlock (scission par dest
     saveMemory({ id: 'm3', content: 'Souvenir isolé', scope: 'sp-autre' });
     expect(buildProfileMemoriesBlock()).toBe('');
     expect(buildSpaceMemoriesBlock()).toBe('');
+  });
+  it('chaque bloc a son titre, qui dit sa portée', function() {
+    localStorage.clear();
+    activeSpaceId = DEFAULT_SPACE_ID;
+    saveMemory({ id: 'a1', content: 'A', scope: 'profile' });
+    saveMemory({ id: 'b1', content: 'B', scope: DEFAULT_SPACE_ID });
+    expect(buildProfileMemoriesBlock().split('\n')[0]).toBe('Souvenirs de profil (valables partout), à respecter et prendre en compte :');
+    expect(buildSpaceMemoriesBlock().split('\n')[0]).toBe('Souvenirs de cet espace (en cas de contradiction, ils l\'emportent sur le profil), à respecter et prendre en compte :');
   });
   it('la réunion des deux couvre exactement memoryScopesForSpace', function() {
     // Garde d'exhaustivité : si la portée gagne un scope, il doit atterrir

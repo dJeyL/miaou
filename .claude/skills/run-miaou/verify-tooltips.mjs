@@ -387,10 +387,13 @@ const seedMemories = (p) => p.evaluate(() => {
   const now = Date.now();
   ['vt-a', 'vt-b'].forEach((id, i) => saveMemory({ id, content: 'Souvenir ' + id, created_at: now + i, updated_at: now + i, suppressed: true, scope: 'profile' }));
   openMemoryDrawer();
+  // « Supprimer » n'est proposé que sur un souvenir écarté, dans son repli.
+  document.querySelector('#memory-list [data-fold="discarded"] > summary').click();
 });
 const settingsShown = (p) => p.waitForFunction(() => {
   const s = document.getElementById('settings');
-  return s && getComputedStyle(s).opacity === '1' && document.querySelector('#memory-list .mem-item[data-id="vt-a"] .danger');
+  const f = document.querySelector('#memory-list [data-fold="discarded"]');
+  return s && getComputedStyle(s).opacity === '1' && f && f.open && !f.getAnimations({ subtree: true }).length && document.querySelector('#memory-list .mem-item[data-id="vt-a"] .danger');
 });
 const memDel = (id) => `#memory-list .mem-item[data-id="${id}"] .drawer-btn.danger`;
 const hasMemory = (p, id) => p.evaluate((i) => loadMemories().some((m) => m.id === i), id);

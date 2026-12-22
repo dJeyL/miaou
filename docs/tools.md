@@ -50,18 +50,16 @@ entrée ordinaire depuis le lot AZ (exposé `miaou__ask_confirmation`), marquée
   donc de rendre un résultat dépendant de ce que l'utilisateur a ouvert
   récemment. `with_contents` reste la voie pour le contenu.
 
-**Écriture directe de souvenirs (chemin direct — instruction explicite) :**
-- `memory__create(content)` — écrit immédiatement dans `miaou-memories`, retourne
-  l'identifiant généré (utile pour un `memory__update` ultérieur dans le même
-  échange). **Stampe `scope = activeSpaceId`** (brief C, souvenirs) : aucun paramètre
-  `scope` exposé au modèle, toujours le Space actif — jamais `'profile'`
-  (promotion réservée à une action UI).
-- `memory__update(id, content)` — correction in-place, pas de tombstone.
-  **Refuse hors-Space** (`existing.scope !== activeSpaceId`, y compris scope
-  `'profile'`) avec « Souvenir introuvable. » — même posture sans-oracle que
-  `conv__get`.
-- `memory__delete(id)` — tombstone réversible (`suppressed: true`). Même garde
-  de scope que `memory__update`.
+**Écriture de souvenirs (sur demande explicite de l'utilisateur) :**
+- `memory__create(content, scope)`, `memory__update(id, scope, content)`, `memory__delete(id,
+  scope)`. `scope` est requis, `'space'` ou `'profile'`.
+- `'space'` : écrit aussitôt, dans l'Espace de la génération. `memory__delete` écarte
+  (`suppressed: true`), rétablissable.
+- `'profile'` : le profil n'est jamais écrit par le modèle, une **proposition** attend l'accord de
+  l'utilisateur. Le résultat dit ce qui est fait et ce qui attend.
+- Id hors portée : « Souvenir introuvable. », même posture sans-oracle que `conv__get`. Portée déclarée
+  fausse, souvenir déjà retiré, contenu identique : refus qui le dit.
+- Détail, plafonds et doublons : `docs/memory.md`.
 
 **Présentation de ressource :**
 - `resource__present(id)` — handler **synchrone** (lookup `_resourceCache`) ; pousse
@@ -644,9 +642,14 @@ entrée ordinaire depuis le lot AZ (exposé `miaou__ask_confirmation`), marquée
     match, donc réécriture du mauvais ack). Il change les ids émis pour ces
     vieux threads : marqueurs `[call:]` **non persistés** (pas de casse de
     données), seule invalidation = le KV cache de ces fils, une fois.
+  - **Fil visé** : celui de la conversation qui APPELLE, jamais celui de l'écran
+    (piège 28). `workingThreadFor(ctx.convId)` (main.js) rend le fil de sa
+    génération et l'écriture qui va avec (`persistGeneration`), ou le fil affiché
+    (`persistCurrent`) pour un appel hors génération. Lire `currentThread` faisait
+    répondre « introuvable » à un agent et à toute génération quittée des yeux.
   - **Réentrance** (mémoire `await_reentrancy_guard`) : la cible est résolue et
     gelée AVANT l'`await _storeBlock`, puis **re-résolue APRÈS** ; si la cible a
-    disparu (suppression/navigation concurrente) ou est déjà un handle, on ne
+    disparu (suppression concurrente) ou est déjà un handle, on ne
     réécrit pas mais on renvoie quand même le handle (la ressource est valide —
     dégradation propre).
   - **Idempotence** : `isInlineHandleResult(result)` détecte qu'un `result` est
@@ -654,7 +657,7 @@ entrée ordinaire depuis le lot AZ (exposé `miaou__ask_confirmation`), marquée
     (« Ce résultat est déjà une ressource. »), pas de double matérialisation.
   - **Réécriture d'historique** : le SEUL champ muté est `entry.result` de l'ack
     ciblé (= `handle + ' — ' + description`) ; `result` est déjà dans
-    `ACK_COPY_FIELDS`, rien à whitelister. `persistCurrent()` durabilise et émet
+    `ACK_COPY_FIELDS`, rien à whitelister. Le `persist` du fil visé durabilise et émet
     `conv-updated` post-commit (piège 24, via `saveConversation`). Le **rendu UI**
     de l'ack d'origine ne lit pas `result` (kinds `mcp_call`/`files_read`/…
     rendent depuis `intent`/breadcrumb/titre) → inchangé. Sûreté anti-`resource_ref`
@@ -1073,7 +1076,7 @@ oracle.
 `toolDefinitions(allow, ctx)` a gagné deux paramètres à cette occasion : une
 **liste blanche** qui restreint le payload d'un agent aux seuls outils délégués
 (ils sont **absents** de `body.tools`, pas « appelables et refusés » ;
-`miaou__ask_confirmation` n'est jamais délégable), et un `ctx` pour les descriptions dynamiques. La
+`miaou__ask_confirmation` et les `miaou__memory__*` ne sont jamais délégables, cf. `AGENT_EXCLUDED_TOOLS`), et un `ctx` pour les descriptions dynamiques. La
 description d'`agent__spawn` est construite à chaque appel parce qu'elle annonce
 le niveau de raisonnement courant comme défaut ; ce défaut et son application
 côté handler viennent d'**une seule fonction**, `agentDefaultReasoningEffort`.
@@ -1575,16 +1578,17 @@ formateurs, deux publics, et l'ack est une surface d'interface.
   tester `!m.ok` serait un faux positif sur tout ack ne portant pas le champ, d'où
   la comparaison stricte à `false`. L'action « annuler » (kinds undoables uniquement) est liée par
   `addEventListener` → `undoToolAck(entry, wrap)` (main.js), qui dispatche via
-  `ACK_KINDS[kind].undo(id, entry)`. Sémantique par kind : **create** →
-  `forgetMemory` (retire l'ajout) ; **delete** → `restoreMemory` (lève la
-  tombstone) ; **update** → ré-écrit `entry.prevContent` via `editMemory` (l'ancien
-  contenu, capturé **avant** l'écrasement par le handler `memory__update` et porté
-  dans l'ack, car l'édition est in-place sans tombstone). Si `prevContent` manque
-  (ack legacy), l'undo d'une édition est **no-op** — jamais de `forgetMemory` sur
-  une édition. `forgetMemory`/`restoreMemory` ignorent le 2ᵉ argument. **Pas de
+  `ACK_KINDS[kind].undo(entry)`. Les trois kinds de
+  souvenir passent par `undoMemoryAck` (memory.js) : annulation de l'entrée de
+  journal `journalId`, gardée par l'état actuel du souvenir ; un refus se dit sur la
+  ligne et l'ack n'est pas marqué « annulé » (cf. `docs/memory.md`). **Pas de
   lookup par `id`** : un create et un delete du même souvenir partagent `entry.id`,
   donc le handler reçoit l'entrée et le nœud DOM exacts (closure de `buildToolAck`) ;
   `entry.id` ne sert qu'à l'opération mémoire.
+- **Ack de souvenir** (`memoryAckText`) : destination, portée, et « ancien » → « nouveau ». Sans
+  `scope`, c'est un ack d'avant la portée, qui garde son libellé. Une proposition pour le profil ajoute
+  une ligne dessous, avec « accepter » et « refuser » (`syncMemoryProposalRow`). Les exports disent
+  l'issue (`memoryProposalExportText`) : le résultat de l'outil y dit encore qu'elle attend.
 - **Placement = provenance, DANS la bulle** : les acks s'affichent à l'intérieur
   de la bulle assistant (`.msg.assistant`, colonne flex), **entre l'en-tête**
   (`.meta` : icône + nom du modèle) **et le corps** (`.body` : patienteur puis
@@ -2075,7 +2079,7 @@ s'y ajoute.
    navigation pendant un stream, même garde que l'édition de message), route
    vers **`selectConv(id)`** — la même fonction que le clic sidebar, qui gère
    déjà le garde `id === currentConvId`, le résumé de sortie
-   (`summarizeIfNeeded(leaving)`) et le mode mobile. Un `id` inconnu (conv
+   (`settleConversation(leaving)`) et le mode mobile. Un `id` inconnu (conv
    supprimée) est un no-op silencieux (`openConversation` retourne tôt si
    `loadConversation` échoue) — pas de fonction de navigation dédiée créée,
    pas de duplication du chemin existant.

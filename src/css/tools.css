@@ -34,7 +34,7 @@
 .tool-ack.ack-mcp_call .ack-label,
 .tool-ack.ack-resource_stored .ack-label,
 .tool-ack.ack-resource_presented .ack-label { color: var(--text-2); }
-.tool-ack .ack-undo, .memory-ack .ack-undo {
+.tool-ack .ack-undo, .memory-ack .ack-undo, .tool-ack .ack-proposal-btn {
   flex-shrink: 0;
   background: none;
   border: none;
@@ -44,7 +44,17 @@
   cursor: pointer;
   text-decoration: underline;
 }
-.tool-ack .ack-undo:hover, .memory-ack .ack-undo:hover { color: var(--text); }
+.tool-ack .ack-undo:hover, .memory-ack .ack-undo:hover, .tool-ack .ack-proposal-btn:hover { color: var(--text); }
+.tool-ack .ack-undo-refused { font-size: 11px; color: var(--err); }
+/* Proposition pour le profil : une ligne pleine largeur sous l'ack. */
+.tool-ack.has-proposal { flex-wrap: wrap; row-gap: 2px; }
+.tool-ack .ack-proposal {
+  flex-basis: 100%;
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px;
+  padding-left: 22px;
+  overflow-wrap: anywhere;
+}
+.tool-ack .ack-proposal .ack-proposal-btn { color: var(--accent); }
 .tool-ack .ack-resolved, .memory-ack .ack-resolved { flex-shrink: 0; font-size: 11px; text-decoration: line-through; }
 /* Séparateur › générique (breadcrumb MCP, détail replié, ou simple label "Action › cible") : teinte icône.
    Dans le label primaire (ack-label direct), pleine teinte accent — doit se voir au même titre que l'icône.

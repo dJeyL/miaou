@@ -1,7 +1,7 @@
 /* ── storage.js ────────────────────────────────────────────────────────────
    Persistance localStorage : réglages, serveurs API (+ serveur actif),
    serveurs MCP, historique des conversations, index des résumés (tombstones
-   réversibles), souvenirs utilisateur. Schéma détaillé : docs/storage.md.
+   réversibles). Souvenirs : memory.js. Schéma détaillé : docs/storage.md.
    ────────────────────────────────────────────────────────────────────────── */
 
 const SETTINGS_KEY  = 'miaou-settings';
@@ -298,6 +298,9 @@ const DEFAULT_SETTINGS = {
   // qu'un appel de fin d'échange, hors du chemin de latence perçue.
   retitleAfterReply: true, // (complément lot AA)
   didYouKnow: BUILD_DID_YOU_KNOW, // astuce d'aide sous l'écran d'accueil
+  // Mémoire automatique (memory-auto.js). Elle ne tourne qu'une fois annoncée :
+  // `autoMemorySince` est posé à l'annonce, `autoMemoryNoticed` quand elle est vue.
+  autoMemory: true,
 };
 
 // ── Réglages ────────────────────────────────────────────────────────────────
@@ -2146,11 +2149,14 @@ function noteStorageSpaceFreed() {
 // une conversation ne le soulage pas. Il ne pose donc pas `_storageFull`.
 // L'import (`applyImportedData`) n'y passe PAS : il a sa propre surface d'erreur
 // et doit s'interrompre pour ne pas recharger sur un import à moitié fait.
-function writeLocalStorage(key, value) {
+// `quiet` : échec attendu, que l'appelant va rattraper (writeMemoryState,
+// memory.js) — ni toast ni erreur en console.
+function writeLocalStorage(key, value, quiet) {
   try {
     localStorage.setItem(key, value);
     return true;
   } catch (err) {
+    if (quiet) return false;
     console.error('[miaou] échec d\'écriture localStorage ' + key, err);
     if (classifyStorageError(err) === 'quota' && typeof document !== 'undefined' && document.body
         && typeof toastLocalQuota === 'function') toastLocalQuota();
@@ -2539,104 +2545,6 @@ async function backfillCandidates() {
   return selectBackfillCandidates(await readAllConversationsFromDB(), loadSummaries());
 }
 
-// ── Souvenirs utilisateur (miaou-memories) ───────────────────────────────────
-// Schéma : { id, content, created_at, updated_at, suppressed }
-// Tombstone : { ..., suppressed: true }  ← conserve content pour affichage
-
-const MEMORIES_KEY = 'miaou-memories';
-
-// Suffixe aléatoire (même gabarit que genSpaceId/genApiServerId) : deux
-// memory__create dans le même tour d'outils s'exécutent en séquence
-// sub-milliseconde — un id purement horodaté ferait écraser le premier
-// souvenir par le second (saveMemory upsert par id).
-function genMemoryId() { return 'm' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8); }
-
-function loadMemories() {
-  try { return JSON.parse(localStorage.getItem(MEMORIES_KEY)) || []; }
-  catch (e) { return []; }
-}
-
-// Point d'écriture unique des souvenirs : le rafraîchissement des listes
-// affichées vit ici, pas chez les appelants. Les gestes UI re-rendaient déjà
-// leur propre liste, mais les outils memory__* (tools.js, sans DOM) n'avaient
-// personne pour le faire — la liste de l'Espace, ouverte à côté du fil, montrait
-// l'ancien contenu après un memory__update réussi. Garde typeof : le runner
-// QuickJS charge storage.js sans ui.js.
-function persistMemories(arr) {
-  writeLocalStorage(MEMORIES_KEY, JSON.stringify(arr));
-  if (typeof refreshVisibleMemoryLists === 'function') refreshVisibleMemoryLists();
-}
-
-// Entrées actives : non-supprimées. `scopes` optionnel (tableau de scopes
-// autorisés, ex. ['profile', activeSpaceId]) ; omis = toutes (usage
-// historique, ex. export/import). Migration garantit `scope` toujours posé
-// (default Space) donc pas de filet 'pas de scope = visible partout' ici.
-// Scopes de souvenirs visibles ET modifiables depuis le Space actif : le scope
-// transverse 'profile' PLUS le Space courant. Source unique partagée par
-// l'injection au modèle et par
-// `memory__update`/`memory__delete` (ce que le modèle peut toucher) — les deux
-// doivent coïncider, sinon on montre au modèle une entrée avec son id puis on
-// lui répond « introuvable » quand il la vise (bug payé au lot C : le prédicat
-// d'herméticité inter-Spaces avait été recopié tel quel dans les handlers, où
-// il excluait 'profile' — qui n'est pas « un autre Space » mais un scope
-// AU-DESSUS de la frontière que l'herméticité protège).
-// Côté injection, l'ensemble est SERVI EN DEUX BLOCS de destinations
-// différentes (`buildProfileMemoriesBlock` vers le message système,
-// `buildSpaceMemoriesBlock` vers le préfixe éphémère, main.js) : c'est une
-// scission de PLACEMENT, pas de portée — leur réunion doit rester exactement
-// ce que rend cette fonction, et un test le garde.
-// `create` reste volontairement asymétrique : il stampe toujours le Space actif,
-// la promotion vers 'profile' restant une action UI (décision lot C, maintenue).
-function memoryScopesForSpace(spaceId) {
-  return ['profile', spaceId || DEFAULT_SPACE_ID];
-}
-
-// Un souvenir est-il atteignable depuis `spaceId` ? Prédicat pur, partagé par
-// les handlers d'outils. Une entrée sans scope (pré-migration) vaut default Space.
-function isMemoryInScope(entry, spaceId) {
-  if (!entry) return false;
-  return memoryScopesForSpace(spaceId).indexOf(entry.scope || DEFAULT_SPACE_ID) !== -1;
-}
-
-function listMemoryEntries(scopes) {
-  const all = loadMemories().filter(e => e && !e.suppressed);
-  if (!Array.isArray(scopes)) return all;
-  return all.filter(e => scopes.indexOf(e.scope) !== -1);
-}
-
-function saveMemory(entry) {
-  const arr = loadMemories();
-  const i = arr.findIndex(e => e.id === entry.id);
-  if (i >= 0) arr[i] = entry; else arr.push(entry);
-  persistMemories(arr);
-}
-
-// Édition directe (utilisateur) : in-place.
-function editMemory(id, newContent) {
-  const arr = loadMemories();
-  const e = arr.find(x => x.id === id);
-  if (!e) return;
-  e.content = newContent;
-  e.updated_at = Date.now();
-  persistMemories(arr);
-}
-
-function suppressMemory(id) {
-  const arr = loadMemories();
-  const e = arr.find(x => x.id === id);
-  if (e) { e.suppressed = true; persistMemories(arr); }
-}
-
-function restoreMemory(id) {
-  const arr = loadMemories();
-  const e = arr.find(x => x.id === id);
-  if (e) { delete e.suppressed; persistMemories(arr); }
-}
-
-function forgetMemory(id) {
-  persistMemories(loadMemories().filter(x => x.id !== id));
-}
-
 // ── Espaces (miaou-spaces) — feature Spaces (lot C) ──────────────────────────
 // Registre : { id, name, description?, createdAt }. `description` (texte
 // libre du Space) est CONCATÉNÉE après le prompt système utilisateur global
@@ -2710,6 +2618,10 @@ function normalizeSpace(s) {
     hue: isSpaceHue(o.hue) ? o.hue : autoSpaceHue(o.id),
     // Créé et jamais touché (createSpaceAndOpen) : présent seulement dans ce cas.
     ...(o.fresh === true ? { fresh: true } : {}),
+    // Mémoire automatique : seule la coupure s'écrit. La date est celle de la
+    // dernière réactivation (autoMemorySince, memory-auto.js).
+    ...(o.autoMemory === false ? { autoMemory: false } : {}),
+    ...(o.autoMemorySince > 0 ? { autoMemorySince: o.autoMemorySince } : {}),
     // Mode de la bibliothèque (lot AZ-2) : défaut et plafond, gardés s'ils sont
     // lisibles, le défaut ramené au plafond (normalizeSpaceLibraryModes,
     // modes.js). Absents = « Demander » et « Fichiers libres ».
@@ -2754,6 +2666,7 @@ function deleteSpaceEntry(id) {
   if (id === DEFAULT_SPACE_ID) return loadSpaces();
   const arr = loadSpaces().filter(s => s.id !== id);
   saveSpaces(arr);
+  dropMemoryScope(id);   // memory.js — souvenirs oubliés compris
   return arr;
 }
 
@@ -2889,6 +2802,8 @@ const EXPORT_FORMAT_VERSION = 3;
 const EXPORT_KEYS = [
   'miaou-settings',
   'miaou-memories',
+  'miaou-memory-journal',
+  'miaou-memory-proposals',
   'miaou-api-servers',
   'miaou-active-api-server',
   'miaou-mcp-servers',
@@ -2922,6 +2837,8 @@ function buildExportPayload(lsSnapshot, skills, resources, conversations, summar
     localStorage: {
       'miaou-settings': ls['miaou-settings'] || {},
       'miaou-memories': Array.isArray(ls['miaou-memories']) ? ls['miaou-memories'] : [],
+      'miaou-memory-journal': normalizeMemoryJournal(ls['miaou-memory-journal']),
+      'miaou-memory-proposals': Array.isArray(ls['miaou-memory-proposals']) ? ls['miaou-memory-proposals'] : [],
       'miaou-api-servers': Array.isArray(ls['miaou-api-servers']) ? ls['miaou-api-servers'] : [],
       'miaou-active-api-server': typeof ls['miaou-active-api-server'] === 'string' ? ls['miaou-active-api-server'] : '',
       'miaou-mcp-servers': Array.isArray(ls['miaou-mcp-servers']) ? ls['miaou-mcp-servers'] : [],

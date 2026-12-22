@@ -139,7 +139,17 @@ function armTtlSweeper() {
   }, SYNC_HEARTBEAT_MS);
 }
 
+// Générations des autres onglets, conversation affichée ou non : convId → dernier
+// battement reçu. Le readonly ne suit, lui, que la conversation affichée.
+const _peerGenerationAt = new Map();
+function peerGenerating(convId) {
+  return Date.now() - (_peerGenerationAt.get(convId) || 0) < SYNC_HEARTBEAT_TTL_MS;
+}
+
 function handleSyncMessage(env) {
+  const generating = env.payload && env.tabId !== syncTabId() ? env.payload.convId : null;
+  if (generating && env.type === 'conv-generation-started') _peerGenerationAt.set(generating, Date.now());
+  else if (generating && env.type === 'conv-generation-ended') _peerGenerationAt.delete(generating);
   const decision = routeMessage(env, {
     tabId: syncTabId(),
     currentConvId: currentConvId,
@@ -263,13 +273,9 @@ function applySyncDecision(d) {
 
     case 'reload-skills':
       // Cache skills périmé (CRUD dans un autre onglet). Recharger le miroir RAM ;
-      // re-render le drawer seulement s'il est ouvert (sinon renderSkills au
-      // prochain openSkills suffit). syncSkillHintUI (légende composer) suit via
-      // renderSkills ; on le rappelle explicitement si le drawer est fermé.
-      loadSkillsCache().then(function() {
-        if (isSkillsDrawerOpen()) renderSkills();
-        else syncSkillHintUI();
-      });
+      // la page Skills suit si elle est affichée et sans saisie en cours, la
+      // légende du composer dans tous les cas (refreshVisibleSkills, ui.js).
+      loadSkillsCache().then(function() { refreshVisibleSkills(); });
       return;
 
     case 'full-reload':
@@ -293,6 +299,12 @@ function applySyncDecision(d) {
       refreshUnreadConvs();
       renderConvList();
       syncSpaceUI();
+      return;
+
+    case 'memory-list':
+      // Souvenirs, journal ou propositions écrits par un pair. Le stockage est
+      // relu ; une liste en cours de saisie est épargnée (ui.js).
+      refreshVisibleMemoryLists();
       return;
 
     case 'usage-refresh':
@@ -459,6 +471,12 @@ function applySyncedSettings(keys) {
   if (set.has('showComposerHint')) {
     applyComposerHint(s.showComposerHint !== false);
     $('set-composer-hint').checked = s.showComposerHint !== false;
+  }
+  if (set.has('autoMemory') || set.has('autoMemoryNoticed')) {
+    $('set-auto-memory').checked = s.autoMemory !== false;
+    if (s.autoMemory === false || s.autoMemoryNoticed) dismissToast('memory-notice');
+    refreshVisibleMemoryLists();
+    if (homeMode() === 'page') syncSpaceSettings();
   }
   if (set.has('highlight')) highlightEnabled = s.highlight !== false;
   // Auto-persisté (onToggleWideTables), donc à ré-appliquer ET à refléter dans
