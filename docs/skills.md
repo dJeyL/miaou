@@ -41,7 +41,9 @@ d'injection. Cf. §2, et `docs/compaction.md` pour le geste qu'elles déclenchen
    l'est plus. Une **commande** (`MIAOU_COMMANDS`, skills.js — registre EN LISTE
    dès la première entrée, jamais un littéral comparé sur place) n'a ni record
    IDB, ni contenu injecté, ni card dans le drawer : elle déclenche un geste de
-   l'application. `/compact` est la première (cf. `docs/compaction.md`).
+   l'application. `/compact` est la première (cf. `docs/compaction.md`). `/btw`
+   fait exception à ce qui suit : elle porte un texte et s'exécute pendant une
+   génération, reconnue à part par `matchAsideCommand` (cf. `docs/aside.md`).
    - **Le prédicat est `matchMiaouCommand` (pur) : « le littéral trimé vaut
      EXACTEMENT `/<slug>` »**, plus serré que l'`atStart` de
      `findSlashTriggers` — `/compact et au fait, …` n'est PAS une commande.

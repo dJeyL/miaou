@@ -1,7 +1,8 @@
 # Le volet ancré
 
-`dock.js` : ce qu'on regarde À CÔTÉ d'une conversation. Trois onglets, `ctx`
-(contexte), `files` (fichiers de l'Espace) et `call` (détail d'un appel d'outil).
+`dock.js` : ce qu'on regarde À CÔTÉ d'une conversation. Quatre onglets, `ctx`
+(contexte), `files` (fichiers de l'Espace), `aside` (aparté, `docs/aside.md`) et `call`
+(détail d'un appel d'outil).
 Le volet pousse le fil au lieu de le voiler : on lit le contexte en écrivant.
 Styles : `src/css/dock.css`. Sous 1 100 px il passe par-dessus la colonne, sur
 mobile il prend l'écran.

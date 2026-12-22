@@ -117,7 +117,9 @@ Figtree/Fira Code).
 - **Aide intégrée** : le modèle sait ce qu'est MIAOU et ce qu'il sait faire, et
   consulte une aide utilisateur rédigée à la main plutôt que de confabuler sur
   « comment je joins un fichier ? » ou « c'est quoi les Espaces ? ».
-- **Volet à côté du fil** : contexte envoyé au modèle, fichiers de l'Espace ou
+- **Aparté** : `/btw` pose une question à côté de la conversation, même pendant
+  une réponse, sans rien ajouter au fil — cf. [docs/aside.md](docs/aside.md).
+- **Volet à côté du fil** : contexte envoyé au modèle, fichiers de l'Espace, aparté ou
   détail d'un appel d'outil, sans quitter la conversation — cf.
   [docs/dock.md](docs/dock.md).
 - Écran d'accueil aléatoire à chaque nouvelle conversation, avec une astuce
@@ -227,7 +229,7 @@ Détail : [docs/spaces.md](docs/spaces.md).
   slug, nom, description et corps Markdown, avec un toggle d'activation.
 - **Invocation par slash** : taper `/slug` dans le composer injecte le corps de
   la skill dans le message envoyé, avec autocomplétion au fil de la frappe. Le
-  `/` sert aussi aux **commandes** de MIAOU (`/compact`), distinctes des skills
+  `/` sert aussi aux **commandes** de MIAOU (`/compact`, `/btw`), distinctes des skills
   et signalées comme telles dans l'autocomplétion — cf.
   [docs/skills.md](docs/skills.md).
 - **Découverte et écriture par le modèle** : il liste et lit seul les skills

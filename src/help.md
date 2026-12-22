@@ -543,9 +543,10 @@ procédure, un gabarit — tout ce que tu répéterais sinon à la main.
 MIAOU, qui ne sont pas des skills : elles ne s'écrivent pas, ne se modifient
 pas, et n'apparaissent pas dans la page Skills — elles déclenchent un geste de
 l'application. L'autocomplétion les distingue par une étiquette « commande ».
-Une commande s'envoie **seule** dans le composer, sans autre texte autour, et
-elle n'est pas proposée quand tu modifies un message déjà envoyé. `/compact`
-compacte le contexte de la conversation (cf. `compaction`). Le slug d'une
+Une commande n'est pas proposée quand tu modifies un message déjà envoyé.
+`/compact`, envoyée **seule**, sans autre texte autour, compacte le contexte de la
+conversation (cf. `compaction`). `/btw` suivie d'une question la pose en aparté (cf.
+`multitache`). Le slug d'une
 commande est réservé : une skill ne peut pas porter le même.
 
 **Importer une skill existante** (par exemple une skill écrite pour Claude Code,
@@ -1407,9 +1408,10 @@ Quelques repères pour te déplacer dans MIAOU :
   sujet dans la colonne de gauche, et un champ de **recherche** qui retrouve un
   réglage par ses mots. Tout s'applique aussitôt ; seuls le prompt utilisateur et
   les fiches (serveurs, skills, souvenirs) ont un bouton « Enregistrer ».
-- **Volet** (à droite du fil) : trois onglets pour regarder quelque chose sans
+- **Volet** (à droite du fil) : des onglets pour regarder quelque chose sans
   quitter la conversation, le **contexte** (compteur sous la zone de saisie), les
-  **fichiers** de l'Espace (glyphe de fichier en haut à droite) et le détail d'un
+  **fichiers** de l'Espace (glyphe de fichier en haut à droite), l'**aparté**
+  (commande `/btw`, sujet `multitache`) et le détail d'un
   **appel** d'outil (loupe de sa trace). Il se place à côté du fil, que tu
   continues de lire et d'alimenter ; son bord gauche se tire pour l'élargir. Le
   même bouton le referme, ou Échap. Dans une fenêtre étroite il passe par-dessus
@@ -1701,8 +1703,8 @@ Quelques repères pour te déplacer dans MIAOU :
     conversation, `F` rechercher une conversation, `M` changer de modèle, `K`
     invoquer une skill, `E` changer d'espace, `O` page de l'Espace, `L`
     fichiers de l'Espace, `,` réglages, `P` souvenirs (profil), `R` résumés,
-    `G` gérer les skills, `S` serveurs MCP, `C` inspecteur de contexte, `U`
-    statistiques d'usage, `T` thème clair/sombre, `H` coloration syntaxique,
+    `G` gérer les skills, `S` serveurs MCP, `C` inspecteur de contexte, `B`
+    question en aparté, `U` statistiques d'usage, `T` thème clair/sombre, `H` coloration syntaxique,
     `D` export Markdown, `W` export HTML, `X` filtre des sections du contexte.
 
 ## apparence — apparence : thème, fontes, couleurs
@@ -1760,6 +1762,17 @@ MIAOU ne t'oblige pas à attendre : tu peux écrire pendant que le modèle
 travaille, lancer plusieurs réponses de front, et suivre ce qui bouge ailleurs
 sans perdre ta place.
 
+- **Poser une question en aparté** : tape `/btw` suivi de ta question, même pendant
+  une réponse. Le modèle répond dans le volet, onglet « Aparté », en connaissant
+  toute la conversation, y compris ce qu'il est en train d'écrire. Rien n'est ajouté
+  au fil et sa réponse en cours n'est pas interrompue. Tu peux poursuivre l'échange
+  dans le volet. Un aparté n'utilise **aucun outil** et ne prend pas de pièce jointe.
+  Il disparaît au rechargement de la page, sauf si tu choisis « Insérer dans le
+  fil » (à la fin de la conversation, une fois la réponse en cours terminée) ou « En
+  faire une conversation ». La nouvelle conversation reprend les échanges de
+  l'aparté, avec un lien que le modèle peut suivre vers la conversation d'origine.
+  Si le serveur ne traite qu'une requête à la fois, la réponse de l'aparté attend la
+  fin de l'autre.
 - **Ajouter en cours de route** : si le modèle travaille (surtout quand il
   enchaîne plusieurs outils), tu peux **taper un message et appuyer sur Entrée
   sans l'interrompre** — il se met en file au-dessus du composer et lui est

@@ -154,7 +154,7 @@ function reloadBlockState() {
   _pendingInterjections.forEach(function (list) { queued += (list && list.length) || 0; });
   const composer = document.getElementById('composer-text');
   return {
-    generating: _activeGenerations.size,
+    generating: _activeGenerations.size + asidesInFlight(),
     queued: queued,
     draft: !!(composer && composer.value.trim()),
     attachments: pendingAttachments.length,

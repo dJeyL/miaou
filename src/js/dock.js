@@ -1,11 +1,11 @@
 /* ── dock.js ─────────────────────────────────────────────────────────────────
    Volet ancré à droite du fil : ce qu'on regarde À CÔTÉ d'une conversation —
-   contexte, fichiers de l'Espace, détail d'un appel d'outil. Il pousse le fil au
+   contexte, fichiers de l'Espace, aparté, détail d'un appel d'outil. Il pousse le fil au
    lieu de le voiler : on lit le contexte en écrivant. Sous 1 100 px (dock.css)
    il passe par-dessus, sur mobile il prend l'écran.
 
    Le contenu de chaque onglet reste chez son domaine : renderContextInspector et
-   la bibliothèque (ui.js), renderToolInspector (acks.js). Un seul panneau de
+   la bibliothèque (ui.js), renderAside (aside.js), renderToolInspector (acks.js). Un seul panneau de
    bibliothèque existe, que `syncDock` loge ici ou dans la page de l'Espace
    (space-page.js) : jamais deux exemplaires aux mêmes ids.
    ────────────────────────────────────────────────────────────────────────── */
@@ -15,13 +15,14 @@ const DOCK_DEFAULT_W = 420;
 // Plafond en part de la fenêtre : le fil garde de quoi se lire.
 const DOCK_MAX_RATIO = 0.6;
 
-let _dockTab = null;    // 'ctx' | 'files' | 'call', ou null : fermé
+let _dockTab = null;    // 'ctx' | 'files' | 'aside' | 'call', ou null : fermé
 let _dockW = DOCK_DEFAULT_W;
 
 // Les fichiers sont déjà sous les yeux sur la page de l'Espace : l'onglet s'y
-// efface, et revient avec la conversation suivante sans qu'on le rouvre.
+// efface, et revient avec la conversation suivante sans qu'on le rouvre. L'aparté
+// de même, tant qu'aucune conversation n'est affichée.
 function dockVisible() {
-  return !!_dockTab && !(_dockTab === 'files' && homeMode() === 'page');
+  return !!_dockTab && !(_dockTab === 'files' && homeMode() === 'page') && !(_dockTab === 'aside' && !currentConvId);
 }
 function dockShown(tab) { return _dockTab === tab && dockVisible(); }
 
@@ -39,6 +40,7 @@ function openDock(tab) {
   _dockTab = tab;
   syncDock();
   if (tab === 'files') showDockFiles();
+  if (tab === 'aside') renderAside();
   if (follow) stickToBottomWhileSettling();
 }
 
@@ -66,7 +68,7 @@ function toggleDock(tab) {
 // Clic sur un onglet du volet.
 function selectDockTab(tab) {
   if (tab === _dockTab) return;
-  if (tab === 'ctx') openContextInspector(); else openDock(tab);
+  if (tab === 'ctx') openContextInspector(); else if (tab === 'aside') openAside(); else openDock(tab);
 }
 
 // Le détail d'un appel appartient à la conversation qu'on quitte ; contexte et
@@ -96,6 +98,7 @@ function syncDock() {
   });
   $('dock-tab-call').hidden = !_inspectEntry;
   $('dock-tab-files').hidden = homeMode() === 'page';
+  $('dock-tab-aside').hidden = !currentConvId;
   // Fermeture : le contenu reste en place le temps de la transition.
   if (_dockTab) {
     document.querySelectorAll('#dock .dock-body').forEach(b => { b.hidden = b.dataset.tab !== _dockTab; });

@@ -64,6 +64,9 @@ const SKILL_SLUG_MAX = 48;
 // réécrit le prédicat localement.
 const MIAOU_COMMANDS = [
   { slug: 'compact', label: 'Compacter le contexte' },
+  // Seule commande suivie d'un texte : reconnue par `matchAsideCommand` (aside.js),
+  // AVANT `matchMiaouCommand`, qui n'en voit que la forme nue.
+  { slug: 'btw', label: 'Poser une question en aparté' },
 ];
 
 function commandSlugs() {

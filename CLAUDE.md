@@ -185,7 +185,7 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   cf. `docs/mcp.md`, points 22 et 24 ;
   `settings.js` porte la modale des Réglages — pages, focus, Échap, formulaire —,
   cf. `docs/settings.md` ; `dock.js` porte le volet ancré à droite du fil, cf.
-  `docs/dock.md` ; `space-page.js` porte l'accueil et la page de l'Espace, cf.
+  `docs/dock.md` ; `aside.js` porte l'aparté `/btw`, cf. `docs/aside.md` ; `space-page.js` porte l'accueil et la page de l'Espace, cf.
   `docs/space-page.md` ; `branches.js` porte les suites de fil écartées et leur
   sélecteur, cf. `docs/branches.md` ;
   `mcp-secrets.js` porte les mots de passe volatils tenus par le proxy —
@@ -606,6 +606,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   `isRootConversation`, outils `agent__*`, réveil du parent (piège 29),
   gardes de cycle de vie (`hasWorkingAgent`, `agentBusyRewriteRefusal`),
   lecture seule d'un agent terminé, `convLabel`, inventaire (`agentInventory`).
+- **`docs/aside.md`** — aparté `/btw` (`aside.js`) : question à côté du fil, répondue dans le
+  volet, sans outil ; insertion dans le fil, passage en conversation. À lire avant d'ajouter un
+  appel au modèle hors génération, ou un chemin qui change `currentConvId`.
 - **`docs/backend-health.md`** — santé du backend API et ce qu'on en montre :
   pastille de la pilule modèle (`resolveBackendHealth`, `syncConnDot`), sonde
   de reprise, verdicts posés par les appels, et le chat soucieux (`cat.svg`

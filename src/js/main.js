@@ -2273,6 +2273,7 @@ async function openConversation(id, reveal) {
     carryThreadUnseenToBadge(currentConvId);
   }
   currentConvId = id;
+  onAsideConversationShown();   // aside.js : l'aparté suit la conversation affichée
   clearThreadTailSpace();   // espace de la bulle envoyée : propre à la conversation quittée
   // Réchauffe les messages en étage 2 (lot U-1) AVANT la relecture post-await :
   // une conversation froide sort de loadConversation avec `messages: []`. Même
@@ -2400,6 +2401,7 @@ function resetToEmpty() {
   // (openConversation), ce chemin ne passant pas par lui. Avant la mise à null.
   carryThreadUnseenToBadge(currentConvId);
   currentConvId = null;
+  onAsideConversationShown();
   clearThreadTailSpace();
   // L'accueil ne génère jamais : le composer doit sortir du mode « stop » même
   // si la conversation qu'on quitte, elle, génère encore (symétrique du
@@ -2700,6 +2702,7 @@ function deleteConv(id) {
   // (abortStream ne le fait pas quand un stream est en cours), puis arrêt.
   if (typeof cancelMcpQuestions === 'function') cancelMcpQuestions(id);
   abortStream(id);
+  dropAside(id);   // aside.js : sa requête en vol comprise
   deleteConversation(id);
   deleteSummaryEntry(id);   // l'index de résumé devient orphelin sinon
   deleteResourcesByConversation(id).catch(function() {});   // cascade IDB (hard-delete)
@@ -2747,6 +2750,7 @@ function ensureConversation() {
   saveConversation(conv);
   currentConvId = id;
   currentThread = [];
+  onAsideConversationShown();   // aside.js : comme openConversation, sinon son brouillon suivrait ailleurs
   needTitle = !manualTitle;   // titre déjà saisi → pas d'auto-titrage
   renderConvList();
 }
@@ -4083,6 +4087,10 @@ async function enqueueInterjection() {
   // génération (`onInterjections`, agents.js). Le refus posé en X-1e découlait
   // d'un `onInterjections: () => null` dont la justification (« la file est un
   // état d'écran ») était déjà périmée quand elle a été écrite.
+  // Aparté : fait pour être posé pendant que la réponse s'écrit (aside.js). Avant
+  // la garde de pièce jointe, qui ne concerne que la file.
+  const aside = matchAsideCommand($('composer-text').value);
+  if (aside !== null) { runAsideCommand(aside); return; }
   // Texte seul (arbitrage lot Q) : une pièce jointe en attente ne rejoint pas
   // la file — refus visible, jamais de détachement silencieux.
   if (pendingAttachments.length) {
@@ -4250,6 +4258,10 @@ async function sendMessage() {
   // Le placement règle du même coup le court-circuit de tête de resolveSend
   // (« aucune skill activée → un /mot est du texte ») : une commande n'est pas
   // une skill, elle n'a pas à en hériter. Sans aucune skill, /compact marche.
+  // `/btw question` (aside.js) : rien ne part dans le fil, les pièces jointes en
+  // attente restent pour le prochain message.
+  const aside = matchAsideCommand(text);
+  if (aside !== null) { runAsideCommand(aside); return; }
   const command = matchMiaouCommand(text);
   if (command) {
     // Pièces jointes en attente : ni jeter (perte silencieuse), ni envoyer
@@ -4583,7 +4595,7 @@ async function editUserMessage(index, newText) {
   const oldAttachments = old.attachments;
   // Commande bien formée en édition : même raison qu'à l'enqueue d'une
   // interjection — `resolveSend` n'en refuserait que la forme, à tort.
-  const command = matchMiaouCommand(t);
+  const command = matchAsideCommand(t) !== null ? 'btw' : matchMiaouCommand(t);
   if (command) return commandContextRefusal(command, 'editing');
 
   // Résoudre AVANT toute mutation : un slug invalide laisse le thread intact et la

@@ -3259,6 +3259,7 @@ function syncLastAssistantActions() {
   }
   syncAgentBusyAffordances();
   syncBranchSelectors();   // branches.js
+  syncAsideBusy();         // aside.js
 }
 
 // Les deux glyphes de réécriture d'historique (crayon d'édition, régénération)
@@ -5851,6 +5852,9 @@ const COMMANDS = [
     run: () => { closeCommandPalette(); openMcpServers(); } },
   { id: 'context', key: 'c', label: 'Inspecteur de contexte', keywords: ['context', 'contexte', 'tokens'],
     run: () => { closeCommandPalette(); closeSettings(); openContextInspector(); } },
+  { id: 'aside', key: 'b', label: 'Poser une question en aparté', keywords: ['btw', 'aparté', 'aside', 'question', 'volet'],
+    enabled: () => !!currentConvId,
+    run: () => { closeCommandPalette(); closeSettings(); openAside(); } },
   { id: 'usage', key: 'u', label: 'Statistiques d’usage', keywords: ['usage', 'statistiques', 'stats', 'consommation', 'tokens', 'quota'],
     run: () => { closeCommandPalette(); openUsageStats(); } },
   { id: 'theme', key: 't', label: 'Basculer clair / sombre', keywords: ['theme', 'thème', 'dark', 'light', 'sombre', 'clair'],

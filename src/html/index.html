@@ -527,6 +527,7 @@ if (window.requestAnimationFrame) {
           <div class="dock-tabs" role="tablist">
             <button type="button" role="tab" class="dock-tab" id="dock-tab-ctx" data-tab="ctx" aria-controls="dock-ctx" onclick="selectDockTab('ctx')">Contexte</button>
             <button type="button" role="tab" class="dock-tab" id="dock-tab-files" data-tab="files" aria-controls="dock-files" onclick="selectDockTab('files')">Fichiers</button>
+            <button type="button" role="tab" class="dock-tab" id="dock-tab-aside" data-tab="aside" aria-controls="dock-aside" onclick="selectDockTab('aside')" hidden>Aparté</button>
             <button type="button" role="tab" class="dock-tab" id="dock-tab-call" data-tab="call" aria-controls="inspect-body" onclick="selectDockTab('call')" hidden>Appel</button>
           </div>
           <button type="button" class="icon-btn" onclick="closeDock()" aria-label="Fermer le volet">
@@ -592,6 +593,29 @@ if (window.requestAnimationFrame) {
           </div>
         </div>
         <div class="dock-body" id="dock-files" data-tab="files" role="tabpanel" hidden></div>
+        <!-- Aparté (aside.js) : échanges défilants, puis gestes et champ de saisie,
+             toujours visibles. -->
+        <div class="dock-body aside-body" id="dock-aside" data-tab="aside" role="tabpanel" hidden>
+          <div class="aside-scroll" id="aside-scroll">
+            <p class="aside-intro" id="aside-intro">Une question à côté de la conversation&nbsp;: le modèle en voit tout le contenu, même pendant qu'il répond, mais n'utilise aucun outil. Rien n'est ajouté au fil, et l'aparté disparaît au rechargement de la page.</p>
+            <div class="aside-list" id="aside-list" aria-live="polite"></div>
+          </div>
+          <div class="aside-foot">
+            <div class="aside-actions" id="aside-actions" hidden>
+              <button type="button" class="ctx-compact-btn" id="aside-insert" onclick="insertAsideIntoThread()">Insérer dans le fil</button>
+              <button type="button" class="ctx-compact-btn" id="aside-fork" onclick="asideToConversation()" data-tip="Ouvrir une nouvelle conversation avec ces échanges">En faire une conversation</button>
+              <button type="button" class="ctx-compact-btn" id="aside-clear" onclick="armThenRun(this, clearAside)">Effacer</button>
+            </div>
+            <div class="aside-input">
+              <textarea id="aside-text" rows="1" placeholder="Question en aparté…" aria-label="Question en aparté" onkeydown="onAsideKey(event)" oninput="onAsideInput()"></textarea>
+              <button type="button" class="send-btn" id="aside-send" onclick="onAsideSendBtn()" data-tip="Envoyer">
+                <svg class="ic-send" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+                <svg class="ic-stop" viewBox="0 0 24 24" fill="currentColor"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+              </button>
+            </div>
+            <div class="composer-error" id="aside-error" role="alert" hidden></div>
+          </div>
+        </div>
         <!-- Détail complet d'UN appel d'outil, ouvert depuis la loupe d'un ack.
              Corps rempli par renderToolInspector (acks.js) ; volets empilés,
              jamais des onglets. -->
