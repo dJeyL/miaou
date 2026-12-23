@@ -2894,7 +2894,8 @@ function onTitleBlur(e) {
     // `autoTitled: false` explicite, jamais l'omission : la conversation peut
     // porter le marqueur d'un titrage automatique antérieur, que cette saisie
     // doit effacer — sinon un retitrage de fin d'échange écraserait ce titre-ci.
-    if (conv) { persistConvTitle(currentConvId, t, false); renderConvList(); }
+    // Sortir du champ sans rien changer passe aussi ici : le titre garde son auteur.
+    if (conv) { persistConvTitle(currentConvId, t, false, t === conv.title ? conv.titleBy : undefined); renderConvList(); }
   }
 }
 
@@ -2905,8 +2906,10 @@ function onTitleBlur(e) {
 // avait échoué puis réussi — laissait le résumé sur l'ancien, souvent vide,
 // donc affiché « Nouvelle conversation ». Une tombstone est mise à jour aussi :
 // elle garde ses données pour une ré-autorisation.
-function persistConvTitle(convId, title, autoTitled) {
-  persistConversationField(convId, { title: title, autoTitled: autoTitled });
+// `by` : modèle qui l'a rédigé (`authorOf`) ; omis, titre tapé, l'ancienne marque tombe.
+function persistConvTitle(convId, title, autoTitled, by) {
+  persistConversationField(convId, { title: title, autoTitled: autoTitled, titleBy: by });
+  if (convId === currentConvId) syncRetitleTip();
   const entry = getSummaryEntry(convId);
   if (entry && entry.title !== title) saveSummary(convId, Object.assign({}, entry, { title: title }));
 }
@@ -5541,7 +5544,7 @@ async function runBackgroundTask(label, taskFn) {
 // `force` : seul regenerateTitle (bouton topbar) l'arme — un renommage DEMANDÉ
 // écrase tout, y compris un titre manuel. Les titrages automatiques ne le
 // passent jamais.
-function applyGeneratedTitle(convId, title, force) {
+function applyGeneratedTitle(convId, title, force, by) {
   // Écriture ciblée : le titrage arrive APRÈS onFinal, donc potentiellement
   // après le désenregistrement de la génération — la conversation peut être
   // froide (messages évincés de l'étage 2), et un saveConversation la viderait.
@@ -5558,7 +5561,7 @@ function applyGeneratedTitle(convId, title, force) {
   // précoce (qu'on doit pouvoir régénérer) et un titre choisi (jamais écrasé)
   // sont tous deux un `title` non vide. onTitleBlur écrit `autoTitled: false`.
   if (!force && conv.title && conv.autoTitled === false) return;
-  persistConvTitle(convId, title, !force);
+  persistConvTitle(convId, title, !force, by);
   if (convId === currentConvId) setTitle(title);   // barre du haut + <title> de la page
   renderConvList();                                 // liste de gauche
 }
@@ -5619,7 +5622,7 @@ async function maybeEarlyTitle(gen) {
     gen.needTitle = false;
     if (convId === currentConvId) needTitle = false;
   }
-  applyGeneratedTitle(convId, title);
+  applyGeneratedTitle(convId, title, false, authorOf(gen));
 }
 
 // `gen` (lot T-1a) : le besoin de titrage et le thread appartiennent à la
@@ -5643,7 +5646,7 @@ async function maybeTitle(gen) {
   const thread = gen.thread.slice();
   setTitleEditable(convId, false);
   const title = await runBackgroundTask('titrage…', () => generateTitle(thread, gen.model, gen.server));
-  if (title) applyGeneratedTitle(convId, title);    // sinon on garde le titre provisoire
+  if (title) applyGeneratedTitle(convId, title, false, authorOf(gen));    // sinon on garde le titre provisoire
   setTitleEditable(convId, true);
 }
 
@@ -5658,7 +5661,7 @@ async function regenerateTitle() {
   setTitleEditable(convId, false);
   const target = activeTarget();
   const title = await runBackgroundTask('titrage…', () => generateTitle(thread, target.model, target.server));
-  if (title) applyGeneratedTitle(convId, title, true);   // renommage DEMANDÉ : écrase même un titre manuel
+  if (title) applyGeneratedTitle(convId, title, true, authorOf(target));   // renommage DEMANDÉ : écrase même un titre manuel
   setTitleEditable(convId, true);
 }
 
@@ -5735,6 +5738,7 @@ async function summarizeIfNeeded(id) {
     summary: s.summary,
     keywords: s.keywords,
     state: s.state,
+    generatedBy: s.generatedBy,
     messageCount: conv.messages.length,
   });
 }
@@ -5836,8 +5840,9 @@ async function compactCurrentConversation() {
 // englober le corps entier avec ses sept retours.
 async function runCompaction(gen, convId) {
   // Indicateur d'activité (piège 8) : try/finally porté par runBackgroundTask.
+  const target = activeTarget();
   const summary = await runBackgroundTask('compaction…',
-    () => generateCompactionSummary(currentThread, activeTarget()));
+    () => generateCompactionSummary(currentThread, target));
   // Échec de rédaction (réseau, timeout, JSON non parsable — piège 7) : on ne
   // pose AUCUNE frontière. Une frontière sans résumé élaguerait l'historique en
   // ne le remplaçant par rien, soit une perte de contexte pure.
@@ -5939,8 +5944,9 @@ async function runCompaction(gen, convId) {
   // et se lit sans ouvrir le drawer.
   const reclaimed = estimateTokensFromChars(reclaimedChars) -
                     estimateTokensFromChars(summary.length);
-  thread.push({ role: 'compaction', content: summary, ts: Date.now(),
-                reclaimed: reclaimed > 0 ? reclaimed : 0 });
+  // `model`/`server` : à plat, comme sur une réponse, donc déjà dans les deux projections.
+  thread.push(Object.assign({ role: 'compaction', content: summary, ts: Date.now(),
+                reclaimed: reclaimed > 0 ? reclaimed : 0 }, authorOf(target)));
   // L'historique part de zéro : autant prendre les souvenirs à jour (memory.js).
   // Avant toute synchro du compteur, qui relit le message système.
   dropConvMemories(convId);
@@ -6273,7 +6279,7 @@ async function describeFileIfNeeded(fileId, onStatus, force) {
   // Par l'écrivain unique (library.js) : le cache de l'onglet reçoit la
   // description (avant, seul IDB l'avait, et un record reconstruit depuis le
   // cache l'aurait effacée), et le record de base est le plus frais de l'onglet.
-  const written = await updateLibraryRecordFields(fileId, () => ({ description: capFileDescription(description) }));
+  const written = await updateLibraryRecordFields(fileId, () => ({ description: capFileDescription(description), descriptionBy: authorOf(descTarget) }));
   if (onStatus) onStatus(written ? 'done' : 'failed');
 }
 
@@ -6356,6 +6362,7 @@ async function runBackfill() {
           summary: s.summary,
           keywords: s.keywords,
           state: s.state,
+          generatedBy: s.generatedBy,
           messageCount: c.messages.length,
         });
       } catch (e) { /* on saute cette conversation */ }

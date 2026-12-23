@@ -5556,6 +5556,35 @@ function matchMathInline(src, prev) {
   return m ? _mathToken(m, false) : null;
 }
 
+// ── Qui a généré un texte (pur) ─────────────────────────────────────────────
+// Marque posée à côté d'un texte rédigé par un modèle (résumé, description, souvenir,
+// titre) : { model, server }, `server` étant le NOM du serveur au moment de l'appel,
+// lisible même s'il a disparu depuis. `target` : tout porteur de { model, server },
+// paire ou génération. undefined sans modèle : aucune marque, jamais une marque vide.
+// Cf. docs/generated-by.md.
+function authorOf(target) {
+  const model = String((target && target.model) || '').trim();
+  if (!model) return undefined;
+  const server = String((target.server && target.server.name) || '').trim();
+  return server ? { model: model, server: server } : { model: model };
+}
+
+function authorPath(by) {
+  return by && by.model ? (by.server ? by.server + ' › ' : '') + by.model : '';
+}
+
+// Le modèle seul, serveur et modèle au survol. '' sans marque.
+function generatedByHtml(by) {
+  if (!by || !by.model) return '';
+  return '<span class="gen-by"' + tipAttrs({ label: 'Généré par', detail: authorPath(by) }, { text: by.model }) + '>' + escHtml(by.model) + '</span>';
+}
+
+// Infobulle du bouton de retitrage : elle dit aussi d'où vient le titre actuel.
+function retitleTip(by) {
+  const path = authorPath(by);
+  return path ? { label: 'Régénérer le titre', detail: 'Titre actuel\u00a0: ' + path } : 'Régénérer le titre';
+}
+
 // ── Récapitulatif au retour (pur) ───────────────────────────────────────────
 // Absence à partir de laquelle rouvrir une conversation rappelle où on en était.
 const RECAP_AFTER_MS = 24 * 3600 * 1000;

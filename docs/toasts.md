@@ -192,7 +192,10 @@ fichier de bibliothèque refusé (`toastRenameFailed`, le nom revenu à l'ancien
 dit enfin pourquoi), copie refusée par le navigateur (`toastCopyFailed`, les
 trois boutons « Copier »), résumé automatique raté (`toastSummaryFailed`, à
 **chaque** échec — décision S4, à réévaluer si c'est bruyant : il est retenté
-chaque minute).
+chaque minute), régénération demandée d'un résumé ratée (`toastSummaryRegenFailed`,
+même clé ; l'ancien résumé est conservé, rien ne la retente ; avec un recours « Réessayer
+avec » la paire active si elle diffère, le toast reste jusqu'à un geste), description de
+fichier demandée et ratée (`toastFileDescriptionFailed`, `file-description:<id>`).
 
 **Refus d'un serveur API — erreur, 8 s** : `toastApiRequestRefused`, appelé par
 les trois `catch` de génération (`dispatchSend`, et les deux chemins d'agents,

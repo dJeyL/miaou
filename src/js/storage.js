@@ -2432,7 +2432,7 @@ function hasSubstance(messages) {
 }
 
 // ── Index des résumés (miaou-summaries) ─────────────────────────────────────
-// Entrée présente : { id, title, timestamp, summary, keywords, state, messageCount }
+// Entrée présente : { id, title, timestamp, summary, keywords, state, generatedBy?, messageCount }
 // Tombstone        : { id, suppressed: true }   ← compte comme « présente »
 // Absente          : candidate au backfill / à la génération en sortie.
 

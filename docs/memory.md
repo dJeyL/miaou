@@ -22,6 +22,7 @@ analysé.
 
 **Souvenir** : `{ id, content, created_at, updated_at, suppressed, scope }`, et des champs
 facultatifs :
+- `generatedBy` : modèle qui a rédigé le texte, absent s'il a été tapé (`docs/generated-by.md`).
 - `origin` : `'user'` (tapé dans l'écran), `'asked'` (demandé dans l'échange), `'auto'`. Absent :
   souvenir d'avant le journal, à traiter comme `'asked'`.
 - `convId`, `quote`, `reason` : provenance.

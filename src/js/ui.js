@@ -4899,10 +4899,18 @@ function setTitle(label) {
   // neuve), il reçoit cette infobulle pour nom accessible ; rempli, elle doit
   // redevenir une description, sans quoi elle masquerait le titre (lot AH).
   refreshTipAria(el);
+  syncRetitleTip();
   // L'onglet reçoit l'extrait BRUT, sans marque de provisoire : il n'a pas
   // d'italique, et distinguer les conversations entre plusieurs onglets prime
   // sur signaler le statut du titre.
   document.title = documentTitleFor(o.text, isStandaloneDisplay());
+}
+
+// Rejouée à l'écriture d'un titre (persistConvTitle) et à chaque titre affiché.
+function syncRetitleTip() {
+  const btn = document.querySelector('.conv-retitle-btn');
+  const conv = currentConvId ? loadConversation(currentConvId) : null;
+  if (btn) setTip(btn, retitleTip(conv && conv.titleBy));
 }
 
 // Titre d'onglet, formule unique (main.js écrit aussi document.title à la
@@ -8722,18 +8730,20 @@ function renderSummaryList() {
       const kws = Array.isArray(e.keywords) && e.keywords.length
         ? `<div class="mem-keywords"><strong>Mots-clefs</strong> — ${escHtml(e.keywords.join(', '))}</div>`
         : '';
-      const sub = date;
+      const sub = [escHtml(date), generatedByHtml(e.generatedBy)].filter(Boolean).join(' · ');
       item.className = 'mem-item';
       item.onclick = () => toggleSummaryExpand(id);
       item.innerHTML =
         `<div class="mem-header">` +
         `<div class="mem-meta"><div class="mem-title">${escHtml(e.title || 'Nouvelle conversation')}</div>` +
-        `<div class="mem-sub">${escHtml(sub)}</div></div>` +
+        `<div class="mem-sub">${sub}</div></div>` +
         `<button class="drawer-btn" onclick="event.stopPropagation();openSummaryConv('${id}')">Ouvrir</button>` +
         `<button class="drawer-btn danger" onclick="event.stopPropagation();deleteSummaryItem('${id}')">Supprimer</button>` +
         `</div>` +
         `<div class="mem-excerpt">${escHtml(extrait)}${full.length > 150 ? '…' : ''}</div>` +
-        `<div class="mem-full">${escHtml(full)}${kws}</div>`;
+        `<div class="mem-full">${escHtml(full)}${kws}` +
+        `<div class="drawer-btns"><button class="drawer-btn mem-regen" onclick="event.stopPropagation();regenerateSummaryItem('${id}')">Régénérer le résumé</button></div></div>`;
+      if (_summaryRegen.has(id)) setMemItemLoading(item, 'régénération…', '.mem-regen');
     }
     wrap.appendChild(item);
   }
@@ -8788,6 +8798,43 @@ function toggleSummaryExpand(id) {
   if (!wasExpanded) clicked.classList.add('expanded');
 }
 
+// Régénération demandée sur un résumé présent. L'ancien reste en place tant que le
+// nouveau n'est pas là : un échec ne perd rien. `_summaryRegen` survit à un re-rendu
+// de la liste, qui sinon rendrait le bouton cliquable pendant l'appel.
+// `retryTarget` : autre paire, seulement sur demande (bouton du toast d'échec). Sans
+// lui, la paire de la conversation : son contenu ne change pas de serveur en silence.
+const _summaryRegen = new Set();
+async function regenerateSummaryItem(id, retryTarget) {
+  if (_summaryRegen.has(id)) return;
+  // Fil pas encore stabilisé, ici ou dans un autre onglet (cf. summarizeIfNeeded).
+  if (isGenerating(id) || peerGenerating(id)) { toastSummaryRegenBusy(id); return; }
+  const itemOf = () => $('summary-list').querySelector('.mem-item[data-id="' + id + '"]');
+  _summaryRegen.add(id);
+  const clicked = itemOf();
+  if (clicked) setMemItemLoading(clicked, 'régénération…', '.mem-regen');
+  try {
+    await warmConversation(id);   // évincée, elle se lirait sans messages
+    const conv = loadConversation(id);
+    const target = retryTarget || targetOfConv(conv);
+    const callable = !!conv && hasSubstance(conv.messages);
+    const s = callable ? await runBackgroundTask('résumé…', () => generateSummary(conv.messages, target)) : null;
+    // Relus après l'await : conversation supprimée, ou résumé écarté entre-temps.
+    const fresh = loadConversation(id), entry = getSummaryEntry(id);
+    if (!fresh || !entry || entry.suppressed) return;
+    if (!s) { toastSummaryRegenFailed(id, callable ? target : null); return; }
+    saveSummary(id, {
+      title: fresh.title, timestamp: conv.updatedAt || conv.timestamp,
+      summary: s.summary, keywords: s.keywords, state: s.state, generatedBy: s.generatedBy, messageCount: conv.messages.length,
+    });
+  } finally {
+    _summaryRegen.delete(id);
+    const before = $('summary-list').querySelector('.mem-item.expanded');
+    const expandedId = before ? before.dataset.id : null;
+    renderSummaryList();
+    if (expandedId) toggleSummaryExpand(expandedId);   // le texte neuf reste sous les yeux
+  }
+}
+
 // Ré-autorisation. Si le résumé est conservé sous la tombstone → retour
 // instantané. Sinon, régénération avec loader inline sur l'item concerné.
 async function restoreSummaryItem(id) {
@@ -8817,7 +8864,7 @@ async function restoreSummaryItem(id) {
   if (s && loadConversation(id)) {   // supprimée pendant la génération : ne pas ressusciter l'entrée
     saveSummary(id, {
       title: conv.title, timestamp: conv.timestamp,
-      summary: s.summary, keywords: s.keywords, state: s.state, messageCount: conv.messages.length,
+      summary: s.summary, keywords: s.keywords, state: s.state, generatedBy: s.generatedBy, messageCount: conv.messages.length,
     });
   } else if (s) {
     return;   // conversation disparue entre-temps : rien à afficher ni à sauvegarder
@@ -11709,8 +11756,8 @@ function clearComposerError() {
   if (el) { el.setAttribute('hidden', ''); el.textContent = ''; }
 }
 
-function setMemItemLoading(item, label) {
-  const btn = item.querySelector('.drawer-btn');
+function setMemItemLoading(item, label, selector) {
+  const btn = item.querySelector(selector || '.drawer-btn');
   if (!btn) return;
   btn.disabled = true;
   btn.classList.add('loading');
@@ -11761,7 +11808,7 @@ function _memCardHtml(e, scope, ref, isNew) {
   const judge = auto
     ? `<button type="button" class="drawer-btn${right ? ' is-on' : ''}" data-act="right" aria-pressed="${right}">Juste</button>` + _memBtn('wrong', 'Faux') + _memBtn('useless', 'Inutile') + '<span class="sep"></span>'
     : '';
-  return _memOriginHtml([isNew ? '<b>Nouveau</b>' : '', auto ? `<b>${origin}</b>` : origin, right ? 'jugé juste, verrouillé' : '', _memDate(e.updated_at || e.created_at)], ref) +
+  return _memOriginHtml([isNew ? '<b>Nouveau</b>' : '', auto ? `<b>${origin}</b>` : origin, generatedByHtml(e.generatedBy), right ? 'jugé juste, verrouillé' : '', _memDate(e.updated_at || e.created_at)], ref) +
     `<div class="mem-content" id="mem-content-${escHtml(e.id)}">${escHtml(e.content || '')}</div>` + _memWhyHtml(e) +
     `<div class="mem-btns" id="drawer-btns-${escHtml(e.id)}">` + judge + _memBtn('edit', 'Modifier') +
     (scope !== 'profile' ? _memBtn('promote', 'Promouvoir en profil') : '') +
@@ -11787,7 +11834,7 @@ function _memProposalHtml(p, ref) {
   const t = MEMORY_PROPOSAL_CARD[p.op] || ['', ''];
   const old = p.op !== 'add' ? `<del>${escHtml(p.before || '')}</del>` : '';
   const text = p.op !== 'remove' ? escHtml(p.content || '') : '';
-  return _memOriginHtml([t[0], _memDate(p.at)], ref) + `<div class="mem-content">${old}${old && text ? '<br>' : ''}${text}</div>` + _memWhyHtml(p) +
+  return _memOriginHtml([t[0], generatedByHtml(p.generatedBy), _memDate(p.at)], ref) + `<div class="mem-content">${old}${old && text ? '<br>' : ''}${text}</div>` + _memWhyHtml(p) +
     `<div class="mem-btns">${_memBtn('accept', 'Accepter', 'primary')}${_memBtn('refuse', 'Refuser')}<span class="hint">${escHtml(p.spaceMemId || !t[2] ? t[1] : t[2])}</span></div>`;
 }
 
@@ -11796,7 +11843,7 @@ function _memLogHtml(e, memories) {
     ? `<del>${escHtml(e.before.content)}</del> → ${escHtml(e.after.content)}` : _memQuoted((e.after || {}).content);
   const block = memoryUndoState(memories, e);
   const when = new Date(e.at || 0).toLocaleString('fr-FR', { dateStyle: 'short', timeStyle: 'short' });
-  return `<div><b>${escHtml(memoryJournalLabel(e))}</b> ${text}<small>${escHtml(memoryJournalAuthor(e))} · ${escHtml(when)}${e.by === 'auto' && e.reason ? '<br>' + escHtml(e.reason) : ''}</small></div>` +
+  return `<div><b>${escHtml(memoryJournalLabel(e))}</b> ${text}<small>${[escHtml(memoryJournalAuthor(e)), generatedByHtml(e.generatedBy), escHtml(when)].filter(Boolean).join(' · ')}${e.by === 'auto' && e.reason ? '<br>' + escHtml(e.reason) : ''}</small></div>` +
     (block ? `<span class="mem-log-state">${block}</span>` : _memBtn('undo', 'Annuler'));
 }
 
@@ -12042,7 +12089,7 @@ async function renderSpaceFilesList(spaceId) {
     const dateBit = dts
       ? ` · <span${tipAttrs(formatFullDateFr(dts), { text: formatDateRelative(dts, Date.now()) })}>${escHtml(formatDateRelative(dts, Date.now()))}</span>`
       : '';
-    const descriptionLine = `<div class="mem-excerpt file-description-line" id="file-description-${e.id}">${e.description ? escHtml(e.description) : ''}</div>`;
+    const descriptionLine = `<div class="mem-excerpt file-description-line" id="file-description-${e.id}">${fileDescriptionHtml(e)}</div>`;
     // Le NOM en tête de carte, la ligne méta juste dessous (resserrée, cf.
     // drawers.css) : on cherche un fichier par son nom, les faits sur lui
     // viennent ensuite. Type lisible plutôt que mime brut
@@ -12363,19 +12410,27 @@ async function refreshVisibleSpaceLibrary(spaceId, followIds) {
 // calcul, puis contenu (done) ou message d'échec discret (failed) — précédent
 // setMemItemLoading, mais ciblé sur les deux zones (excerpt + bouton) plutôt
 // qu'un seul bouton, pour afficher le résultat sans re-render complet.
-function setFileDescriptionStatus(fileId, status, description) {
+function fileDescriptionHtml(rec) {
+  if (!rec || !rec.description) return '';
+  return [escHtml(rec.description), generatedByHtml(rec.descriptionBy)].filter(Boolean).join(' ');
+}
+
+// `rec` : le fichier relu, aux statuts 'done' et 'failed'. Un échec n'écrit rien : la
+// description d'avant, si elle existe, est toujours là et se réaffiche.
+function setFileDescriptionStatus(fileId, status, rec) {
   const line = $('file-description-' + fileId);
   const btns = $('file-btns-' + fileId);
   const btn = btns ? btns.querySelector('.drawer-btn:not(.danger)') : null;
   if (status === 'loading') {
     if (line) line.textContent = 'description en cours…';
     if (btn) { btn.disabled = true; btn.classList.add('loading'); }
-  } else if (status === 'done') {
-    if (line) line.textContent = description || '';
-    if (btn) { btn.disabled = false; btn.classList.remove('loading'); btn.textContent = 'Régénérer la description'; }
-  } else if (status === 'failed') {
-    if (line) line.textContent = '';
-    if (btn) { btn.disabled = false; btn.classList.remove('loading'); btn.textContent = 'Générer une description'; }
+  } else if (status === 'done' || status === 'failed') {
+    if (line) line.innerHTML = fileDescriptionHtml(rec);
+    if (btn) {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+      btn.textContent = rec && rec.description ? 'Régénérer la description' : 'Générer une description';
+    }
   }
 }
 
@@ -12384,8 +12439,11 @@ function setFileDescriptionStatus(fileId, status, description) {
 // d'ingestion).
 async function onRegenerateFileDescription(btn, fileId, spaceId) {
   await describeFileIfNeeded(fileId, (status) => {
-    if (status === 'done') {
-      getResource(fileId).then(rec => setFileDescriptionStatus(fileId, 'done', rec && rec.description));
+    if (status === 'done' || status === 'failed') {
+      getResource(fileId).then(rec => {
+        setFileDescriptionStatus(fileId, status, rec);
+        if (status === 'failed' && rec) toastFileDescriptionFailed(rec);   // demandée : l'échec se dit
+      });
     } else {
       setFileDescriptionStatus(fileId, status);
     }
@@ -12456,7 +12514,7 @@ async function ingestLibraryFiles(fileList) {
   for (const rec of stored) {
     describeFileIfNeeded(rec.id, (status) => {
       if (status === 'done') {
-        getResource(rec.id).then(r => setFileDescriptionStatus(rec.id, 'done', r && r.description));
+        getResource(rec.id).then(r => setFileDescriptionStatus(rec.id, 'done', r));
       } else {
         setFileDescriptionStatus(rec.id, status);
       }

@@ -17,7 +17,13 @@ une génération (`renderRecapLine`, ui.js).
 
 Les résumés d'avant ce champ n'en ont pas, et ne sont pas refaits pour ça : leur
 conversation n'a de rappel qu'après un nouveau message, ou un résumé régénéré à la
-main.
+main : page de l'Espace, onglet Résumés, résumé déplié, « Régénérer le résumé »
+(`regenerateSummaryItem`, ui.js). L'ancien résumé reste en place si l'appel échoue.
+L'appel part à la paire (serveur, modèle) de la conversation, comme un résumé
+automatique ; s'il échoue, le toast nomme cette paire et propose de réessayer avec la
+paire active. Un serveur supprimé des réglages retombe sur la paire par défaut
+(`targetForConv`).
+« Supprimer » puis « Rétablir » ne régénère rien : l'ancien revient tel quel.
 
 `renderRecapLine` est appelée par `renderThread` et, au point d'écriture d'un
 résumé, par `onSummaryChanged` : supprimer ou régénérer le résumé met la ligne à

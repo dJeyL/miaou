@@ -393,7 +393,7 @@ async function runMemoryPass(id) {
   // Le repère d'abord : une écriture suivie d'un repère refusé serait refaite.
   const rawMarks = localStorage.getItem(MEMORY_MARKS_KEY);
   if (!writeLocalStorage(MEMORY_MARKS_KEY, JSON.stringify(Object.assign(loadMemoryMarks(), { [id]: batch.last })))) return _memoryPassFailed(id);
-  const done = ops.length ? commitMemoryOps(ops, { by: 'auto', pass: genMemoryPassId(now), convId: id }) : { applied: [] };
+  const done = ops.length ? commitMemoryOps(ops, { by: 'auto', generatedBy: authorOf(target), pass: genMemoryPassId(now), convId: id }) : { applied: [] };
   if (done.reason === 'write') { _restoreLocalStorageRaw(MEMORY_MARKS_KEY, rawMarks); return _memoryPassFailed(id); }
   _memoryPassFailures.delete(id);
   const counted = done.applied.map(a => a.op === 'propose' ? 'propose:' + ops.find(o => o.proposal && o.proposal.id === a.proposalId).proposal.op : a.op);

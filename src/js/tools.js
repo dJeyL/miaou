@@ -948,6 +948,13 @@ function memoryToolRefusal(args, ctx, target) {
     ' : rien n\'a changé. Rappelle l\'outil avec scope "' + actual + '".';
 }
 
+// Modèle de l'échange qui appelle l'outil : le texte qu'il passe est de lui. undefined
+// hors génération.
+function toolAuthor(ctx) {
+  const gen = ctx && typeof generationFor === 'function' ? generationFor(ctx.convId) : null;
+  return gen ? authorOf(gen) : undefined;
+}
+
 function memoryProposeOp(op, spaceId, fields) {
   return { op: 'propose', proposal: Object.assign({ id: genMemoryProposalId(), spaceId: spaceId, target: 'profile', op: op,
     memId: null, spaceMemId: null, before: null, content: null }, fields) };
@@ -961,7 +968,7 @@ function proposeWithSpaceCopy(op, content, ctx, target) {
   const id = copy ? copy.id : genMemoryId(), now = Date.now(), ops = [];
   if (!copy) ops.push({ op: 'add', entry: { id, content, created_at: now, updated_at: now, suppressed: false, scope: ctx.spaceId } });
   ops.push(memoryProposeOp(op, ctx.spaceId, { memId: target ? target.id : null, before: target ? target.content : null, spaceMemId: id, content }));
-  const r = commitMemoryOps(ops, { by: 'model', convId: ctx.convId });
+  const r = commitMemoryOps(ops, { by: 'model', generatedBy: toolAuthor(ctx), convId: ctx.convId });
   if (!r.ok && r.reason !== 'full') return null;
   const added = r.applied.find(a => a.op === 'add');
   return Object.assign({ id, journalId: added ? added.journalId : null }, memoryProposalFields(r));
@@ -1603,7 +1610,7 @@ const TOOLS = [
       }
       const id = genMemoryId(), now = Date.now();
       const saved = saveMemory({ id, content, created_at: now, updated_at: now, suppressed: false, scope: ctx.spaceId },
-        { by: 'model', convId: ctx.convId });
+        { by: 'model', generatedBy: toolAuthor(ctx), convId: ctx.convId });
       if (!saved.ok) return toolFail('memory__create', memoryWriteFailText('enregistré'));
       toolAcks().push(Object.assign(ack, { id, journalId: saved.journalId }));
       return memoryToolResult('create', 'space', id);
@@ -1627,7 +1634,7 @@ const TOOLS = [
       const existing = loadMemories().find(e => e.id === args.id);
       const refusal = memoryToolRefusal(args, ctx, existing);
       if (refusal) return toolFail('memory__update', refusal);
-      const content = args.content.trim(), meta = { by: 'model', convId: ctx.convId };
+      const content = args.content.trim(), meta = { by: 'model', generatedBy: toolAuthor(ctx), convId: ctx.convId };
       if (content === existing.content) return toolFail('memory__update', 'Ce souvenir a déjà ce contenu : rien n\'a changé.');
       const ack = { kind: 'memory_update', id: args.id, content, prevContent: existing.content, scope: args.scope };
       if (args.scope === 'space') {
@@ -4090,7 +4097,7 @@ function filesEditHandler(args, ctx) {
     if (!out.ok) return out;
     const next = out.record;
     const descChanged = !!description && description !== (base.description || '');
-    if (descChanged) next.description = description;
+    if (descChanged) setLibraryDescription(next, description, toolAuthor(ctx));
     return {
       ok: true, op: 'edit', next, versionOf: base, count: out.count, descChanged,
       diff: lineDiffUnified(base.name, utf8Decode(base.data), utf8Decode(next.data)),
@@ -4167,7 +4174,7 @@ function filesWriteHandler(args, ctx) {
     delete next.w; delete next.h;
     if (source.w && source.h) { next.w = source.w; next.h = source.h; }
     const descChanged = !!description && description !== (base.description || '');
-    if (descChanged) next.description = description;
+    if (descChanged) setLibraryDescription(next, description, toolAuthor(ctx));
     const texts = recordIsEditableText(base) && recordIsEditableText(source);
     return {
       op: 'write', next, versionOf: base, descChanged, texts,
@@ -4220,7 +4227,7 @@ function filesPromoteHandler(args, ctx) {
   const make = () => {
     const rec = Object.assign(
       normalizeLibraryRecord({ id: generateFileId(Math.random), spaceId, name, mime: record.mime, size: record.data.byteLength,
-        createdAt: Date.now(), source: ctx.convId, description }),
+        createdAt: Date.now(), source: ctx.convId, description, descriptionBy: toolAuthor(ctx) }),
       { class: record.class, data: record.data });
     if (record.w && record.h) { rec.w = record.w; rec.h = record.h; }
     return rec;

@@ -450,7 +450,7 @@ réchaufferait, et le script ne prouverait plus rien du chemin froid.
 ### Schéma d'une conversation (store IDB `conversations`)
 
 Record `{ id, title, timestamp, updatedAt?, messages, model?, serverId?, reasoningEffort?,
-pinned?, spaceId?, attSeq?, snippet?, autoTitled? }` (keyPath `id`, index
+pinned?, spaceId?, attSeq?, snippet?, autoTitled?, titleBy? }` (keyPath `id`, index
 `by_space`).
 `spaceId` (feature Spaces, lot C) : id du Space propriétaire ; absent =
 `DEFAULT_SPACE_ID` (`listAllConversations()` l'expose toujours résolu dans sa
@@ -475,6 +475,8 @@ supprimé, dès qu'un titre arrive : c'est l'ORDRE de `convLabel` qui le neutral
 **`listAllConversations()` le projette**, pour la même raison qu'`agentIntent`
 ci-dessous : un libellé doit voyager avec la méta, sans quoi il serait correct
 sur la conversation chaude et muet sur les lignes froides de la sidebar.
+
+`titleBy` : modèle qui a rédigé le titre, cf. `docs/generated-by.md`.
 
 `autoTitled` (optionnel, complément lot AA) marque un titre écrit par la
 **machine**. Posé à `true` par `applyGeneratedTitle` — point d'écriture unique
@@ -526,8 +528,9 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
   présent / tombstone (`suppressed: true`) / absent (candidat au backfill).
   **Invariant visé (pas garanti à 100% en historique)** : tout id de ce store
   correspond à un id présent dans le store `conversations`. `deleteConv`
-  (main.js) supprime l'entrée via `deleteSummaryEntry` ; les trois sites de
-  génération async (`summarizeIfNeeded`, `restoreSummaryItem`, `runBackfill`,
+  (main.js) supprime l'entrée via `deleteSummaryEntry` ; les sites de
+  génération async (`summarizeIfNeeded`, `restoreSummaryItem`,
+  `regenerateSummaryItem`, `runBackfill`,
   cf. piège 20 CLAUDE.md) re-vérifient `loadConversation(id)` avant d'écrire,
   pour ne pas ressusciter une entrée si la conversation a été supprimée
   pendant l'appel LLM. `pruneOrphanSummariesOnInit()` (main.js, au démarrage,

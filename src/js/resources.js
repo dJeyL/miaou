@@ -311,6 +311,7 @@ function normalizeLibraryRecord(rec) {
   };
   if (rec.source) out.source = rec.source;
   if (rec.description) out.description = capFileDescription(rec.description);
+  if (rec.description && rec.descriptionBy) out.descriptionBy = rec.descriptionBy;
   return out;
 }
 

@@ -33,6 +33,7 @@ function makeLibraryVersion(record, reason, now, rand) {
     description: record.description || '', size: record.data && record.data.byteLength != null ? record.data.byteLength : (record.size || 0),
     sha256: recordSha256(record), data: record.data,
   };
+  if (record.descriptionBy) v.descriptionBy = record.descriptionBy;
   if (record.w && record.h) { v.w = record.w; v.h = record.h; }
   if (record.source) v.source = record.source;
   if (record.createdAt) v.fileCreatedAt = record.createdAt;
@@ -255,12 +256,18 @@ function _addLibraryRestoreNote(convId, text) {
   persistConversationField(convId, { libraryRestoreNotes: list.concat([text]) });
 }
 
+// Description et modèle qui l'a rédigée, ensemble (mute `rec`).
+function setLibraryDescription(rec, description, by) {
+  if (description) rec.description = description; else delete rec.description;
+  if (description && by) rec.descriptionBy = by; else delete rec.descriptionBy;
+}
+
 // Restaure un record depuis une version : octets, type, nom, description.
 function _recordFromVersion(base, v) {
   const next = Object.assign({}, base, {
     data: v.data, size: v.size, mime: v.mime, class: v.class, name: v.name,
   });
-  if (v.description) next.description = v.description; else delete next.description;
+  setLibraryDescription(next, v.description, v.descriptionBy);
   if (v.w && v.h) { next.w = v.w; next.h = v.h; } else { delete next.w; delete next.h; }
   return next;
 }

@@ -367,6 +367,30 @@ function toastSummaryFailed(convId) {
   showToast({ key: 'summary:' + convId, level: 'warn', theme: 'summary',
     text: 'Le résumé automatique de ' + toastTitleOf(convId) + ' a échoué' + NBSP + '; il sera retenté.' });
 }
+// Régénération DEMANDÉE (page d'Espace, onglet Résumés) : rien ne la retentera.
+// `tried` : paire qui a échoué, null si aucun appel n'est parti. Le serveur ou le
+// modèle d'une vieille conversation peut avoir disparu : la paire active est offerte
+// en recours, nommée, jamais prise d'office.
+function toastSummaryRegenFailed(convId, tried) {
+  const active = tried ? activeTarget() : null;
+  const other = !!active && !!active.model
+    && (active.model !== tried.model || (active.server || {}).id !== (tried.server || {}).id);
+  const name = t => t.model + (t.server && t.server.name ? ' (' + t.server.name + ')' : '');
+  showToast({ key: 'summary:' + convId, level: 'warn', theme: 'summary', persistent: other,
+    text: 'Le résumé de ' + toastTitleOf(convId) + ' n\'a pas pu être régénéré'
+      + (tried ? ' avec ' + name(tried) : '') + NBSP + '; l\'ancien est conservé.',
+    action: other ? { label: 'Réessayer avec ' + name(active), run: function() { regenerateSummaryItem(convId, active); } } : null });
+}
+// Description de fichier DEMANDÉE (bouton de la carte).
+function toastFileDescriptionFailed(rec) {
+  showToast({ key: 'file-description:' + rec.id, level: 'warn', theme: 'summary',
+    text: 'La description de ' + quoted(rec.name) + ' n\'a pas pu être générée' + (rec.description ? NBSP + '; l\'ancienne est conservée.' : '.') });
+}
+function toastSummaryRegenBusy(convId) {
+  // Clé à part : lancé depuis le bouton du toast d'échec, il serait fermé avec lui.
+  showToast({ key: 'summary-busy:' + convId, level: 'info', theme: 'summary',
+    text: 'Une réponse est en cours dans ' + toastTitleOf(convId) + NBSP + ': régénère son résumé quand elle sera finie.' });
+}
 
 // ── Mémoire automatique (memory-auto.js) ─────────────────────────────────────
 // Un succès annoncé, contre la règle : l'utilisateur ne l'a pas demandé, il doit

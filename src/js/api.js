@@ -1921,7 +1921,7 @@ async function generateSummary(thread, target) {
     ? parsed.keywords.map(k => String(k).toLowerCase()).filter(Boolean)
     : [];
   // `state` : phrase du récapitulatif au retour. Absente, le résumé reste valable.
-  return { summary: parsed.summary, keywords, state: normalizeSummaryState(parsed.state) };
+  return { summary: parsed.summary, keywords, state: normalizeSummaryState(parsed.state), generatedBy: authorOf(target) };
 }
 
 // ── Génération du résumé de compaction (lot AE, étape 3) ────────────────────

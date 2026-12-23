@@ -467,6 +467,8 @@
 }
 .mem-item.expanded .mem-title { white-space: normal; overflow: visible; text-overflow: clip; }
 .mem-sub { font-size: var(--fs-xs); color: var(--text-3); margin-top: 1px; }
+/* Modèle qui a rédigé un texte (generatedByHtml, utils.js), partout où il s'affiche. */
+.gen-by { font-size: var(--fs-xs); color: var(--text-3); overflow-wrap: anywhere; cursor: default; }
 .mem-excerpt { font-size: var(--fs-sm); color: var(--text-2); margin-top: 5px; line-height: 1.45; }
 .mem-full { font-size: var(--fs-sm); color: var(--text-2); margin-top: 5px; line-height: 1.45; }
 .mem-keywords { font-size: var(--fs-xs); color: var(--text-3); margin-top: 6px; }

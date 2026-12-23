@@ -171,7 +171,7 @@ function _liftMemorySuppression(entry) {
 
 // Provenance et avis : hors de `memorySnapshot`, donc jamais un motif de refus. Une
 // écriture qui les change garde les anciens dans `prior`, pour l'annulation.
-const MEMORY_PROVENANCE = ['origin', 'convId', 'quote', 'reason', 'verdict'];
+const MEMORY_PROVENANCE = ['origin', 'convId', 'quote', 'reason', 'verdict', 'generatedBy'];
 function _memoryPrior(before, after) {
   if (!before || !MEMORY_PROVENANCE.some(k => before[k] !== after[k])) return null;
   const out = {};
@@ -184,7 +184,7 @@ function _memoryPrior(before, after) {
 // s'approprie pas un souvenir demandé.
 function _reattributeMemory(next, op, m, by) {
   if (by !== 'auto') { next.origin = op.origin || (by === 'model' || m.proposalId ? 'asked' : 'user'); delete next.verdict; }
-  for (const k of ['convId', 'quote', 'reason']) { if (m[k] != null) next[k] = m[k]; else delete next[k]; }
+  for (const k of ['convId', 'quote', 'reason', 'generatedBy']) { if (m[k] != null) next[k] = m[k]; else delete next[k]; }
 }
 
 // Applique des opérations à l'état. Pure : ne mute rien, reçoit l'heure et, dans
@@ -196,7 +196,8 @@ function _reattributeMemory(next, op, m, by) {
 //        | { op: 'propose', proposal } | { op: 'refuse', id: <proposition> } | { op: 'seen', scope }
 //   `quote` et `reason` d'une opération passent devant ceux de `meta` : une passe
 //   automatique en a par changement.
-//   meta : { by: 'auto' | 'model' | 'user', pass?, convId?, quote?, reason?, proposalId?, spaceId? }
+//   meta : { by: 'auto' | 'model' | 'user', generatedBy?, pass?, convId?, quote?, reason?, proposalId?, spaceId? }
+//   `generatedBy` : modèle qui a rédigé le texte (`authorOf`), jamais pour un texte tapé.
 // Rend { state, applied, unchanged, refused } : une opération sans effet n'est ni
 // une écriture ni un refus, et n'entre pas au journal.
 //
@@ -261,7 +262,7 @@ function memoryApply(state, ops, meta, now) {
     const next = Object.assign({}, op.op === 'add' ? op.entry : current);
     if (op.op === 'add') {
       if (!next.origin) next.origin = by === 'model' ? 'asked' : by;
-      for (const k of ['convId', 'quote', 'reason']) if (m[k] != null && next[k] == null) next[k] = m[k];
+      for (const k of ['convId', 'quote', 'reason', 'generatedBy']) if (m[k] != null && next[k] == null) next[k] = m[k];
     } else if (op.op === 'edit') {
       next.content = op.content;
       next.updated_at = now;
@@ -283,7 +284,7 @@ function memoryApply(state, ops, meta, now) {
     // La portée d'une entrée est celle où le souvenir se trouvait : une
     // promotion s'inscrit dans l'Espace qu'il quitte.
     const entry = { id: op.journalId, at: now, scope: (before || after).scope, by: by, op: op.op, memId: id, before: before, after: after };
-    for (const k of ['pass', 'convId', 'quote', 'reason', 'proposalId', 'spaceId']) if (m[k] != null) entry[k] = m[k];
+    for (const k of ['pass', 'convId', 'quote', 'reason', 'proposalId', 'spaceId', 'generatedBy']) if (m[k] != null) entry[k] = m[k];
     if (op.op === 'remove' && op.verdict) entry.verdict = op.verdict;
     if (op.op === 'remove' && op.pruned) entry.pruned = true;
     const prior = _memoryPrior(current, next);
@@ -325,7 +326,7 @@ function _proposeMemory(proposals, proposal, meta, by, now) {
   if (twin && twin.state === 'refused' && by === 'auto') return { proposals, reason: 'declined' };
   if (proposals.filter(p => p.state === 'pending').length >= MEMORY_PROPOSALS_PENDING_MAX) return { proposals, reason: 'full' };
   const next = Object.assign({}, proposal, { at: now, by: by, state: 'pending' });
-  for (const k of ['pass', 'convId', 'quote', 'reason']) if (meta[k] != null) next[k] = meta[k];
+  for (const k of ['pass', 'convId', 'quote', 'reason', 'generatedBy']) if (meta[k] != null) next[k] = meta[k];
   return { proposals: proposals.filter(p => p !== twin).concat([next]), id: next.id, applied: true };
 }
 
@@ -342,7 +343,8 @@ function _refuseMemoryProposal(proposals, id) {
 // la copie d'Espace n'est plus là où elle l'a laissé, et suit le texte de sa
 // copie. Ce qui est accepté est donc toujours ce qui est affiché. Pure.
 function reconcileMemoryProposals(proposals, memories) {
-  const live = id => memorySnapshot(memories.find(e => e && e.id === id && !e.suppressed) || null);
+  const entryOf = id => memories.find(e => e && e.id === id && !e.suppressed) || null;
+  const live = id => memorySnapshot(entryOf(id));
   const out = [];
   for (const p of proposals || []) {
     if (p.state !== 'pending') { out.push(p); continue; }
@@ -352,7 +354,11 @@ function reconcileMemoryProposals(proposals, memories) {
     }
     const copy = p.spaceMemId ? live(p.spaceMemId) : null;
     if (p.spaceMemId && (!copy || copy.scope !== p.spaceId)) continue;
-    out.push(copy && copy.content !== p.content ? Object.assign({}, p, { content: copy.content }) : p);
+    if (!copy || copy.content === p.content) { out.push(p); continue; }
+    // Le texte suit la copie, son auteur aussi : aucun si l'utilisateur l'a retapé.
+    const next = Object.assign({}, p, { content: copy.content }), by = entryOf(p.spaceMemId).generatedBy;
+    if (by) next.generatedBy = by; else delete next.generatedBy;
+    out.push(next);
   }
   return out;
 }
@@ -375,7 +381,7 @@ function acceptMemoryProposal(id) {
   const state = loadMemoryState();
   const p = reconcileMemoryProposals(state.proposals, state.memories).find(x => x.id === id && x.state === 'pending');
   if (!p) return { ok: false, reason: 'closed' };
-  const r = commitMemoryOps(memoryProposalOps(p), { by: 'user', convId: p.convId, quote: p.quote, reason: p.reason, proposalId: id, pass: p.pass, spaceId: p.spaceId });
+  const r = commitMemoryOps(memoryProposalOps(p), { by: 'user', convId: p.convId, quote: p.quote, reason: p.reason, generatedBy: p.generatedBy, proposalId: id, pass: p.pass, spaceId: p.spaceId });
   return { ok: r.ok, reason: r.reason || null };
 }
 function refuseMemoryProposal(id) {

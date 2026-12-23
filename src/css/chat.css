@@ -2116,6 +2116,9 @@ html[data-wide-tables="off"] .table-bleed {
 }
 .compaction-mark-body > summary::-webkit-details-marker { display: none; }
 .compaction-mark-body > summary:hover { color: var(--text-2); }
+/* flow-root : la marge du résumé compte dans la hauteur que le repli anime. */
+.compaction-mark-fold { display: flow-root; }
+.compaction-mark-fold > .gen-by { display: block; width: fit-content; margin: 5px 0 0 auto; }
 .compaction-mark-summary {
   margin-top: 8px; padding: 10px 12px;
   border: 1px solid var(--border); border-radius: 10px;

@@ -582,7 +582,8 @@ télécharge ; et une page web lue, sous forme de pastille de source (sujet
 `interface`).
 
 Tu gardes la main sur ces résumés : l'onglet Résumés de la page de l'Espace te
-laisse les consulter, ouvrir la conversation dont chacun provient, ou les
+laisse les consulter, ouvrir la conversation dont chacun provient, les refaire
+(clique sur un résumé pour le déplier, puis **Régénérer le résumé**), ou les
 supprimer — supprimer un résumé ne touche jamais à la conversation elle-même,
 et reste réversible. Chaque Espace ne montre que les siens.
 
@@ -1534,12 +1535,18 @@ Quelques repères pour te déplacer dans MIAOU :
   le fournit (OpenRouter le fait). Ces mesures restent avec la conversation. Un
   serveur qui ne rapporte pas sa consommation ne laisse que la durée ; les
   réponses d'avant cette fonction n'ont rien.
+- **Qui a écrit quoi** : à côté d'un résumé, de la description d'un fichier, d'un souvenir
+  ou d'un résumé de compaction, MIAOU indique le modèle qui l'a rédigé ; le survol
+  ajoute le serveur. Pour le titre d'une conversation, c'est dans l'infobulle du bouton
+  « Régénérer le titre ». Rien ne s'affiche pour un texte que tu as écrit ou modifié
+  toi-même, ni pour ceux d'avant cette fonction.
 - **Où on en était** : quand tu rouvres une conversation dont le dernier message a
   plus d'un jour, une ligne sous ce message rappelle ce qui est acquis et ce qui
   reste à faire ou à décider. Clique dessus pour lire le résumé complet. Elle disparaît
   dès que tu envoies un message. La phrase vient du résumé automatique de la conversation
   (sujet `historique`) : pas de rappel si ce résumé est supprimé, s'il date
-  d'avant cette fonction, ou s'il n'est pas encore à jour.
+  d'avant cette fonction, ou s'il n'est pas encore à jour. Régénérer le résumé, dans
+  l'onglet Résumés de la page de l'Espace, le fait apparaître sur une ancienne conversation.
 - **Prochain message suggéré** : éteint au départ, à activer dans Réglages ›
   Conversation (« Suggérer le prochain message »). Après chaque réponse, MIAOU
   demande au modèle de la conversation ce que tu pourrais écrire ensuite, et

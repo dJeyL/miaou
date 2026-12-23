@@ -1270,15 +1270,20 @@ function buildCompactionMarker(m) {
   const content = document.createElement('div');
   content.className = 'compaction-mark-summary body';
   content.innerHTML = renderMd(m.content || '');
-  body.appendChild(content);
+  // Le résumé et son auteur se replient ensemble.
+  const fold = document.createElement('div');
+  fold.className = 'compaction-mark-fold';
+  fold.appendChild(content);
+  fold.insertAdjacentHTML('beforeend', generatedByHtml(m));
+  body.appendChild(fold);
   body.addEventListener('toggle', () => {
     sum.textContent = body.open ? 'Masquer le résumé' : 'Voir le résumé';
-    if (body.open) revealCompactionSummary(content);
+    if (body.open) revealCompactionSummary(fold);
   });
   sum.addEventListener('click', (e) => {
     if (!body.open) return;
     e.preventDefault();
-    collapseCompactionSummary(body, content);
+    collapseCompactionSummary(body, fold);
   });
   wrap.appendChild(body);
   return wrap;

@@ -476,7 +476,7 @@ geste ; le développement est dans la doc pointée.
     en silence. Un champ `origin` distingue les producteurs **pour l'affichage
     seulement** (cf. `docs__render_page`, `docs/documents.md`).
 20. **Résumé orphelin après suppression concurrente.** `summarizeIfNeeded`/
-    `restoreSummaryItem`/`runBackfill` re-vérifient `loadConversation(id)` juste
+    `restoreSummaryItem`/`regenerateSummaryItem`/`runBackfill` re-vérifient `loadConversation(id)` juste
     avant `saveSummary` ; `pruneOrphanSummariesOnInit()` nettoie au démarrage.
 21. **Export HTML standalone : un seul chemin string→HTML à risque.** L'export
     hérite de la sûreté de l'écran UNIQUEMENT parce qu'il re-rend via
@@ -655,6 +655,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   `EXPORT_SCRIPT` (pièges 21 et 22), fonctions d'horodatage.
 - **`docs/fonts.md`** — lots de fontes appairés : `@import` unique, contraintes
   d'une mono (tabular-nums de l'inspecteur), export en statu quo.
+- **`docs/generated-by.md`** — modèle et serveur qui ont rédigé un résumé, une description de
+  fichier, un souvenir, un titre, une compaction : `authorOf`, `generatedByHtml`, `toolAuthor`,
+  champs `generatedBy`/`descriptionBy`/`titleBy`, quand la marque tombe ou revient.
 - **`docs/generations.md`** — générations en vol (piège 28) : `_activeGenerations`,
   `persistCurrent`/`persistGeneration` et sa garde anti-troncature, `genOwnsScreen`,
   points d'écriture partagés (`pushGenToolAck`…), `setGenPhase`, non-vu reporté sur

@@ -855,7 +855,7 @@ HTML, ou à la synchro multi-onglets.
 <a id="p20"></a>
 
 20. **Résumé orphelin après suppression concurrente.** `summarizeIfNeeded`
-    (main.js), `restoreSummaryItem` (ui.js) et la boucle de `runBackfill`
+    (main.js), `restoreSummaryItem` et `regenerateSummaryItem` (ui.js) et la boucle de `runBackfill`
     (main.js) appellent tous `generateSummary` (LLM, async) puis `saveSummary(id,
     …)`. Si la conversation `id` est supprimée (`deleteConv`) **pendant**
     l'`await`, `deleteSummaryEntry(id)` a déjà tourné et nettoyé (rien à
