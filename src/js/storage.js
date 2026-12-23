@@ -266,6 +266,7 @@ const DEFAULT_SETTINGS = {
   colWidth: 0,             // largeur de la colonne centrale : index dans COL_WIDTH_STEPS (ui.js), 0 = la plus étroite
   intentTracing: true,      // demander au modèle de décrire ses appels d'outils en langage naturel
   toolSteps: true,          // lot AW — MIAOU nomme les étapes d'une suite d'appels (requête courte par tour, hors contexte)
+  suggestNext: false,       // proposer le prochain message dans le composer (un appel au modèle par réponse)
   describeFiles: true, // description auto des fichiers de bibliothèque d'espace à l'ingestion (lot Cbis)
   // Manifeste COMPLET de la bibliothèque d'espace (une ligne par fichier, avec
   // description). Défaut false : la note courte annonce le nombre de fichiers
@@ -2021,6 +2022,7 @@ function trackSummaryWrite(id, promise) {
 // `refreshSummariesFromDB` l'attend, pour ne pas lire par-dessus.
 function persistSummaryRecord(entry) {
   _summariesCache[entry.id] = entry;
+  if (typeof onSummaryChanged === 'function') onSummaryChanged(entry.id);   // récapitulatif affiché (ui.js)
   return trackSummaryWrite(entry.id, openConvDB().then(function(db) {
     return new Promise(function(resolve, reject) {
       const tx = db.transaction('summaries', 'readwrite');
@@ -2430,7 +2432,7 @@ function hasSubstance(messages) {
 }
 
 // ── Index des résumés (miaou-summaries) ─────────────────────────────────────
-// Entrée présente : { id, title, timestamp, summary, keywords, messageCount }
+// Entrée présente : { id, title, timestamp, summary, keywords, state, messageCount }
 // Tombstone        : { id, suppressed: true }   ← compte comme « présente »
 // Absente          : candidate au backfill / à la génération en sortie.
 

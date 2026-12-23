@@ -1105,6 +1105,7 @@ async function renderExportBody(thread, convId) {
   // les calcule sur .export-body et le viewport, faute de sidebar et de --col).
   wrapWideTables(container);
   exportWebRefPills(container);
+  await settleMathIn(container);
   await embedExportMermaid(container);
   return container.innerHTML;
 }
@@ -1373,6 +1374,7 @@ async function renderMarkdownDocBody(md) {
   // problème ne se pose pas : les mêmes blocs ont déjà été coloriés à l'écran.
   await highlightMarkdownDocCode(container);
   decorateExportPre(container);
+  await settleMathIn(container);
   await embedExportMermaid(container);
   return container.outerHTML;
 }
@@ -1384,8 +1386,8 @@ async function convertMarkdownToHtmlFile(mdText, sourceName) {
   const { title, body } = extractMdTitle(mdText);
   const now = Date.now();
   const theme = document.documentElement.getAttribute('data-theme') || 'dark';
-  const styleCss = serializeThemeTokens() + EXPORT_CSS + prismThemeCssForExport() + exportMermaidThemeCss();
   const bodyHtml = await renderMarkdownDocBody(body);
+  const styleCss = serializeThemeTokens() + EXPORT_CSS + prismThemeCssForExport() + exportMermaidThemeCss() + mathCssForExport(bodyHtml);
   const s = loadSettings();
   const scriptTag = (s.exportInteractive !== false)
     ? '<script>' + EXPORT_SCRIPT.replace(/<\//g, '<\\/') + '</' + 'script>\n'
@@ -1486,12 +1488,12 @@ async function exportConvHtml() {
     const theme = document.documentElement.getAttribute('data-theme') || 'dark';
     const now = Date.now();
     const dateDisplay = exportDateDisplay(now);
-    const styleCss = serializeThemeTokens() + EXPORT_CSS + prismThemeCssForExport() + exportMermaidThemeCss();
     const bodyHtml = await runBackgroundTask('export HTML…',
       () => renderExportBody(currentThread, currentConvId));
     // `null` = le rendu a échoué (runBackgroundTask l'a tracé en console).
     // Sans le toast, le clic sur le bouton d'export ne produisait RIEN.
     if (bodyHtml == null) { toastExportFailed(currentConvId); return; }
+    const styleCss = serializeThemeTokens() + EXPORT_CSS + prismThemeCssForExport() + exportMermaidThemeCss() + mathCssForExport(bodyHtml);
     // Script optionnel (progressive enhancement, zéro-JS révisé). Échappement défensif
     // de </ pour ne pas clore prématurément le <script> porteur (même parade que
     // build.py sur __MIAOU_CONFIG__), même si EXPORT_SCRIPT n'en contient pas.

@@ -485,8 +485,15 @@ Réponds UNIQUEMENT par un objet JSON valide, sans texte autour, sans balises
 Markdown, sans commentaire :
 {
   "summary": "5 à 10 lignes : sujet, décisions, conclusions",
+  "state": "une phrase : où on en est",
   "keywords": ["terme1", "terme2"]
 }
+
+state : 25 mots au plus, dans la langue de la conversation, pour l'utilisateur
+qui la rouvre dans quelques jours. Ce qui est acquis, puis ce qui reste à faire
+ou à décider ; si rien ne reste, seulement ce qui est acquis. N'ajoute aucune
+suite que la conversation ne mentionne pas. Pas de « l'utilisateur » ni
+« l'assistant ».
 
 keywords : 5 à 12 termes saillants (sujets techniques, noms propres,
 technologies, concepts), en minuscules, sans doublons.`;
@@ -1027,6 +1034,14 @@ async function streamCompletion(messages, opts) {
   let answered = false;   // le backend a accepté la requête (réponse 2xx avec corps)
   let refused = false;    // le backend a refusé la requête (non-2xx) : rien consommé
   let streamed = false;   // au moins un chunk SSE valide reçu : verdict de santé posé
+  // Chronométrage de CET appel (mesures par réponse, `foldCallTiming`). `first`
+  // et `last` portent sur les deltas UTILES (raisonnement, contenu, appel
+  // d'outil) : un chunk qui ne porte que `role` précède souvent la génération.
+  const timing = { start: Date.now(), first: 0, last: 0, end: 0, sawReasoning: false };
+  const noteUsefulDelta = () => {
+    timing.last = Date.now();
+    if (!timing.first) timing.first = timing.last;
+  };
 
   try {
     // Le chien de garde couvre AUSSI la connexion, pas seulement le flux : un
@@ -1150,16 +1165,19 @@ async function streamCompletion(messages, opts) {
         const rd = reasoningDelta(delta);
         if (rd !== null) {
           reasoningBuffer += rd;
+          if (rd) { noteUsefulDelta(); timing.sawReasoning = true; }
           if (o.onReasoning) o.onReasoning(reasoningBuffer);
         }
 
         const cd = contentDelta(delta);
         if (cd) {
           contentBuffer += cd;
+          noteUsefulDelta();
           if (o.onDelta) o.onDelta(contentBuffer);
         }
 
         if (delta.tool_calls) {
+          if (delta.tool_calls.length) noteUsefulDelta();
           for (const tcDelta of delta.tool_calls) {
             const i = tcDelta.index;
             toolCalls[i] = toolCalls[i] || { id: '', type: 'function', function: { name: '', arguments: '' } };
@@ -1208,15 +1226,18 @@ async function streamCompletion(messages, opts) {
   // compté, par sa propre invocation.
   if (modelCallCounts({ answered, aborted, refused })) noteModelUsage(server, model, o.purpose, usage);
 
-  return { content: contentBuffer, reasoning: reasoningBuffer, toolCalls: toolCalls.filter(Boolean), finishReason, aborted, stalled, usage };
+  timing.end = Date.now();
+  return { content: contentBuffer, reasoning: reasoningBuffer, toolCalls: toolCalls.filter(Boolean), finishReason, aborted, stalled, usage, timing };
 }
 
 // ── Boucle complète d'un échange (injection + tool_calls) ───────────────────
 // Hooks : onDelta(full), onReasoning(full), onToolTour(), onToolAcks({usage}) [après
-//         les outils d'un tour], onFinal(content, reasoning, finishReason, {usage}),
+//         les outils d'un tour], onFinal(content, reasoning, finishReason, {usage, metrics}),
 //         onQuestionPosed({…}) [outil qui attend l'utilisateur, AZ-0], onError(msg).
 // {usage} : usage API du DERNIER tour reçu (Bbis) — jamais sommé sur l'échange,
 // tolère null (backend sans stream_options.include_usage).
+// {metrics} (onFinal) : mesures de la réponse ENTIÈRE, tous tours compris — à
+// l'inverse de `usage` (responseMetrics, utils.js).
 // `sink` (onEarlyAcks, onToolAcks, onEnrichLastAck) : la file du tour de CETTE
 // boucle (createToolSink, tools.js) — le hook y vide les acks et les blocs.
 // h.model (optionnel) : modèle à utiliser pour cet échange (override conv).
@@ -1288,6 +1309,14 @@ async function runConversationLoop(messages, hooks) {
   // génération). Garde `typeof` : stall.js n'est pas chargé sous QuickJS.
   const stallHooks = (h.gen && typeof stallHooksFor === 'function') ? stallHooksFor(h.gen) : null;
 
+  // Mesures de la réponse (durée, débit, coût), cumulées sur les appels de cet
+  // échange et remises au hook final. Un tour = un appel, replié ici.
+  const loopStart = Date.now();
+  let measures = null;
+  const finalMeta = (result, extra) => Object.assign({
+    usage: result.usage, metrics: responseMetrics(measures, Date.now() - loopStart),
+  }, extra);
+
   for (let tour = 1; tour <= MAX_TURNS; tour++) {
     const result = await streamCompletion(messages, {
       // Génération propriétaire de cet échange (lot T-1a) : porte l'AbortController
@@ -1324,6 +1353,8 @@ async function runConversationLoop(messages, hooks) {
       onStallEnd: stallHooks ? stallHooks.onStallEnd : undefined,
     });
 
+    measures = foldCallTiming(measures, result.timing, result.usage);
+
     // Interruption volontaire : on fige le contenu déjà reçu (pas de rollback)
     // et on NE relance PAS de tour, même au milieu d'une boucle d'outils
     // (piège n°10). Sentinel 'aborted' (≠ null, réservé au cas « backend sans
@@ -1334,7 +1365,7 @@ async function runConversationLoop(messages, hooks) {
       // 'aborted' pour tous les consommateurs existants (reflux d'interjections,
       // `truncated`, statut d'agent), seul l'affichage s'en sert pour dire que
       // la coupure vient du réseau et non d'un Stop.
-      if (h.onFinal) h.onFinal(result.content, joinReasoning(reasoningAcc, result.reasoning), 'aborted', { usage: result.usage, stalled: result.stalled });
+      if (h.onFinal) h.onFinal(result.content, joinReasoning(reasoningAcc, result.reasoning), 'aborted', finalMeta(result, { stalled: result.stalled }));
       return result.content;
     }
 
@@ -1695,7 +1726,7 @@ async function runConversationLoop(messages, hooks) {
       // échange ultérieur sur la même génération (continuation, régénération).
       if (h.gen && h.gen.stopRequested) {
         h.gen.stopRequested = false;
-        if (h.onFinal) h.onFinal(result.content, reasoningAcc, 'aborted', { usage: result.usage });
+        if (h.onFinal) h.onFinal(result.content, reasoningAcc, 'aborted', finalMeta(result));
         return result.content;
       }
 
@@ -1705,7 +1736,7 @@ async function runConversationLoop(messages, hooks) {
     // finish_reason === 'stop' (ou terminal, ex. 'length') : la vraie réponse.
     // finishReason est propagé tel quel à onFinal, qui décide (main.js) s'il
     // pose le flag truncated sur le message persisté.
-    if (h.onFinal) h.onFinal(result.content, joinReasoning(reasoningAcc, result.reasoning), result.finishReason, { usage: result.usage });
+    if (h.onFinal) h.onFinal(result.content, joinReasoning(reasoningAcc, result.reasoning), result.finishReason, finalMeta(result));
     return result.content;
   }
 
@@ -1843,6 +1874,30 @@ async function generateStepLabels(request, plan, model, server) {
 }
 const STEP_LABEL_TIMEOUT_MS = 20000;
 
+// ── Prochain message suggéré ────────────────────────────────────────────────
+// Prompt mesuré le 2026-12-23 sur cinq modèles, huit fins d'échange. Première
+// version (« réponds AUCUN si… ») : des réponses inventées aux questions de
+// l'assistant une fois sur deux. L'étiquette d'abord, le refus au code
+// (parseSuggestion, utils.js) : plus aucune.
+const SUGGEST_PROMPT =
+  "Tu devines le prochain message que l'utilisateur enverrait à son assistant, pour le lui proposer " +
+  "tout prêt dans sa zone de saisie. On te donne la fin de leur conversation.\nRéponds sur deux lignes.\n" +
+  "Ligne 1, un seul mot, la situation :\n- QUESTION si l'assistant attend de l'utilisateur une " +
+  "information, une préférence ou un choix que lui seul connaît ;\n- FIN si l'échange est terminé " +
+  "(remerciement, au revoir) ;\n- SUITE sinon, y compris quand l'assistant propose d'aller plus loin.\n" +
+  "Ligne 2, seulement si la ligne 1 est SUITE : le message, écrit comme si tu étais l'utilisateur, sur " +
+  "son ton et dans sa langue, en une seule phrase de 15 mots au plus. Il fait avancer la conversation : " +
+  "accepter une proposition de l'assistant, demander l'étape suivante, creuser un point de sa réponse. " +
+  "Il n'apprend rien de nouveau sur l'utilisateur. Sans guillemets ni commentaire.";
+
+async function generateSuggestion(thread, model, server) {
+  const out = await silentCompletion([
+    { role: 'system', content: SUGGEST_PROMPT },
+    { role: 'user', content: 'Conversation :\n\n' + suggestionTranscript(thread) + '\n\nProchain message de l\'utilisateur :' },
+  ], { temperature: 0.3, timeout: 30000, model: model, server: server, purpose: 'suggestion' });
+  return parseSuggestion(out);
+}
+
 // ── Génération d'un résumé ──────────────────────────────────────────────────
 // `target` : paire de la conversation RÉSUMÉE (`targetOfConv`), jamais l'écran :
 // il est déjà passé à autre chose quand on résume celle qu'on quitte, et ce
@@ -1865,7 +1920,8 @@ async function generateSummary(thread, target) {
   const keywords = Array.isArray(parsed.keywords)
     ? parsed.keywords.map(k => String(k).toLowerCase()).filter(Boolean)
     : [];
-  return { summary: parsed.summary, keywords };
+  // `state` : phrase du récapitulatif au retour. Absente, le résumé reste valable.
+  return { summary: parsed.summary, keywords, state: normalizeSummaryState(parsed.state) };
 }
 
 // ── Génération du résumé de compaction (lot AE, étape 3) ────────────────────

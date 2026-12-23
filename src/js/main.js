@@ -665,8 +665,12 @@ function settleEarlyAckPending(entry, node) {
 //    vive de plus resterait à l'écran en attente de rien.
 // Les deux premiers laissent donc toujours `gen.wrap` sur une bulle vive, ce
 // que le rebranchement et les hooks suivants supposent.
-function pushGenMessage(gen, msg, kind) {
+//
+// `meta` (fins seulement) : usage et mesures remis par la boucle, posés sur le
+// message avant sa peinture.
+function pushGenMessage(gen, msg, kind, meta) {
   gen.thread.push(msg);
+  if (meta) noteResponseMeasures(gen, msg, meta);
   if (!genOwnsScreen(gen)) return;
   if (kind === 'user') {
     // `msg.agentResult` transmis par COHÉRENCE de signature avec l'autre point
@@ -679,7 +683,7 @@ function pushGenMessage(gen, msg, kind) {
     // mais rouvrirait le défaut au premier assouplissement de cette borne.
     appendUserMessage(msg.content, msg.ts, undefined, msg.agentResult);
   } else {
-    finalizeAssistant(gen.wrap, msg.content, msg.truncated);
+    finalizeAssistant(gen.wrap, msg.content, msg.truncated, msg.metrics);
     revealMsgTimestamp(gen.wrap, msg.ts);
     if (msg.reasoning && msg.reasoning.trim()) flushReasoning(gen.wrap, msg.reasoning);
   }
@@ -2187,6 +2191,21 @@ function applyUsageToLastManifest(usage) {
   _lastContextManifest = scaleManifestToUsage(_lastContextManifest, usage);
 }
 
+// Mesures d'une réponse qui vient de finir, posées sur son message. Appelée
+// APRÈS l'ajout du message au fil et AVANT la persistance, par toutes les
+// fins de génération (envoi, agent, parent réveillé). Le décompte est mesuré
+// avec le contexte de la GÉNÉRATION : elle peut finir hors écran.
+function noteResponseMeasures(gen, msg, meta) {
+  const m = meta || {};
+  if (m.metrics) msg.metrics = m.metrics;
+  delete msg.ctx;
+  if (!m.usage || !(m.usage.prompt_tokens > 0)) return;
+  const ctx = { convId: gen.convId, spaceId: gen.spaceId };
+  const manifest = contextManifestFrom(systemMessageParts(ctx), contextBlockParts([], gen.model, undefined, ctx),
+    expandThread(resolveRecallImages(resolveResourceRefs(gen.thread))), ctx);
+  msg.ctx = { in: m.usage.prompt_tokens, base: contextBaseChars(manifest) };
+}
+
 // ── Navigation entre conversations ──────────────────────────────────────────
 // Pur : projette les messages persistés (conv.messages) vers currentThread
 // (whitelist ACK_COPY_FIELDS pour les acks, champs affichables sinon). Extrait
@@ -2225,6 +2244,8 @@ function projectConvMessages(conv) {
     // `!= null` et non truthy : un gain nul est une information (le geste a eu
     // lieu et n'a rien rapporté), pas une absence de mesure.
     if (m.reclaimed != null) o.reclaimed = m.reclaimed;
+    if (m.metrics) o.metrics = m.metrics;   // durée, débit, coût (assistant uniquement)
+    if (m.ctx) o.ctx = m.ctx;   // décompte réel du contexte à cette réponse (keptUsageFor)
     return o;
   });
 }
@@ -2814,6 +2835,8 @@ function projectThreadToMessages(thread) {
     // `!= null` et non truthy : un gain nul est une information (le geste a eu
     // lieu et n'a rien rapporté), pas une absence de mesure.
     if (m.reclaimed != null) o.reclaimed = m.reclaimed;
+    if (m.metrics) o.metrics = m.metrics;   // durée, débit, coût (assistant uniquement)
+    if (m.ctx) o.ctx = m.ctx;   // décompte réel du contexte à cette réponse (keptUsageFor)
     return o;
   });
 }
@@ -5303,7 +5326,7 @@ async function dispatchSend(matches, continuation) {
         persistGeneration(gen);
         return out;
       },
-      onFinal: (content, reasoning, finishReason, { usage, stalled } = {}) => {
+      onFinal: (content, reasoning, finishReason, { usage, stalled, metrics } = {}) => {
         if (finishReason === 'stop') endedNominal = true;
         if (isContinuation) {
           // Mute le message existant au lieu d'en pousser un nouveau : même
@@ -5317,10 +5340,11 @@ async function dispatchSend(matches, continuation) {
           if (finishReason === 'length' || finishReason === 'aborted') m.truncated = true;
           else delete m.truncated;
           if (reasoning && reasoning.trim()) m.reasoning = joinReasoning(m.reasoning, reasoning);
+          noteResponseMeasures(gen, m, { usage, metrics: mergeResponseMetrics(m.metrics, metrics) });
           if (genOwnsScreen(gen)) {
             const body = gen.wrap.querySelector('.body');
             if (body) body.dataset.raw = m.content;
-            finalizeAssistant(gen.wrap, m.content, m.truncated);
+            finalizeAssistant(gen.wrap, m.content, m.truncated, m.metrics);
             if (m.reasoning) flushReasoning(gen.wrap, m.reasoning);
           }
           persistGeneration(gen);
@@ -5376,8 +5400,9 @@ async function dispatchSend(matches, continuation) {
         // fraîche (premier tour), un ordre inversé laisserait le bouton caché
         // malgré la réponse déjà affichée (bug payé : visible seulement après reload).
         gen.thread.push(msg);
+        noteResponseMeasures(gen, msg, { usage, metrics });
         if (genOwnsScreen(gen)) {
-          finalizeAssistant(gen.wrap, content, msg.truncated);
+          finalizeAssistant(gen.wrap, content, msg.truncated, msg.metrics);
           revealMsgTimestamp(gen.wrap, ts);
           if (reasoning && reasoning.trim()) flushReasoning(gen.wrap, reasoning);   // écrit la valeur finale au live (le throttle a pu sauter les derniers tokens)
         }
@@ -5424,7 +5449,9 @@ async function dispatchSend(matches, continuation) {
     // Ciblé par `gen.convId`, plus par l'écran : une génération détachée solde
     // SA file (drain A par le chemin détaché du réveil de parent), et laisse
     // intacte celle de la conversation qu'on regarde.
+    const queued = interjectionsFor(gen.convId).length > 0;   // lu avant que la file ne soit vidée
     settleInterjectionQueue(gen.convId, endedNominal);
+    if (endedNominal && !queued && !hasPendingAgentResults(gen.convId)) maybeSuggestNext(gen);
     // Résultats d'agent arrivés APRÈS la dernière frontière de tour (lot X-1) :
     // la génération se termine, plus aucun drain n'aura lieu — le résultat
     // resterait dans la file pour toujours et le parent attendrait un réveil
@@ -5643,6 +5670,25 @@ function setTitleEditable(convId, editable) {
   applyConvTitleEditable($('conv-title'), editable);   // attribut + infobulle (ui.js)
 }
 
+// ── Prochain message suggéré ────────────────────────────────────────────────
+// Appelée par les fins de génération d'une conversation racine. Un appel de
+// plus au modèle, d'où le réglage, éteint par défaut. Le résultat est écrit sur
+// la conversation (`suggestion: { ts, text }`) : y revenir ne le redemande pas.
+async function maybeSuggestNext(gen) {
+  if (!loadSettings().suggestNext || bareModeActive() || !gen || !gen.convId) return;
+  const conv = loadConversation(gen.convId);
+  const last = gen.thread[gen.thread.length - 1];
+  if (!conv || !isRootConversation(conv) || !last || last.role !== 'assistant' || last.truncated
+      || !last.ts || !String(last.content || '').trim()) return;
+  const convId = gen.convId;
+  const ts = last.ts;
+  const text = await runBackgroundTask('suggestion…', () => generateSuggestion(gen.thread.slice(), gen.model, gen.server));
+  // Relu après l'await : réglage coupé, conversation supprimée.
+  if (!text || !loadSettings().suggestNext || !loadConversation(convId)) return;
+  persistConversationField(convId, { suggestion: { ts: ts, text: text } });
+  if (convId === currentConvId) syncComposerSuggestion();
+}
+
 // ── Résumé / mots-clés à la sortie d'une conversation ───────────────────────
 async function summarizeIfNeeded(id) {
   if (!id) return;
@@ -5688,6 +5734,7 @@ async function summarizeIfNeeded(id) {
     timestamp: conv.updatedAt || conv.timestamp,
     summary: s.summary,
     keywords: s.keywords,
+    state: s.state,
     messageCount: conv.messages.length,
   });
 }
@@ -6308,6 +6355,7 @@ async function runBackfill() {
           timestamp: c.updatedAt || c.timestamp,
           summary: s.summary,
           keywords: s.keywords,
+          state: s.state,
           messageCount: c.messages.length,
         });
       } catch (e) { /* on saute cette conversation */ }

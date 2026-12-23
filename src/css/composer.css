@@ -82,6 +82,7 @@
   padding: 5px 0;
 }
 #composer-text::placeholder { color: var(--text-3); }
+#composer-text.has-suggestion::placeholder { font-style: italic; }
 .input-wrap.disabled #composer-text::placeholder { color: var(--err); opacity: .85; }
 
 .send-btn {

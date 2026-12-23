@@ -1258,8 +1258,13 @@ toi-même.
 
 Deux idées à ne pas confondre :
 
-- **Le compteur « ≈ N tok »** (dans le composer) mesure ce qui part réellement.
-  Clique-le pour voir la ventilation part par part.
+- **Le compteur « N tok »** (dans le composer) mesure ce qui part réellement.
+  Clique-le pour voir la ventilation part par part. Le signe « ≈ » marque une
+  estimation de MIAOU ; sans lui, le total est celui que le serveur a compté au
+  dernier envoi. Ce total est gardé quand tu quittes la conversation et y
+  reviens, tant que rien de ce qui part n'a changé entre-temps (outils,
+  souvenirs, modèle…) ; sinon le compteur repasse à une estimation jusqu'au
+  prochain message.
 - **La taille de fenêtre de contexte** n'est **pas** un levier de réduction.
   MIAOU la connaît modèle par modèle. Il la lit sur le serveur quand celui-ci
   l'expose, et sinon il prend celle que tu as saisie pour ce modèle dans le
@@ -1521,6 +1526,29 @@ Quelques repères pour te déplacer dans MIAOU :
   d'interrompre. Taper `/` y ouvre une liste : tes skills (sujet `skills`) et
   les commandes de MIAOU, ces dernières repérables à leur étiquette
   « commande ».
+- **Durée et débit d'une réponse** : en petit sous chaque réponse, le temps
+  qu'elle a pris et la vitesse de génération (« 12 s · 48 tok/s »). Survole la
+  ligne pour le détail : part du modèle et part des outils, délai avant le
+  premier token, tokens générés, nombre d'appels au modèle, et coût si le serveur
+  le fournit (OpenRouter le fait). Ces mesures restent avec la conversation. Un
+  serveur qui ne rapporte pas sa consommation ne laisse que la durée ; les
+  réponses d'avant cette fonction n'ont rien.
+- **Où on en était** : quand tu rouvres une conversation dont le dernier message a
+  plus d'un jour, une ligne sous ce message rappelle ce qui est acquis et ce qui
+  reste à faire ou à décider. Clique dessus pour lire le résumé complet. Elle disparaît
+  dès que tu envoies un message. La phrase vient du résumé automatique de la conversation
+  (sujet `historique`) : pas de rappel si ce résumé est supprimé, s'il date
+  d'avant cette fonction, ou s'il n'est pas encore à jour.
+- **Prochain message suggéré** : éteint au départ, à activer dans Réglages ›
+  Conversation (« Suggérer le prochain message »). Après chaque réponse, MIAOU
+  demande au modèle de la conversation ce que tu pourrais écrire ensuite, et
+  l'affiche en italique grisé dans la zone de saisie vide. **Tabulation** le
+  reprend, à corriger ou à envoyer ; taper autre chose le fait disparaître, vider
+  la zone le ramène. Rien ne part sans Entrée. La suggestion reste avec la
+  conversation : y revenir ne la redemande pas. Il n'y en a pas quand le modèle
+  attend de toi une information que toi seul connais, ni quand l'échange est
+  fini. C'est une requête de plus par réponse. Sans clavier, la suggestion
+  se lit mais ne se reprend pas.
 - **Commenter une réponse** : sélectionne un passage d'une réponse, puis clique sur
   « Commenter ». Le passage se place au-dessus de la zone de saisie, avec un champ pour ton
   commentaire (facultatif). Recommence pour d'autres passages, dans la même
@@ -1606,6 +1634,13 @@ Quelques repères pour te déplacer dans MIAOU :
   ceux du modèle, et les pages HTML exportées les gardent. Le modèle en pose de
   lui-même quand un point doit ressortir. Sans ce marqueur, ou avec du texte
   après lui sur la même ligne, la citation reste une citation ordinaire.
+- **Formules** : une formule LaTeX s'affiche mise en forme, dans la ligne entre
+  `$…$` ou `\(…\)`, ou à part entre `$$…$$` ou `\[…\]`. Ça marche dans tes
+  messages comme dans ceux du modèle, et les pages HTML exportées les gardent
+  sans rien charger. Un prix (« 5 $ ») ou une variable (`$HOME`) reste du texte.
+  Une formule que MIAOU ne sait pas lire montre sa source. Copier la réponse ou
+  l'exporter en Markdown donne le LaTeX d'origine. La première formule demande une
+  connexion, le temps de charger la bibliothèque.
 - **Sélectionner pendant que la réponse s'écrit** : tu peux sélectionner et
   copier du texte d'une réponse en cours, et faire défiler un bloc de code ou
   un tableau large : ce qui est déjà écrit ne bouge plus. Si ta sélection

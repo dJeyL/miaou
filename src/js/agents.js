@@ -977,13 +977,13 @@ async function driveAgentConversation(gen, apiMessages, tools) {
         persistGeneration(gen);
         return [{ role: 'user', content: content }];
       },
-      onFinal: (content, reasoning, finishReason) => {
+      onFinal: (content, reasoning, finishReason, meta) => {
         sawFinal = true;
         const ts = Date.now();
         const msg = { role: 'assistant', content: content, model: gen.model, ts: ts };
         if (gen.serverName) msg.server = gen.serverName;
         if (reasoning && reasoning.trim()) msg.reasoning = reasoning;
-        pushGenMessage(gen, msg, 'final');
+        pushGenMessage(gen, msg, 'final', meta);
         persistGeneration(gen);
         // Le statut terminal est décidé ICI, avec le finishReason sous la main :
         // le finally ne le voit plus. `exhausted` prime sur `aborted`, car la
@@ -1284,6 +1284,7 @@ function runDetachedGeneration(convId, thread) {
 async function driveDetachedConversation(gen, apiMessages) {
   // Cf. driveAgentConversation : même registre, même raison.
   const earlyRendered = createEarlyAckRegistry();
+  let endedNominal = false;
   try {
     await runConversation(apiMessages, {
       gen: gen,
@@ -1376,7 +1377,7 @@ async function driveDetachedConversation(gen, apiMessages) {
         persistGeneration(gen);
         return out;
       },
-      onFinal: (content, reasoning, finishReason) => {
+      onFinal: (content, reasoning, finishReason, meta) => {
         const ts = Date.now();
         const msg = { role: 'assistant', content: content, model: gen.model, ts: ts };
         if (gen.serverName) msg.server = gen.serverName;
@@ -1384,9 +1385,10 @@ async function driveDetachedConversation(gen, apiMessages) {
         if (finishReason === 'length' || (finishReason === 'aborted' && content && content.trim())) {
           msg.truncated = true;
         }
-        pushGenMessage(gen, msg, 'final');
+        pushGenMessage(gen, msg, 'final', meta);
         persistGeneration(gen);
         maybeTitle(gen);
+        endedNominal = finishReason === 'stop';
       },
       onError: () => {},
     });
@@ -1409,6 +1411,7 @@ async function driveDetachedConversation(gen, apiMessages) {
     // Un résultat arrivé après la dernière frontière de tour relance un réveil,
     // même règle que dans dispatchSend : sans ça, il resterait en file pour
     // toujours.
+    if (endedNominal && !hasPendingAgentResults(gen.convId)) maybeSuggestNext(gen);
     if (hasPendingAgentResults(gen.convId)) {
       // Fire-and-forget, mais JAMAIS nu : la fonction est async depuis le
       // correctif de réchauffage, et une promesse rejetée sans catch remonterait

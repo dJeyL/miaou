@@ -425,6 +425,126 @@ if (window.marked) {
   });
 }
 
+// ── Formules LaTeX ──────────────────────────────────────────────────────────
+// Reconnues par deux extensions marked (jamais par une passe sur le texte :
+// elle devrait refaire l'analyse des blocs et des extraits de code), rendues en
+// MathML par Temml, chargé à la première formule. MathML et non le HTML de
+// KaTeX : aucune fonte ni script à emporter, donc un export autonome.
+//
+// Le porteur est le MÊME avant et après : `<span class="math" data-tex>` montre
+// la source, puis reçoit le MathML et perd `data-tex`. Le rendu par blocs du
+// streaming suit ses nœuds par identité, remplacer le porteur les lui ferait
+// perdre. Cf. docs/rendering.md.
+const TEMML_BASE = 'https://cdn.jsdelivr.net/npm/temml@0.14.1/dist/';
+const MATH_BASE_CSS = '.math-display{display:block;overflow-x:auto;overflow-y:hidden;margin:.7em 0;padding:3px 0}' +
+  // Le reset de la page (`* { padding: 0 }`) écrase l'espacement natif des matrices.
+  '.math mtd{padding:.5ex .4em}.math mfrac{padding-inline:1px}';
+let _temmlPromise = null;
+let _temmlCss = '';               // feuille de Temml, telle que publiée
+let _mathSourceEscaped = false;   // texte passé par renderUserMd : `&` et `<` échappés
+
+function ensureTemml() {
+  if (_temmlPromise) return _temmlPromise;
+  // La feuille améliore (accents, ratures, alignements), elle ne conditionne
+  // pas : son échec laisse des formules lisibles.
+  const css = fetch(TEMML_BASE + 'Temml-Local.css', { signal: AbortSignal.timeout(15000) })
+    .then(r => (r.ok ? r.text() : '')).catch(() => '');
+  _temmlPromise = Promise.all([loadCdnScript(TEMML_BASE + 'temml.min.js', 'Temml'), css]).then(([, sheet]) => {
+    if (!window.temml || typeof window.temml.renderToString !== 'function') throw new Error('temml absent après chargement');
+    _temmlCss = sheet;
+    if (!$('math-css')) {
+      const st = document.createElement('style');
+      st.id = 'math-css';
+      st.textContent = MATH_BASE_CSS + sheet.replace("url('Temml.woff2')", "url('" + TEMML_BASE + "Temml.woff2')");
+      document.head.appendChild(st);
+    }
+    return window.temml;
+  });
+  _temmlPromise.catch(() => { _temmlPromise = null; });   // reset sur rejet → retry possible
+  return _temmlPromise;
+}
+
+// Feuille embarquée par un export qui contient des formules : la fonte
+// distante en est retirée, un export ne charge rien.
+function mathCssForExport(bodyHtml) {
+  if (String(bodyHtml).indexOf('<math') === -1) return '';
+  return MATH_BASE_CSS + _temmlCss.replace(/@font-face\s*\{[^}]*\}/g, '');
+}
+
+// LaTeX → MathML, ou null si la formule est invalide. `trust` reste à faux :
+// ni lien ni image depuis une formule écrite par le modèle.
+function texToMathml(tex, display) {
+  try {
+    return window.temml.renderToString(tex, { displayMode: display, throwOnError: true, trust: false });
+  } catch (e) { return null; }
+}
+
+function mathHtml(tex, display, source) {
+  const cls = 'math' + (display ? ' math-display' : '');
+  if (window.temml && $('math-css')) {
+    const ml = texToMathml(tex, display);
+    return '<span class="' + cls + '">' + (ml || '<code>' + escHtml(source) + '</code>') + '</span>';
+  }
+  // Pas encore chargé : source visible, remplacée à l'arrivée de Temml.
+  ensureTemml().then(() => renderMathUnder(document), () => {});
+  return '<span class="' + cls + '" data-tex="' + escHtml(tex) + '">' + escHtml(source) + '</span>';
+}
+
+// Formules restées en source sous `root`. Synchrone, Temml chargé.
+function renderMathUnder(root) {
+  if (!window.temml) return;
+  root.querySelectorAll('.math[data-tex]').forEach(el => {
+    const ml = texToMathml(el.getAttribute('data-tex'), el.classList.contains('math-display'));
+    if (ml) el.innerHTML = sanitizeHtml(ml);
+    else {
+      const code = document.createElement('code');
+      code.textContent = el.textContent;
+      el.replaceChildren(code);
+    }
+    el.removeAttribute('data-tex');
+  });
+}
+
+// Pour un export : attend Temml s'il reste des formules en source. Échec (CDN
+// injoignable) : elles y restent, l'export n'échoue pas pour ça.
+async function settleMathIn(root) {
+  if (!root.querySelector('.math[data-tex]')) return;
+  try { await ensureTemml(); } catch (e) { return; }
+  renderMathUnder(root);
+}
+
+// Texte de renderUserMd : la formule est rendue depuis sa source d'origine.
+function mathDecode(s) {
+  return _mathSourceEscaped ? s.replace(/&lt;/g, '<').replace(/&amp;/g, '&') : s;
+}
+
+function mathMarkedToken(type, hit) {
+  if (!hit) return undefined;
+  return { type: type, raw: hit.raw, tex: hit.tex, display: hit.display, source: hit.raw.trim() };
+}
+
+const MATH_MARKED_EXTENSIONS = [
+  {
+    name: 'mathBlock', level: 'block',
+    start(src) {
+      const m = /(?:^|\n) {0,3}(?:\$\$|\\\[)/.exec(src);
+      return m ? m.index + (m[0][0] === '\n' ? 1 : 0) : undefined;
+    },
+    tokenizer(src) { return mathMarkedToken('mathBlock', matchMathBlock(src)); },
+    renderer(t) { return '<p>' + mathHtml(mathDecode(t.tex), true, mathDecode(t.source)) + '</p>\n'; },
+  },
+  {
+    name: 'mathInline', level: 'inline',
+    start(src) { const i = src.search(/\$|\\[([]/); return i < 0 ? undefined : i; },
+    tokenizer(src, tokens) {
+      const last = tokens && tokens[tokens.length - 1];
+      return mathMarkedToken('mathInline', matchMathInline(src, last ? String(last.raw).slice(-1) : ''));
+    },
+    renderer(t) { return mathHtml(mathDecode(t.tex), t.display, mathDecode(t.source)); },
+  },
+];
+if (window.marked) marked.use({ extensions: MATH_MARKED_EXTENSIONS });
+
 // ── Rendu markdown / coloration ─────────────────────────────────────────────
 // Résout les [conv_ref:ID] / [conv_ref:ID|Titre] (REFS_DOCTRINE, tools.js)
 // en lien — HTML inline porteur d'infobulle depuis le lot AI — AVANT
@@ -624,7 +744,9 @@ function renderMd(text, opts) {
 function renderUserMd(text) {
   if (!window.marked) return escHtml(text).replace(/\n/g, '<br>');
   const safe = text.replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  return sanitizeHtml(marked.parse(safe, { breaks: true }));
+  _mathSourceEscaped = true;   // tout est synchrone : pas de rendu concurrent
+  try { return sanitizeHtml(marked.parse(safe, { breaks: true })); }
+  finally { _mathSourceEscaped = false; }
 }
 function highlightUnder(el) { if (highlightEnabled && window.Prism) Prism.highlightAllUnder(el); }
 
@@ -2669,7 +2791,7 @@ function onToggleUserClamp(btn) {
 // savoir laquelle est la vraie. On retire donc le bouton ici ET on ferme
 // enterEditMode (les deux voies ensemble — fermer la seule affordance visible
 // laisserait passer un appel direct, et le clavier).
-function buildMsg(role, content, model, reasoning, ts, server, truncated, attachments, agentResult, quotes) {
+function buildMsg(role, content, model, reasoning, ts, server, truncated, attachments, agentResult, quotes, metrics) {
   const wrap = document.createElement('div');
   wrap.className = 'msg ' + role;
   if (role === 'user') {
@@ -2698,7 +2820,8 @@ function buildMsg(role, content, model, reasoning, ts, server, truncated, attach
     wrap.innerHTML =
       assistantHead(model, reasoning, ts, server) +
       `<div class="body">${renderMd(content)}</div>` +
-      (truncated ? truncatedBannerHtml() : '');
+      (truncated ? truncatedBannerHtml() : '') +
+      metricsLineHtml(metrics);
     const bodyEl = wrap.querySelector('.body');
     if (bodyEl) bodyEl.dataset.raw = content;
     // Message déjà finalisé (reload) : les boutons copier/download sont opérationnels immédiatement.
@@ -3190,7 +3313,7 @@ function renderThread(msgs) {
     // Bulle user : afficher le littéral tapé (displayText) si présent — slash-
     // commande skill, où content embarque le corps de la skill injectée (invisible à l'UI).
     const shown = (m.role === 'user' && m.displayText != null) ? m.displayText : m.content;
-    const wrap = buildMsg(m.role, shown, m.model, m.reasoning, m.ts, m.server, m.truncated, m.attachments, m.agentResult, m.quotes);
+    const wrap = buildMsg(m.role, shown, m.model, m.reasoning, m.ts, m.server, m.truncated, m.attachments, m.agentResult, m.quotes, m.metrics);
     if (m.role === 'assistant') {
       for (const a of pendingAcks) placeToolAck(wrap, a, false);
     } else {
@@ -3214,6 +3337,7 @@ function renderThread(msgs) {
   for (const a of pendingAcks) thread.appendChild(buildToolAck(a));
   if (highlightEnabled && window.Prism) Prism.highlightAll();
   renderMemoryPassLine();   // memory-auto.js — avant d'aller au fond, qu'elle déplace
+  renderRecapLine();        // même raison
   scrollBottom(true);   // ouverture/rechargement de conversation : toujours au fond
   stickToBottomWhileSettling();   // ... et y RESTER le temps que la hauteur se fixe
   syncConvDownloadBtn();
@@ -3267,6 +3391,7 @@ function syncLastAssistantActions() {
   }
   syncAgentBusyAffordances();
   syncBranchSelectors();   // branches.js
+  syncComposerSuggestion();   // la suggestion suit la dernière réponse du fil
   syncAsideBusy();         // aside.js
 }
 
@@ -3338,6 +3463,7 @@ function appendUserMessage(text, ts, attachments, agentResult, quotes) {
   const el = buildMsg('user', text, undefined, undefined, ts, undefined, undefined, attachments, agentResult, quotes);
   $('thread').appendChild(el);
   $('memory-pass').hidden = true;   // la passe d'avant ce message n'est plus la dernière nouvelle
+  $('recap-line').hidden = true;    // on a repris
   highlightUnder(el);
   // Bulle envoyée gardée en haut : une bulle user qui arrive PENDANT ce tour
   // (interjection, compte rendu d'agent) ne fait pas sauter la vue — sinon
@@ -3611,10 +3737,17 @@ function revealMsgTimestamp(wrap, ts) {
   if (sepEl) sepEl.removeAttribute('hidden');
 }
 
+// Mesures de la réponse, en petit sous le texte ; détail en infobulle.
+function metricsLineHtml(metrics) {
+  const line = formatMetricsLine(metrics);
+  if (!line) return '';
+  return `<div class="msg-metrics"><span${tipAttrs(formatMetricsDetail(metrics), { text: line })}>${escHtml(line)}</span></div>`;
+}
+
 // truncated (optionnel, feature C) : pose/retire le bandeau .msg-truncated
 // après .body. Les appelants qui ne tronquent jamais (onToolTour,
 // onError) omettent l'argument — équivaut à false, pas de bandeau.
-function finalizeAssistant(wrap, full, truncated) {
+function finalizeAssistant(wrap, full, truncated, metrics) {
   cancelStreamRender();
   cancelReasoningRender();
   stopWaiter();
@@ -3641,6 +3774,9 @@ function finalizeAssistant(wrap, full, truncated) {
   } else if (!truncated && existingBanner) {
     existingBanner.remove();
   }
+  const oldMetrics = wrap.querySelector(':scope > .msg-metrics');
+  if (oldMetrics) oldMetrics.remove();
+  wrap.insertAdjacentHTML('beforeend', metricsLineHtml(metrics));
   syncConvDownloadBtn();
   syncLastAssistantActions();
   reindexThreadDom();   // l'entrée assistant vient d'être poussée (cf. call-sites main.js)
@@ -4909,7 +5045,7 @@ function syncConfigured() {
 
   if (configured) {
     wrap.classList.remove('disabled');
-    ta.placeholder = COMPOSER_IDLE_PLACEHOLDER;
+    if (!sending) syncComposerSuggestion();
     ta.disabled = false;
     send.disabled = false;   // pendant un stream le bouton sert de « stop » : jamais désactivé
   } else {
@@ -5114,7 +5250,74 @@ function setComposerStreaming(on, phase, variant, goal) {
   // Mode file (lot Q) : le placeholder annonce la mise en file pendant la
   // génération — l'affordance principale du mécanisme, avec le rail de puces.
   const ta = $('composer-text');
-  if (ta) ta.placeholder = on ? composerBusyPlaceholder(phase, variant, goal) : COMPOSER_IDLE_PLACEHOLDER;
+  if (!ta) return;
+  if (on) {
+    ta.placeholder = composerBusyPlaceholder(phase, variant, goal);
+    ta.classList.remove('has-suggestion');
+  } else syncComposerSuggestion();
+}
+
+// ── Récapitulatif au retour ─────────────────────────────────────────────────
+// Ligne au bas du fil d'une conversation laissée depuis plus d'un jour : la
+// phrase d'état de son résumé, et le résumé au clic. Cf. docs/recap.md.
+function renderRecapLine() {
+  const el = $('recap-line');
+  if (!el || !el.classList) return;
+  const conv = currentConvId ? loadConversation(currentConvId) : null;
+  const r = conv && isRootConversation(conv) && !isGenerating(currentConvId)
+    ? recapFor(currentThread, getSummaryEntry(currentConvId), Date.now()) : null;
+  const wasAtBottom = isAtBottom();
+  const wasHidden = el.hidden;
+  if (!r) { el.hidden = true; return; }
+  // Repliée à chaque ouverture de conversation, pas à une mise à jour en place.
+  if (el.dataset.conv !== currentConvId) { el.open = false; el.dataset.conv = currentConvId; }
+  $('recap-state').textContent = r.state;
+  $('recap-summary').textContent = r.summary;
+  el.hidden = false;
+  if (wasHidden && wasAtBottom) scrollBottom(true);
+}
+
+// Résumé écrit, désactivé ou rétabli : appelé au point d'écriture (storage.js).
+function onSummaryChanged(convId) {
+  if (convId === currentConvId) renderRecapLine();
+}
+
+// ── Prochain message suggéré ────────────────────────────────────────────────
+// Le texte grisé du composer EST la suggestion : il s'efface à la frappe et
+// revient quand on vide le champ, sans état à tenir. Tabulation dans le champ
+// vide le recopie ; l'envoi reste un geste de l'utilisateur.
+function composerSuggestion() {
+  if (sending || !configured || _convReadonly || !currentConvId || !loadSettings().suggestNext) return '';
+  const conv = loadConversation(currentConvId);
+  return conv ? suggestionFor(currentThread, conv.suggestion) : '';
+}
+
+// Texte grisé sans suggestion : celui de la page de l'Espace, ou l'ordinaire.
+function composerIdlePlaceholder() {
+  const space = homeMode() === 'page' ? getSpace(activeSpaceId) : null;
+  return space ? 'Nouvelle conversation dans ' + (space.name || 'cet espace') : COMPOSER_IDLE_PLACEHOLDER;
+}
+
+// Point d'écriture unique du texte grisé d'un composer au repos.
+function syncComposerSuggestion() {
+  const ta = $('composer-text');
+  if (!ta || sending || !configured) return;
+  const text = composerSuggestion();
+  const shown = text || composerIdlePlaceholder();
+  if (ta.placeholder === shown) return;
+  ta.placeholder = shown;
+  ta.classList.toggle('has-suggestion', !!text);
+  if (!ta.value) autoGrow(ta);   // une suggestion peut tenir sur plusieurs lignes
+}
+
+function acceptComposerSuggestion() {
+  const ta = $('composer-text');
+  const text = composerSuggestion();
+  if (!text || ta.value) return false;
+  ta.value = text;
+  ta.setSelectionRange(text.length, text.length);
+  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  return true;
 }
 
 // Rafraîchit le SEUL placeholder, sans retoucher au bouton ni au reste de
@@ -5302,6 +5505,12 @@ function onComposerKey(e) {
     if (e.key === 'Escape')    { e.preventDefault(); e.stopPropagation(); hideSkillAutocomplete(_composerAc); return; }
     if (e.key === 'Tab')       { e.preventDefault(); acceptSkillAcSelection(_composerAc); return; }
     if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); acceptSkillAcSelection(_composerAc); return; }
+  }
+  // Tabulation reprend la suggestion affichée ; sans suggestion, ou champ
+  // rempli, elle garde son rôle de navigation. Maj+Tabulation toujours.
+  if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey && acceptComposerSuggestion()) {
+    e.preventDefault();
+    return;
   }
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
@@ -7904,7 +8113,12 @@ function contextExplainFor(source, libraryForm, skillsContextForm, userPromptFor
 // PAS de polling — appelée seulement aux points de l'audit (send, switch conv,
 // save settings, switch Space).
 function effectiveContextManifest() {
-  return _lastContextManifest || computeContextManifestNow();
+  if (_lastContextManifest) return _lastContextManifest;
+  // Pas d'envoi depuis l'ouverture : le décompte réel gardé sur la dernière
+  // réponse calibre la simulation, s'il la décrit encore.
+  const sim = computeContextManifestNow();
+  const kept = keptUsageFor(currentThread, sim, activeModel());
+  return kept ? scaleManifestToUsage(sim, kept) : sim;
 }
 
 // Les outils, skills servies et consignes d'un serveur MCP viennent de changer
@@ -8344,7 +8558,7 @@ function renderContextInspector() {
   if (hint) {
     if (_lastContextManifest && _lastContextManifestMidTurn) {
       hint.textContent = 'Échange en cours (outils) — total provisoire, va encore évoluer.';
-    } else if (_lastContextManifest && m.real) {
+    } else if (m.real) {
       hint.textContent = 'Dernier envoi réel — tokens rapportés par l\'API.';
     } else if (_lastContextManifest) {
       hint.textContent = 'Dernier envoi réel — estimation (pas d\'info backend).';
@@ -8603,7 +8817,7 @@ async function restoreSummaryItem(id) {
   if (s && loadConversation(id)) {   // supprimée pendant la génération : ne pas ressusciter l'entrée
     saveSummary(id, {
       title: conv.title, timestamp: conv.timestamp,
-      summary: s.summary, keywords: s.keywords, messageCount: conv.messages.length,
+      summary: s.summary, keywords: s.keywords, state: s.state, messageCount: conv.messages.length,
     });
   } else if (s) {
     return;   // conversation disparue entre-temps : rien à afficher ni à sauvegarder

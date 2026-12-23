@@ -132,6 +132,7 @@ function syncSettingsForm() {
   syncSettingsReasoningLabel();
   $('set-intent-tracing').checked = !!s.intentTracing;
   $('set-tool-steps').checked = s.toolSteps !== false;
+  $('set-suggest-next').checked = !!s.suggestNext;
   $('set-early-title').checked = !!s.earlyTitle;
   $('set-did-you-know').checked = !!s.didYouKnow;
   $('set-retitle-after-reply').checked = effectiveRetitleAfterReply(s);
@@ -215,6 +216,7 @@ const SETTING_TOGGLES = {
   'set-intent-tracing': { key: 'intentTracing', after: afterContextSettingChange },
   'set-library-manifest': { key: 'libraryManifestInContext', after: afterContextSettingChange },
   'set-tool-steps': { key: 'toolSteps' },
+  'set-suggest-next': { key: 'suggestNext', after: syncComposerSuggestion },
   'set-describe-files': { key: 'describeFiles' },
   'set-did-you-know': { key: 'didYouKnow' },
   'set-export-interactive': { key: 'exportInteractive' },

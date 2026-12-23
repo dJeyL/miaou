@@ -5514,6 +5514,260 @@ function usageDerived(usage) {
   return { inTokens, outTokens, cachedTokens, cachedRatio };
 }
 
+// ── Formules LaTeX : reconnaissance (pur) ───────────────────────────────────
+// Quatre écritures : `$…$` et `\(…\)` dans la ligne, `$$…$$` et `\[…\]` à
+// part. Le `$` est aussi une monnaie, un préfixe de variable shell et un
+// caractère ordinaire : dans le doute, ce n'est PAS une formule — une formule
+// restée en source se lit encore, un prix avalé non. Cf. docs/rendering.md.
+
+// Contenu qui se lit comme de la prose : ni commande, ni indice, ni signe égal,
+// mais un mot. « $20 (environ 18$ », « \[note\] ».
+function looksLikeProse(tex) {
+  if (/\\[a-zA-Z]|[\\^_={}]/.test(tex)) return false;
+  return /[a-zà-ÿ]{4,}/i.test(tex) || /\s[a-zà-ÿ]{2,}/.test(tex);
+}
+
+const MATH_BLOCK_RE = /^ {0,3}(?:\$\$((?:(?!\n[ \t]*\n|\$\$)[\s\S])+)\$\$|\\\[((?:(?!\n[ \t]*\n|\\\])[\s\S])+)\\\])[ \t]*(?:\n+|$)/;
+const MATH_DISPLAY_INLINE_RE = /^(?:\$\$((?:(?!\n[ \t]*\n|\$\$)[\s\S])+)\$\$|\\\[((?:(?!\n[ \t]*\n|\\\])[\s\S])+)\\\])/;
+const MATH_PAREN_RE = /^\\\(((?:(?!\n[ \t]*\n|\\\))[\s\S])+)\\\)/;
+const MATH_DOLLAR_RE = /^\$(?![\s$])((?:\\[^\n]|[^\\$\n])*?(?:\\[^\n]|[^\\$\s]))\$(?![\w$])/;
+
+function _mathToken(m, display) {
+  const tex = String(m[1] != null ? m[1] : m[2]).trim();
+  // `\[1\]` : crochets échappés d'un renvoi, pas une équation.
+  if (!tex || looksLikeProse(tex) || (display && /^[\d\s,;–-]+$/.test(tex))) return null;
+  return { raw: m[0], tex: tex, display: display };
+}
+
+function matchMathBlock(src) {
+  const m = MATH_BLOCK_RE.exec(src);
+  return m ? _mathToken(m, true) : null;
+}
+
+// `prev` : caractère qui précède dans la ligne ('' au début). Un `$` collé à un
+// mot ou à un nombre le suit (« 5$ », « US$ ») : il n'ouvre rien.
+function matchMathInline(src, prev) {
+  let m = MATH_DISPLAY_INLINE_RE.exec(src);
+  if (m) return _mathToken(m, true);
+  m = MATH_PAREN_RE.exec(src);
+  if (m) return _mathToken(m, false);
+  if (/[\w$\u00c0-\u024f]/.test(prev || '')) return null;
+  m = MATH_DOLLAR_RE.exec(src);
+  return m ? _mathToken(m, false) : null;
+}
+
+// ── Récapitulatif au retour (pur) ───────────────────────────────────────────
+// Absence à partir de laquelle rouvrir une conversation rappelle où on en était.
+const RECAP_AFTER_MS = 24 * 3600 * 1000;
+const RECAP_STATE_MAX = 260;
+
+// Phrase rendue par le modèle, en texte simple. Trop longue pour une phrase :
+// rien, plutôt qu'une coupe au milieu.
+function normalizeSummaryState(raw) {
+  const t = typeof raw === 'string' ? raw.replace(/[`*]+/g, '').replace(/\s+/g, ' ').trim() : '';
+  return t.length > RECAP_STATE_MAX ? '' : t;
+}
+
+// Récapitulatif à montrer pour ce fil, ou null. `entry` : résumé de la
+// conversation. Il doit décrire le fil ENTIER (`messageCount`) : un résumé en
+// retard annoncerait un état dépassé.
+function recapFor(thread, entry, now) {
+  const list = thread || [];
+  if (!entry || entry.suppressed || !entry.state || !entry.summary || entry.messageCount !== list.length) return null;
+  const last = list.reduce((acc, m) => Math.max(acc, (m && m.ts) || 0), 0);
+  if (!last || now - last < RECAP_AFTER_MS) return null;
+  return { state: entry.state, summary: entry.summary };
+}
+
+// ── Prochain message suggéré (pur) ──────────────────────────────────────────
+// Bornes de ce qui part au modèle : la fin de l'échange suffit à deviner la
+// suite, et l'appel se répète à chaque réponse.
+const SUGGEST_MESSAGES = 6;
+const SUGGEST_MSG_HEAD = 500;
+const SUGGEST_MSG_TAIL = 1500;    // la fin compte plus : c'est là que l'assistant propose
+const SUGGEST_MAX_CHARS = 160;
+
+// Fin de conversation, en texte. Le littéral d'une bulle user prime sur son
+// `content`, qui embarque le corps d'une skill. Rien d'avant une compaction.
+function suggestionTranscript(thread) {
+  const list = thread || [];
+  const cut = list.reduce((acc, m, i) => (isCompactionEntry(m) ? i : acc), -1);
+  return list.slice(cut + 1)
+    .filter(m => m && (m.role === 'user' || m.role === 'assistant') && !m.agentResult)
+    .map(m => ({ role: m.role, text: String((m.displayText != null ? m.displayText : m.content) || '').trim() }))
+    .filter(m => m.text)
+    .slice(-SUGGEST_MESSAGES)
+    .map(m => {
+      const t = m.text.length <= SUGGEST_MSG_HEAD + SUGGEST_MSG_TAIL ? m.text
+        : m.text.slice(0, SUGGEST_MSG_HEAD) + '\n[…]\n' + m.text.slice(-SUGGEST_MSG_TAIL);
+      return (m.role === 'user' ? 'Utilisateur : ' : 'Assistant : ') + t;
+    }).join('\n\n');
+}
+
+// Sortie du modèle → message proposable, ou ''. Le modèle ÉTIQUETTE la
+// situation, le code décide : sans l'étiquette, il répondait à la place de
+// l'utilisateur aux questions de l'assistant, en inventant son budget ou son
+// interlocuteur (mesuré sur cinq modèles). Une sortie sans « SUITE » est
+// refusée, y compris quand un message la suit.
+function parseSuggestion(raw) {
+  let t = String(raw || '');
+  const thinkEnd = t.toLowerCase().lastIndexOf('</think>');
+  if (thinkEnd !== -1) t = t.slice(thinkEnd + '</think>'.length);
+  const lines = t.split('\n').map(l => l.trim()).filter(Boolean);
+  const tag = /^[*_`#\s]*SUITE\b[*_`]*\s*[:\-–—]?\s*(.*)$/.exec(lines[0] || '');
+  if (!tag) return '';
+  const text = (tag[1] || lines[1] || '').replace(/^["'«“\s]+|["'»”\s]+$/g, '').replace(/\s+/g, ' ');
+  // Trop long pour tenir dans le champ : ce n'est plus une suggestion.
+  // Une commande (`/compact`) ne se propose pas : elle agirait à l'envoi.
+  return text.length < 2 || text.length > SUGGEST_MAX_CHARS || text[0] === '/' ? '' : text;
+}
+
+// Suggestion à montrer pour ce fil, ou ''. Rattachée à la réponse par son
+// horodatage : un message envoyé, une branche ou une compaction la périment
+// sans qu'il faille l'effacer.
+function suggestionFor(thread, suggestion) {
+  const last = (thread || [])[(thread || []).length - 1];
+  if (!last || last.role !== 'assistant' || !last.ts || !suggestion || suggestion.ts !== last.ts) return '';
+  return typeof suggestion.text === 'string' ? suggestion.text : '';
+}
+
+// ── Mesures par réponse (pur) ───────────────────────────────────────────────
+// Un échange enchaîne un appel au modèle par tour d'outils. Durée et coût se
+// cumulent ; le débit ne porte que sur les phases de GÉNÉRATION (du premier au
+// dernier delta utile), sinon l'attente et les outils l'écraseraient. Cf.
+// docs/response-metrics.md.
+
+// Phase de génération plus courte que ça : le serveur a rendu sa réponse d'un
+// bloc (petit texte, appel d'outil livré entier). Le rapport n'y mesure rien.
+const METRICS_MIN_GEN_MS = 250;
+
+// Replie un appel (`timing` de streamCompletion, `usage` du serveur ou null)
+// dans le cumul de l'échange. `acc` null : premier appel.
+function foldCallTiming(acc, timing, usage) {
+  const a = acc ? Object.assign({}, acc)
+    : { calls: 0, modelMs: 0, ttft: null, genMs: 0, genTok: 0, out: 0, outKnown: true, cost: 0, costKnown: true };
+  const t = timing || {};
+  const u = usageDerived(usage);
+  a.calls++;
+  a.modelMs += Math.max(0, (t.end || 0) - (t.start || 0));
+  if (a.calls === 1 && t.first) a.ttft = Math.max(0, t.first - t.start);
+  if (u.outTokens == null) a.outKnown = false;
+  else {
+    a.out += u.outTokens;
+    // Raisonnement compté par le serveur mais jamais streamé : ses tokens ont
+    // été générés AVANT le premier delta, hors de la phase mesurée.
+    const details = usage.completion_tokens_details || {};
+    const hidden = t.sawReasoning ? 0 : (Number(details.reasoning_tokens) || 0);
+    const genMs = (t.last || 0) - (t.first || 0);
+    const tok = u.outTokens - hidden;
+    if (t.first && genMs >= METRICS_MIN_GEN_MS && tok > 0) { a.genMs += genMs; a.genTok += tok; }
+  }
+  if (usage && typeof usage.cost === 'number' && isFinite(usage.cost)) a.cost += usage.cost;
+  else a.costKnown = false;
+  return a;
+}
+
+// Mesures telles que le message les PERSISTE : champs absents plutôt que nuls
+// ou estimés. Un total de tokens ou un coût auquel il manque un appel n'est pas
+// rendu — il se lirait comme un compte exact.
+function responseMetrics(acc, totalMs) {
+  if (!acc) return null;
+  const out = { ms: Math.max(0, Math.round(totalMs || 0)), modelMs: Math.round(acc.modelMs), calls: acc.calls };
+  if (acc.ttft != null) out.ttft = Math.round(acc.ttft);
+  if (acc.genMs) { out.genMs = Math.round(acc.genMs); out.genTok = acc.genTok; }
+  if (acc.outKnown) out.out = acc.out;
+  if (acc.costKnown) out.cost = acc.cost;
+  return out;
+}
+
+// Réponse reprise par « Continuer » : le message garde son identité, ses mesures
+// s'additionnent. Le premier token reste celui de l'appel d'origine.
+function mergeResponseMetrics(prev, next) {
+  if (!prev || !next) return next || null;
+  const out = {
+    ms: prev.ms + next.ms, modelMs: prev.modelMs + next.modelMs, calls: prev.calls + next.calls,
+  };
+  if (prev.ttft != null) out.ttft = prev.ttft;
+  const genMs = (prev.genMs || 0) + (next.genMs || 0);
+  if (genMs) { out.genMs = genMs; out.genTok = (prev.genTok || 0) + (next.genTok || 0); }
+  if (prev.out != null && next.out != null) out.out = prev.out + next.out;
+  if (prev.cost != null && next.cost != null) out.cost = prev.cost + next.cost;
+  return out;
+}
+
+function _frDecimal(n, digits) { return n.toFixed(digits).replace('.', ','); }
+
+function formatMetricDuration(ms) {
+  const s = Math.max(0, ms || 0) / 1000;
+  if (s < 9.95) return _frDecimal(s, 1) + '\u00a0s';
+  const r = Math.round(s);
+  if (r < 60) return r + '\u00a0s';
+  const min = Math.floor(r / 60), h = Math.floor(min / 60);
+  const two = (n) => (n < 10 ? '0' : '') + n;
+  if (!h) return min + '\u00a0min\u00a0' + two(r % 60) + '\u00a0s';
+  return h + '\u00a0h\u00a0' + two(min % 60);
+}
+
+function formatMetricRate(m) {
+  if (!m || !m.genMs || !m.genTok) return '';
+  const r = m.genTok / (m.genMs / 1000);
+  return (r < 9.95 ? _frDecimal(r, 1) : String(Math.round(r))) + '\u00a0tok/s';
+}
+
+// `usage.cost` : en dollars (OpenRouter, mesuré le 2026-12-23).
+function formatMetricCost(cost) {
+  if (!cost) return '0\u00a0$';
+  if (cost < 0.0001) return '<\u00a00,0001\u00a0$';
+  return _frDecimal(cost, cost < 0.01 ? 4 : cost < 1 ? 3 : 2) + '\u00a0$';
+}
+
+// Ligne visible sous la réponse.
+function formatMetricsLine(m) {
+  if (!m || m.ms == null) return '';
+  return [formatMetricDuration(m.ms), formatMetricRate(m)].filter(Boolean).join(' · ');
+}
+
+// Détail, une mesure par ligne (l'infobulle garde les sauts de ligne).
+function formatMetricsDetail(m) {
+  if (!m || m.ms == null) return '';
+  const sp = (n) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, '\u00a0');
+  const lines = ['Durée\u00a0: ' + formatMetricDuration(m.ms)];
+  const rest = m.ms - (m.modelMs || 0);
+  if (m.calls > 1 && rest >= 100) {
+    lines.push('dont modèle ' + formatMetricDuration(m.modelMs) + ', outils et attentes ' + formatMetricDuration(rest));
+  }
+  if (m.ttft != null) lines.push('Premier token\u00a0: ' + formatMetricDuration(m.ttft));
+  if (formatMetricRate(m)) lines.push('Débit pendant la génération\u00a0: ' + formatMetricRate(m));
+  if (m.out != null) lines.push('Tokens générés\u00a0: ' + sp(m.out));
+  if (m.calls > 1) lines.push('Appels au modèle\u00a0: ' + m.calls);
+  if (m.cost != null) lines.push('Coût\u00a0: ' + formatMetricCost(m.cost));
+  return lines.join('\n');
+}
+
+// ── Décompte réel conservé (pur) ────────────────────────────────────────────
+// Le décompte rapporté par le serveur est gardé sur la réponse qu'il décrit :
+// `ctx: { in, base }`. `base` = poids ESTIMÉ du même contexte au même moment,
+// sans ce qui change à chaque tour (date, résumés, restaurations). Au retour,
+// le compte ne vaut que si ce poids est resté le même : outils, souvenirs ou
+// fil modifiés entre-temps → estimation, comme avant.
+const CTX_VOLATILE_SOURCES = ['context_date_model', 'summaries', 'local_restores'];
+
+function contextBaseChars(manifest) {
+  return ((manifest && manifest.entries) || []).reduce(
+    (a, e) => (CTX_VOLATILE_SOURCES.includes(e.source) ? a : a + (e.chars || 0)), 0);
+}
+
+// Usage réel applicable au manifeste simulé, ou null. Seule la DERNIÈRE entrée
+// du fil fait foi : un message envoyé, une compaction ou un aparté versé après
+// la réponse rendent son décompte caduc. Rien sur le cache : sa part ne décrit
+// que l'envoi passé.
+function keptUsageFor(thread, manifest, model) {
+  const last = (thread || [])[(thread || []).length - 1];
+  if (!last || last.role !== 'assistant' || !last.ctx || last.model !== model) return null;
+  if (!(last.ctx.in > 0) || last.ctx.base !== contextBaseChars(manifest)) return null;
+  return { prompt_tokens: last.ctx.in };
+}
+
 // ── Moteur d'extraits de recherche (pur) ────────────────────────────────────
 // Socle commun à TOUT ce qui doit montrer « où ça matche » : extraits d'aide
 // (about_search), cartes de la sidebar, lignes de la palette, résultats de

@@ -248,6 +248,10 @@ const rowBefore = await page.evaluate(() => {
   return r ? { state: r.dataset.state, text: r.textContent } : null;
 });
 check('fiche : rangée bench « à approuver »', !!rowBefore && rowBefore.state === 'pending');
+// Les toasts du scénario (proxy, skill à approuver) sont déjà contrôlés plus haut ;
+// selon leur minuterie, ils recouvraient encore le bouton (environ un rejeu sur trois).
+await page.evaluate(() => document.querySelectorAll('#toasts .toast-x').forEach(b => b.click()));
+await page.waitForFunction(() => !document.querySelector('#toasts .toast'));
 await page.click('.mcp-skill-row[data-skill="bench"] .mcp-skill-read');
 await page.waitForSelector('#settings.show #set-page-mcp-skill:not([hidden])');
 await page.waitForFunction(() => /conforme|échec|impossible/.test(

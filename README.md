@@ -6,7 +6,7 @@ Client de chat web minimaliste pour dialoguer avec un LLM via une API
 compatible OpenAI (URL et clef configurables). La sortie est un **fichier HTML
 unique** (`dist/miaou.html`) : pas de serveur applicatif, pas de bundler,
 aucune dépendance hors CDN (marked.js, Prism, Google Fonts, et — chargés à la
-demande seulement — Mermaid pour les diagrammes, QuickJS-WASM pour le calcul
+demande seulement — Mermaid pour les diagrammes, Temml pour les formules, QuickJS-WASM pour le calcul
 sandboxé, fflate pour les archives zip et les documents Office, pdf.js
 pour les PDF, SheetJS pour les classeurs Excel et mammoth pour les documents
 Word). On l'ouvre dans
@@ -64,6 +64,8 @@ Figtree/Fira Code).
   plutôt que de comprimer ses colonnes — réglable, et respecté à l'export HTML.
 - Encadrés à la GitHub (`> [!NOTE]`, `[!TIP]`, `[!IMPORTANT]`, `[!WARNING]`,
   `[!CAUTION]`), dans le fil comme à l'export.
+- **Formules LaTeX** (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`), dans le fil comme dans les exports
+  HTML — cf. [docs/rendering.md](docs/rendering.md).
 - **Diagrammes Mermaid** rendus en place, avec bascule diagramme ↔ source,
   lightbox pan/zoom et export SVG/PNG — cf. [docs/rendering.md](docs/rendering.md).
 - **Aperçu des blocs HTML et SVG** dans une iframe isolée, sur clic explicite —
@@ -119,6 +121,10 @@ Figtree/Fira Code).
   « comment je joins un fichier ? » ou « c'est quoi les Espaces ? ».
 - **Aparté** : `/btw` pose une question à côté de la conversation, même pendant
   une réponse, sans rien ajouter au fil — cf. [docs/aside.md](docs/aside.md).
+- **« Où on en était »** : une phrase au bas du fil en rouvrant une conversation laissée
+  depuis plus d'un jour — cf. [docs/recap.md](docs/recap.md).
+- **Prochain message suggéré** en gris dans la zone de saisie, repris par Tabulation —
+  éteint par défaut, cf. [docs/next-message.md](docs/next-message.md).
 - **Annotations** : sélectionner des passages d'une réponse, les commenter, et tout envoyer avec
   le message suivant — cf. [docs/annotations.md](docs/annotations.md).
 - **Volet à côté du fil** : contexte envoyé au modèle, fichiers de l'Espace, aparté ou
@@ -132,6 +138,9 @@ Figtree/Fira Code).
   d'occupation, rapportée à la fenêtre du modèle lue sur le serveur quand il
   la déclare, ou réellement servie quand c'est un Ollama — cf. [docs/context-inspector.md](docs/context-inspector.md) et
   [docs/model-props.md](docs/model-props.md).
+- **Durée et débit sous chaque réponse**, avec le détail en infobulle (premier
+  token, tokens, coût si le serveur le donne) — cf.
+  [docs/response-metrics.md](docs/response-metrics.md).
 - **Statistiques d'usage** : tokens consommés (entrée, cache, sortie) et
   nombre de requêtes, par serveur, modèle et période, en tableau et en graphe
   dans le temps, tous appels au modèle confondus — cf. [docs/usage-stats.md](docs/usage-stats.md).

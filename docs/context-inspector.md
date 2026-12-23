@@ -554,9 +554,11 @@ même valeur sans recalcul.
   reste toujours l'estimé pur (rejoue le thread), le scaling est une passe
   optionnelle appliquée après, jamais fusionnée dedans (elle est aussi appelée
   sans usage disponible). `computeContextManifestNow()` (simulation à froid)
-  reste inchangée : `apiUsage` toujours `null`, jamais calibrée (arbitrage confirmé). Aucun
+  reste inchangée : `apiUsage` toujours `null`. C'est `effectiveContextManifest` qui la
+  calibre quand la dernière réponse du fil porte un décompte réel encore valable
+  (`keptUsageFor`, cf. `docs/response-metrics.md`). Aucun
   reset explicite de l'usage n'est nécessaire au switch de conv : `_lastContextManifest
-  = null` (déjà fait) suffit à retomber sur la simulation estimée.
+  = null` (déjà fait) suffit à retomber sur la simulation.
 - **Pilule** (`syncContextCounter`, ui.js) : `≈` retiré si `m.real`, gardé
   sinon. Occupation/`%`/classes warn-over inchangées (déjà calculées sur
   `m.totalTokens`, réel ou estimé indifféremment). Rafraîchit aussi le drawer

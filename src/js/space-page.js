@@ -36,11 +36,9 @@ function syncHome(force) {
   const line = $('space-open');
   if (line) line.classList.toggle('active', mode === 'page');
   if (mode !== 'calm') $('home-tip').textContent = '';
-  const ta = $('composer-text');
-  if (ta) {
-    const space = getSpace(activeSpaceId);
-    ta.placeholder = mode === 'page' && space ? 'Nouvelle conversation dans ' + (space.name || 'cet espace') : 'Message…';
-  }
+  syncComposerSuggestion();   // texte grisé du composer, propre à la page de l'Espace
+  // L'accueil ne passe pas par renderThread : les lignes au bas du fil quitté y resteraient.
+  if (mode) { $('recap-line').hidden = true; $('memory-pass').hidden = true; }
   if (mode !== 'page') endMemoryVisit();   // memory-auto.js
   if (changed || force) {
     syncDock();

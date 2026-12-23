@@ -226,6 +226,15 @@ if (window.requestAnimationFrame) {
         </div>
         <div id="memory-pass-rows"></div>
       </section>
+      <!-- Où on en était, au retour après plus d'un jour (renderRecapLine, ui.js). -->
+      <details class="recap-line" id="recap-line" hidden>
+        <summary>
+          <span class="recap-label">Où on en était</span>
+          <span class="recap-state" id="recap-state"></span>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"/></svg>
+        </summary>
+        <p id="recap-summary"></p>
+      </details>
       <!-- Espace vide sous le fil : garde la bulle envoyée en haut de l'écran
            (réglage « Garder le message envoyé en haut »). Hauteur posée en JS
            par syncThreadTailSpace (ui.js), nulle hors de ce réglage. -->
@@ -840,6 +849,17 @@ if (window.requestAnimationFrame) {
             </div>
             <label class="toggle">
               <input type="checkbox" id="set-mcpselector" aria-labelledby="set-mcpselector-label">
+              <span class="track"></span>
+              <span class="thumb"></span>
+            </label>
+          </div>
+          <div class="set-row check-row">
+            <div class="label-col">
+              <label id="set-suggest-next-label">Suggérer le prochain message</label>
+              <span class="hint">En gris dans la zone de saisie vide, Tabulation le reprend. Une courte requête au modèle par réponse.</span>
+            </div>
+            <label class="toggle">
+              <input type="checkbox" id="set-suggest-next" aria-labelledby="set-suggest-next-label">
               <span class="track"></span>
               <span class="thumb"></span>
             </label>

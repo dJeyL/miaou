@@ -551,8 +551,53 @@ retouche de `chat.css` sur `.callout` est à reporter à la main.
 **Doctrine** : quelques phrases en fin de `CODEBLOCK_DOCTRINE` (v7). La liste des
 types y est rédigée en prose ; elle doit suivre `CALLOUT_TITLES`.
 
+## Formules LaTeX
+
+`$…$`, `\(…\)` (dans la ligne), `$$…$$`, `\[…\]` (à part). Reconnues par deux
+extensions `marked` (`MATH_MARKED_EXTENSIONS`, ui.js) posées sur l'instance
+commune : fil, bulle utilisateur, streaming, export HTML et conversion `.md` en
+héritent. Une passe sur le texte avant `marked` devrait refaire l'analyse des
+blocs et des extraits de code ; une extension ne voit jamais l'intérieur d'un
+code.
+
+**Dans le doute, ce n'est pas une formule.** Les purs `matchMathBlock` et
+`matchMathInline` (utils.js) refusent :
+
+- un `$` ouvrant suivi d'une espace, ou collé à ce qui le précède (« 5$ »,
+  « US$ ») ; un `$` fermant précédé d'une espace ou suivi d'un caractère de mot ;
+- un contenu qui se lit comme de la prose (`looksLikeProse`) : un mot, sans
+  commande ni indice ni signe égal. « $20 (environ 18$ », `\[note\]` ;
+- `\[1\]` : des crochets échappés, pas une équation ;
+- une formule que coupe une ligne vide.
+
+Prix de la règle : `$2 sin x$` sans antislash n'est pas rendu.
+
+**Temml, en MathML**, chargé du CDN à la première formule (`ensureTemml`). Pas
+KaTeX : son rendu HTML exige ses fontes et sa feuille, qu'un export autonome
+devrait embarquer. Le MathML est dessiné par le navigateur avec la fonte
+mathématique du système (Cambria Math, STIX Two Math). `trust: false` : ni lien
+ni image depuis une formule, et la sortie repasse par `sanitizeHtml`.
+
+**Le porteur ne change pas.** `<span class="math" data-tex>` montre la source,
+puis reçoit le MathML et perd `data-tex` (`renderMathUnder`) : le rendu par blocs
+du streaming suit ses nœuds par identité. Temml chargé, le MathML sort
+directement du renderer. Formule invalide : sa source, dans un `<code>`. CDN
+injoignable : la source reste en texte, et le rendu suivant retente.
+
+**Bulle utilisateur** : `renderUserMd` échappe `&` et `<` avant `marked` ; la
+formule est rendue depuis sa source d'origine (`mathDecode`).
+
+**Feuille de style** : celle de Temml est lue avec la bibliothèque, pas recopiée
+dans le dépôt. L'export la reprend (`mathCssForExport`) sans sa fonte distante, et
+seulement s'il contient une formule. `MATH_BASE_CSS` porte le peu qui est à nous,
+pour l'écran et l'export à la fois : rien à recopier dans `EXPORT_CSS`.
+
+**Limite** : dans un tableau, un `|` dans une formule coupe la cellule (écrire
+`\vert`).
+
 ## Tests
 
+- QuickJS (`tests/test-math.js`) et `verify-math.mjs` : formules.
 - QuickJS (`tests/test-utils.js`) : `isMermaidLang`, `mermaidThemeFor`,
   `sanitizeMermaidSource`, `isPreviewableLang`, `buildPreviewSrcdoc`,
   `diagramImageName`, `streamBlockKeepCount`, `appendOnlySuffix`,

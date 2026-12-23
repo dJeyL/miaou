@@ -681,6 +681,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   avant d'ajouter un type de message, un émetteur ou un récepteur ; liste
   fermée de types, soft-lock, readonly/heartbeat, doctrine du piège 24, relecture
   sur événement `storage` (`storageEventDecision`).
+- **`docs/next-message.md`** — prochain message suggéré dans le composer : étiquette du
+  modèle et refus par le code (`parseSuggestion`), `suggestion` de la conversation,
+  `syncComposerSuggestion`, Tabulation.
 - **`docs/palettes.md`** — palettes de couleurs : deux axes (luminosité ×
   palette), dérivation HSL des tokens, exceptions hors palette, gratuité à
   l'export, contraste du thème clair (mesuré), échelle de texte `--fs-*`.
@@ -692,11 +695,16 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   manifeste, service worker (`src/pwa/sw.js`), détection de nouvelle version
   (`checkForNewVersion`, `reloadBlockReason`), Réglages › Application, Ctrl+N
   dans l'appli installée, `theme-color` (`syncThemeColor`).
+- **`docs/recap.md`** — « Où on en était » au retour sur une conversation : champ `state` du
+  résumé, `recapFor` et ses conditions, `renderRecapLine`.
 - **`docs/rendering.md`** — blocs de code (Mermaid, diff lisible `parseUnifiedDiff`/
   `buildDiffRowEls` partagé avec carte `local`, inspecteur et export, hauteur bornée),
   débordement des grands tableaux (`--table-bleed`, `wrapWideTables`), rendu
   par blocs pendant le streaming (`renderStreamBlocks`), encadrés `> [!NOTE]`
-  (`splitCalloutQuote`, override `blockquote` de marked).
+  (`splitCalloutQuote`), formules LaTeX (`matchMathInline`, extensions marked, Temml).
+- **`docs/response-metrics.md`** — `metrics` (durée, débit, coût) et `ctx` (décompte réel
+  gardé au retour) d'un message assistant : `noteResponseMeasures`, `foldCallTiming`,
+  `keptUsageFor`, ce qui périme un décompte.
 - **`docs/settings.md`** — modale des Réglages (`settings.js`) : ajouter une page ou un
   réglage, `openSettings`/`openSettingsCategory`, `settingsPageShown`, sous-pages, focus,
   `inert` et Échap ; pourquoi pas un `<dialog>`.

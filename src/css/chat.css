@@ -1235,6 +1235,11 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
 .msg-continue:hover:not(:disabled) { border-color: var(--accent-bd); color: var(--accent); }
 .msg-continue:disabled { opacity: .45; cursor: default; }
 
+/* Mesures de la réponse (durée, débit) : discrètes, détail en infobulle. Seul le
+   texte porte l'infobulle, pas toute la largeur de la colonne. */
+.msg-metrics { margin-top: 6px; font-size: 11px; line-height: 1.4; color: var(--text-3); font-variant-numeric: tabular-nums; }
+.msg-metrics > span { cursor: default; }
+
 /* Message d'erreur de génération (400+ backend, exception réseau, non-convergence).
    Éphémère : jamais persisté ni exporté. Texte brut échappé (peut porter un JSON
    multi-ligne), pas de markdown → white-space: pre-wrap. --err-soft (rouge

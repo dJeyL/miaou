@@ -472,6 +472,10 @@ function applySyncedSettings(keys) {
     applyComposerHint(s.showComposerHint !== false);
     $('set-composer-hint').checked = s.showComposerHint !== false;
   }
+  if (set.has('suggestNext')) {
+    syncComposerSuggestion();
+    $('set-suggest-next').checked = !!s.suggestNext;
+  }
   if (set.has('autoMemory') || set.has('autoMemoryNoticed')) {
     $('set-auto-memory').checked = s.autoMemory !== false;
     if (s.autoMemory === false || s.autoMemoryNoticed) dismissToast('memory-notice');

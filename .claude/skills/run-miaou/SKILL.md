@@ -188,6 +188,16 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   2026-09-25 audit caught two scripts that purged `miaou-api-servers` without
   reloading — the app re-migrated from the build config and probed the real
   backend, while every check stayed green.
+- **A new surface that stays on screen goes into `stub-backend.js` BEFORE the first
+  replay.** A persistent toast, a banner or a modal shown at boot reaches every
+  script, not only its own: it covers buttons (`subtree intercepts pointer
+  events`, then a timeout) and adds itself to whatever is counted. Paid on
+  2026-12-23 with the automatic memory notice: five scripts red with no defect in
+  the app, and nearly the whole set replayed twice, since changing the shared rig
+  invalidates the greens obtained before it. Seed its « already seen » state in
+  `installStubBackend`, with an option for the script whose subject it is
+  (`{ memory: false }`). First check by measurement that it covers nothing a
+  user needs.
 - **`config.jsonc` (if present) gets embedded in `dist/miaou.html`,**
   including local backend URL/model — visible in a screenshot's
   "URL DE L'API" field. Harmless for local dev screenshots, but never
@@ -977,6 +987,16 @@ throwaway `_` copy's `distPath` to the worktree's bundle.
 Corollary for the checklist: a red assertion about an **absence** (does not
 title, does not call, does not write) deserves this treatment before any other,
 since a rig that silently disables the trigger produces exactly that shape.
+
+### A script that prints its results at the end goes mute when it crashes
+
+Several scripts collect their checks and print them after `browser.close()`. An
+exception on the way then loses ALL of them, those already evaluated included, and
+the log shows only the exception. `verify-early-title.mjs` stopped on an off-screen
+`screenshot` clip, not one of its 36 checks was reported, and the red read as a
+cosmetic capture problem « after the checks » (2026-12-23). Before qualifying a
+crash, count the PASS/FAIL lines actually printed: zero means nothing was verified.
+In a new script, print each check as it is evaluated.
 
 ## Re-run the PREVIOUS lot's verify, not only the new one
 

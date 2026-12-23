@@ -24,8 +24,8 @@
 //     neutralise plus rien (valeur héritée, lue comme liste vide), d'où
 //     `seededMcpSentinel()`, qui la compose depuis le config.jsonc local ;
 //   - memory : annonce de la mémoire automatique déjà vue, sans date d'activation :
-//     ni notification persistante sur les boutons, ni appel de plus. Un script qui
-//     écrit lui-même `miaou-settings` y met `autoMemoryNoticed: true` ;
+//     ni notification persistante sur les boutons, ni appel de plus. La marque est
+//     ajoutée aussi aux `miaou-settings` qu'un script écrit lui-même ;
 //   - native : la sonde native d'Ollama sur stub.local répond 404 (« pas un
 //     Ollama »), au lieu de partir sur le réseau (ERR_NAME_NOT_RESOLVED) ;
 //   - serve  : liste de modèles et chat servis sur stub.local — le chat en SSE
@@ -124,8 +124,21 @@ function installStubBackend(o) {
       localStorage.setItem('miaou-mcp-servers', '[]');
       localStorage.setItem('miaou-mcp-seeded', o.mcpSeeded);
     }
-    if (o.memory && localStorage.getItem('miaou-settings') === null) {
-      localStorage.setItem('miaou-settings', JSON.stringify({ autoMemoryNoticed: true }));
+    if (o.memory) {
+      // Un script qui écrit lui-même `miaou-settings`, avant ou après ce module,
+      // reçoit la marque aussi : sans elle, l'annonce recouvrait ses boutons.
+      const noticed = (raw) => {
+        try {
+          const s = JSON.parse(raw);
+          return s && typeof s === 'object' && !('autoMemoryNoticed' in s)
+            ? JSON.stringify(Object.assign(s, { autoMemoryNoticed: true })) : raw;
+        } catch (e) { return raw; }
+      };
+      const setItem = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (k, v) {
+        return setItem.call(this, k, k === 'miaou-settings' ? noticed(v) : v);
+      };
+      localStorage.setItem('miaou-settings', localStorage.getItem('miaou-settings') || '{}');
     }
   } catch (e) { /* storage indisponible : rien à isoler */ }
 
