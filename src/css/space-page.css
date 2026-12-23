@@ -13,7 +13,9 @@
 .chat-col[data-home="calm"] .messages { flex: 1 1 0; }
 .chat-col[data-home="calm"] .welcome-screen { justify-content: flex-end; padding-bottom: 14px; }
 .chat-col[data-home="calm"] .home-tip { display: block; flex: 1.15 1 0; min-height: 0; padding: 26px 24px 20px; }
-.home-tip .welcome-tip { max-width: 56ch; margin: 0 auto; }
+/* Même colonne que la saisie, réglage de largeur compris ; `opacity` est répétée
+   parce que cette règle remplace la transition de .welcome-tip (chat.css). */
+.home-tip .welcome-tip { max-width: var(--col); margin: 0 auto; transition: max-width var(--col-resize) var(--ease), opacity 160ms var(--ease); }
 
 /* ── Page de l'Espace ── */
 .chat-col[data-home="page"] { display: block; overflow-y: auto; scrollbar-gutter: stable both-edges; }

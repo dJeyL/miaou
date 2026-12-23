@@ -208,12 +208,32 @@ function fitWelcomeTipByDroppingLines(tipEl) {
 // RE-RENDU après redimensionnement (aucun fondu : l'astuce était déjà là, la
 // refondre à chaque event de resize la ferait clignoter pendant tout un drag).
 function renderWelcomeTipFitted(hostEl, tip, animate) {
-  _welcomeTipLastRoom.set(hostEl, Math.round(welcomeTipRoomPx(hostEl)));
+  _welcomeTipLastRoom.set(hostEl, welcomeTipRoomKey());
+  watchWelcomeTipRoom();
   renderDidYouKnow(hostEl, tip);
   const posed = $('home-tip').querySelector('.welcome-tip');
   if (!posed) return;
   if (!animate) posed.style.animation = 'none';
   if (!fitWelcomeTipByDroppingLines(posed)) posed.remove();
+}
+
+// Place pour laquelle l'astuce est mise en page : hauteur ET largeur, puisqu'elle
+// suit la colonne et que sa largeur décide du nombre de lignes. La colonne est lue
+// sur --col, valeur d'arrivée, et non mesurée : la boîte glisse encore après un
+// changement de cran.
+function welcomeTipRoomKey() {
+  return Math.round(welcomeTipRoomPx()) + 'x' + Math.round($('home-tip').getBoundingClientRect().width)
+    + '/' + getComputedStyle($('home-tip')).getPropertyValue('--col').trim();
+}
+
+// Le logement change aussi sans la fenêtre : barre latérale, volet, saisie qui
+// grandit. Le changement de cran, lui, ne le redimensionne pas : markColResizing
+// rappelle revisitWelcomeTipRoom.
+let _welcomeTipRO = null;
+function watchWelcomeTipRoom() {
+  if (_welcomeTipRO || typeof ResizeObserver === 'undefined') return;
+  _welcomeTipRO = new ResizeObserver(() => revisitWelcomeTipRoom());
+  _welcomeTipRO.observe($('home-tip'));
 }
 
 function scheduleDidYouKnow(hostEl) {
@@ -363,9 +383,8 @@ function revisitWelcomeTipRoom() {
   // re-rendre à chaque fois recréerait le nœud (donc un clignotement) pour un
   // résultat identique. Comparer la place plutôt que re-rendre puis annuler :
   // la seule façon de ne pas produire de mutation est de ne pas en produire.
-  const room = Math.round(welcomeTipRoomPx(host));
+  const room = welcomeTipRoomKey();
   if (room === _welcomeTipLastRoom.get(host)) return;
-  _welcomeTipLastRoom.set(host, room);
   renderWelcomeTipFitted(host, tip, false);
 }
 
@@ -4846,6 +4865,7 @@ function markColResizing(app) {
   _colResizeTimer = setTimeout(function() {
     _colResizeTimer = null;
     app.classList.remove('col-resizing');
+    revisitWelcomeTipRoom();
   }, colResizeMs());
 }
 

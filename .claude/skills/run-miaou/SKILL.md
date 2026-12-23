@@ -621,6 +621,18 @@ screen, and the script crashed on a null rect. `getClientRects()` is empty for
 `display: none` (self or ancestor) and non-empty for a rendered box, fixed
 included.
 
+**Inside a `<details>`, use `el.checkVisibility()` instead.** Chrome hides the
+content of a closed one with `content-visibility`, which keeps its boxes:
+`getClientRects()` is non-empty and the filter declares folded text visible. A
+"the text shows" check then stays green on a block that never opened. Paid on
+2026-12-23 (`verify-generated-by.mjs`, compaction summary): two reds on correct
+code. MIAOU folds the compaction summary, the recap line and the memory history
+this way.
+
+**A tooltip without a detail has no `.tip-label`**: `renderTip` puts the text
+directly in `.tip`. Read `.tip-label`/`.tip-detail` if present, the bubble's
+`textContent` otherwise, or a tooltip on screen reads as empty.
+
 Asserting `classList.contains('agent-busy')` only proves the JS ran; it says
 nothing about whether the cascade followed, which is the half that actually
 breaks (a more specific rule elsewhere silently wins). Assert both when the

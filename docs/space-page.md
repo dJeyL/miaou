@@ -29,7 +29,9 @@ mesurer un défilement. Au premier message, `animateComposerFrom` fait descendre
 zone de saisie depuis la position mesurée avant le changement.
 
 L'astuce (`#home-tip`) n'existe que sur l'accueil épuré : `welcomeTipRoomPx` y
-mesure la place restante, et rend 0 ailleurs.
+mesure la place restante, et rend 0 ailleurs. Elle a la largeur de la colonne (`--col`),
+réglage compris, et se remet en page quand son logement ou le cran change
+(`revisitWelcomeTipRoom`).
 
 **Menus de la zone de saisie** : `placeComposerMenu` les ouvre du côté où ils
 tiennent, bornés à la colonne, sur l'accueil seulement (dans un fil, la zone est en

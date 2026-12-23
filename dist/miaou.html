@@ -4965,7 +4965,8 @@ textarea.skill-content {
 .chat-col[data-home="calm"] .messages { flex: 1 1 0; }
 .chat-col[data-home="calm"] .welcome-screen { justify-content: flex-end; padding-bottom: 14px; }
 .chat-col[data-home="calm"] .home-tip { display: block; flex: 1.15 1 0; min-height: 0; padding: 26px 24px 20px; }
-.home-tip .welcome-tip { max-width: 56ch; margin: 0 auto; }
+
+.home-tip .welcome-tip { max-width: var(--col); margin: 0 auto; transition: max-width var(--col-resize) var(--ease), opacity 160ms var(--ease); }
 
 .chat-col[data-home="page"] { display: block; overflow-y: auto; scrollbar-gutter: stable both-edges; }
 .chat-col[data-home="page"] .space-head,
@@ -7371,7 +7372,7 @@ if (window.requestAnimationFrame) {
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/prism.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/prism/1.29.0/plugins/autoloader/prism-autoloader.min.js"></script>
 <script>
-/* miaou — built: 2026-12-23 09:03 UTC */
+/* miaou — built: 2026-12-23 09:14 UTC */
 
 /* ── utils.js ── */
 
@@ -13986,7 +13987,7 @@ const SPACES_KEY        = 'miaou-spaces';
 const ACTIVE_SPACE_KEY  = 'miaou-active-space';
 const DEFAULT_SPACE_ID  = 'default';
 
-const BUILD_CONFIG = (function () { try { return {"build_ts": 1798016591}; } catch (e) { return {}; } })();
+const BUILD_CONFIG = (function () { try { return {"build_ts": 1798017279}; } catch (e) { return {}; } })();
 
 const REQUIRE_API_KEY = BUILD_CONFIG.require_api_key !== false;
 const MAX_SUMMARIES   = (typeof BUILD_CONFIG.max_summaries === 'number') ? BUILD_CONFIG.max_summaries : 3;
@@ -14006,7 +14007,7 @@ const BUILD_API_URL   = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].url) || ''
 const BUILD_API_MODEL = (BUILD_API_SERVERS[0] && BUILD_API_SERVERS[0].model) || BUILD_CONFIG.api_model || '';
 const BUILD_TS        = BUILD_CONFIG.build_ts  || 0;
 
-const BUILD_ID = (function () { try { return "0cc2e0898f7d30d0"; } catch (e) { return ''; } })();
+const BUILD_ID = (function () { try { return "b66049b806aec794"; } catch (e) { return ''; } })();
 
 const BUILD_EARLY_TITLE = BUILD_CONFIG.early_title !== false;
 
@@ -28179,12 +28180,25 @@ function fitWelcomeTipByDroppingLines(tipEl) {
 }
 
 function renderWelcomeTipFitted(hostEl, tip, animate) {
-  _welcomeTipLastRoom.set(hostEl, Math.round(welcomeTipRoomPx(hostEl)));
+  _welcomeTipLastRoom.set(hostEl, welcomeTipRoomKey());
+  watchWelcomeTipRoom();
   renderDidYouKnow(hostEl, tip);
   const posed = $('home-tip').querySelector('.welcome-tip');
   if (!posed) return;
   if (!animate) posed.style.animation = 'none';
   if (!fitWelcomeTipByDroppingLines(posed)) posed.remove();
+}
+
+function welcomeTipRoomKey() {
+  return Math.round(welcomeTipRoomPx()) + 'x' + Math.round($('home-tip').getBoundingClientRect().width)
+    + '/' + getComputedStyle($('home-tip')).getPropertyValue('--col').trim();
+}
+
+let _welcomeTipRO = null;
+function watchWelcomeTipRoom() {
+  if (_welcomeTipRO || typeof ResizeObserver === 'undefined') return;
+  _welcomeTipRO = new ResizeObserver(() => revisitWelcomeTipRoom());
+  _welcomeTipRO.observe($('home-tip'));
 }
 
 function scheduleDidYouKnow(hostEl) {
@@ -28264,9 +28278,8 @@ function revisitWelcomeTipRoom() {
   const tip = _welcomeTipText.get(host);
   if (!tip) return;
 
-  const room = Math.round(welcomeTipRoomPx(host));
+  const room = welcomeTipRoomKey();
   if (room === _welcomeTipLastRoom.get(host)) return;
-  _welcomeTipLastRoom.set(host, room);
   renderWelcomeTipFitted(host, tip, false);
 }
 
@@ -31128,6 +31141,7 @@ function markColResizing(app) {
   _colResizeTimer = setTimeout(function() {
     _colResizeTimer = null;
     app.classList.remove('col-resizing');
+    revisitWelcomeTipRoom();
   }, colResizeMs());
 }
 
