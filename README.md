@@ -138,7 +138,7 @@ Figtree/Fira Code).
   d'occupation, rapportée à la fenêtre du modèle lue sur le serveur quand il
   la déclare, ou réellement servie quand c'est un Ollama — cf. [docs/context-inspector.md](docs/context-inspector.md) et
   [docs/model-props.md](docs/model-props.md).
-- **Durée et débit sous chaque réponse**, avec le détail en infobulle (premier
+- **Durée et débit de chaque réponse**, au survol, avec le détail en infobulle (premier
   token, tokens, coût si le serveur le donne) — cf.
   [docs/response-metrics.md](docs/response-metrics.md).
 - **Statistiques d'usage** : tokens consommés (entrée, cache, sortie) et

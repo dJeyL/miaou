@@ -1526,10 +1526,11 @@ Quelques repères pour te déplacer dans MIAOU :
   d'interrompre. Taper `/` y ouvre une liste : tes skills (sujet `skills`) et
   les commandes de MIAOU, ces dernières repérables à leur étiquette
   « commande ».
-- **Durée et débit d'une réponse** : en petit sous chaque réponse, le temps
-  qu'elle a pris et la vitesse de génération (« 12 s · 48 tok/s »). Survole la
-  ligne pour le détail : part du modèle et part des outils, délai avant le
-  premier token, tokens générés, nombre d'appels au modèle, et coût si le serveur
+- **Durée et débit d'une réponse** : survole une réponse, et le temps qu'elle a
+  pris et la vitesse de génération (« 12 s · 48 tok/s ») s'affichent en
+  petit dessous. Survole cette ligne pour le détail : part du modèle et part des
+  outils, délai avant le premier token, tokens générés, nombre d'appels au
+  modèle, et coût si le serveur
   le fournit (OpenRouter le fait). Ces mesures restent avec la conversation. Un
   serveur qui ne rapporte pas sa consommation ne laisse que la durée ; les
   réponses d'avant cette fonction n'ont rien.

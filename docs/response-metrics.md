@@ -31,7 +31,8 @@ rend la forme persistée (purs, utils.js).
 - `cost` : `usage.cost`, en dollars. Mesuré sur OpenRouter le 2026-12-23, présent
   sans paramètre particulier.
 
-Affichage : `metricsLineHtml` (ui.js), sous le texte, détail en infobulle. Les
+Affichage : `metricsLineHtml` (ui.js), sous le texte, au survol de la réponse
+(opacité : la place reste réservée), détail en infobulle. Les
 tours intermédiaires qui ont leur propre bulle n'en portent pas : seule la
 réponse finale. Les exports ne les reprennent pas.
 

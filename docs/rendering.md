@@ -592,6 +592,11 @@ dans le dépôt. L'export la reprend (`mathCssForExport`) sans sa fonte distante
 seulement s'il contient une formule. `MATH_BASE_CSS` porte le peu qui est à nous,
 pour l'écran et l'export à la fois : rien à recopier dans `EXPORT_CSS`.
 
+**Doctrine** : un paragraphe en fin de `CODEBLOCK_DOCTRINE` (v8) dit au modèle
+qu'une formule s'affiche et avec quels délimiteurs. Il n'en cite que deux des
+quatre reconnus, et reprend les refus de `matchMathInline` (pas d'espace contre
+les `$`, un prix reste du texte) : les garder alignés.
+
 **Limite** : dans un tableau, un `|` dans une formule coupe la cellule (écrire
 `\vert`).
 

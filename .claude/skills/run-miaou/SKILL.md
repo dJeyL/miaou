@@ -988,6 +988,19 @@ Corollary for the checklist: a red assertion about an **absence** (does not
 title, does not call, does not write) deserves this treatment before any other,
 since a rig that silently disables the trigger produces exactly that shape.
 
+### An intermittent red is read before it is replayed
+
+When a script falls during a full replay, open its log and read the FAIL line, or
+the exception and the element it names, BEFORE running it again. A defect present
+one time in three passes three replays in a row in 30% of cases: three greens
+prove nothing, and can overwrite the log that held the cause. Paid on 2026-12-23
+(`verify-mcp-skills.mjs`): three green replays, « load effect » reported twice,
+and the first log already said it — a toast covered the button, about one run in
+three, even without load.
+
+« Load » is a cause only when it is named (which wait expired, on what, and why
+the load stretches it). Otherwise write « unexplained », and keep the log.
+
 ### A script that prints its results at the end goes mute when it crashes
 
 Several scripts collect their checks and print them after `browser.close()`. An
@@ -1048,6 +1061,25 @@ grep -Lx 0 "$W"/logs/*.rc   # the reds
   on `EADDRINUSE` with exit code 1, which reads as "already red before". Replay
   the revisions one after the other, and read the FAIL lines, never the exit
   code alone. Paid on 2026-12-22 (`verify-boot-worried.mjs`, three copies).
+
+### Committing the replayed state while the working tree moves on
+
+The next step can be coded in the working tree while the copy replays the
+previous one. Once the replay is read, stage the files from the COPY, so that the
+commit holds exactly what was replayed, with no stash and no hand-splitting:
+
+```bash
+# from the root of the real repository, paths relative to that root
+git --work-tree="$W/miaou" add <files of the replayed step>
+git diff --cached --stat        # only that step
+git commit -F <message file>    # never -a: it would take the working tree
+```
+
+- Name the files, new and deleted ones included; never `add -A`, the copy also
+  holds what the replay wrote.
+- The working tree is not touched: `git status` then shows the next step as
+  unstaged changes on top of the commit.
+- A fix made after the copy was taken is not in it: copy and replay again.
 
 ## Replaying the whole suite: scripts rot, and they rot in four ways
 

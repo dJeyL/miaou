@@ -610,8 +610,10 @@ const ROOT_SYSTEM_PROMPT = BINARY_DOCTRINE + "\n\n---\n\n" + ATTACHMENT_DOCTRINE
 // IDENTITY_BLURB) : générer un codeblock n'a aucun rapport avec la présence
 // d'outils, donc PAS dans ROOT_SYSTEM_PROMPT. Portée
 // directement par systemMessageParts()/buildSystemMessage() (main.js) via out.codeblock.
-// v7 — une modification ici invalide le préfixe KV cache sur toutes les conversations,
-// même statut que le v1 de ROOT_SYSTEM_PROMPT. (v7 : ajout, en fin, des encadrés
+// v8 — une modification ici invalide le préfixe KV cache sur toutes les conversations,
+// même statut que le v1 de ROOT_SYSTEM_PROMPT. (v8 : ajout, en fin, des formules
+// LaTeX ; les espaces interdites et le prix en texte suivent les refus de
+// matchMathInline (utils.js), à garder alignés.) (v7 : ajout, en fin, des encadrés
 // `> [!NOTE]` & co. rendus par le renderer blockquote (ui.js) — mise en forme de
 // réponse au même titre que les fences, d'où ici plutôt qu'un bloc de plus. La
 // liste des types est celle de CALLOUT_TITLES (utils.js), à garder alignée ; le
@@ -665,7 +667,11 @@ const CODEBLOCK_DOCTRINE =
   "`> [!IMPORTANT]`, `> [!WARNING]` ou `> [!CAUTION]`, seul sur sa ligne, s'affiche " +
   "en encadré coloré titré (remarque, conseil, important, avertissement, attention) ; " +
   "le texte suit sur les lignes `>` suivantes. Réserve-le à ce qui doit ressortir " +
-  "de la réponse, un ou deux au plus.";
+  "de la réponse, un ou deux au plus.\n\n" +
+  "Une formule mathématique s'écrit en LaTeX, hors bloc de code : `$…$` dans la " +
+  "ligne, sans espace juste après le premier `$` ni juste avant le dernier, ou " +
+  "`$$…$$` à part. Elle s'affiche mise en forme. Un prix ou un simple nombre " +
+  "reste du texte.";
 
 // Consigne contre le calcul de tête, INCONDITIONNELLE (miaou__js__eval est
 // natif). Mesurée le 2026-12-21 sur Mistral Medium 3.5, somme d'une vingtaine de

@@ -136,6 +136,51 @@ l = await line();
 check('durée seule, pas de débit estimé', !!l && /^\d+,\d\u00a0s$/.test(l.text), l);
 check('la pilule redevient une estimation', /≈/.test(await pill()), await pill());
 
+console.log('G. Visible au survol de la réponse seulement');
+// Opacité calculée de la ligne de chaque réponse, une fois les fondus finis.
+const shown = async () => {
+  await page.waitForFunction(() => [...document.querySelectorAll('.msg-metrics')]
+    .every(e => !e.getAnimations().length));
+  return page.evaluate(() => [...document.querySelectorAll('.msg-metrics')].map(e => getComputedStyle(e).opacity).join(' '));
+};
+const bodyPoint = (fromEnd) => page.evaluate((k) => {
+  const all = [...document.querySelectorAll('.msg-metrics')];
+  const r = all[all.length - k].closest('.msg').querySelector('.body').getBoundingClientRect();
+  return { x: r.left + 20, y: r.top + r.height / 2 };
+}, fromEnd);
+const height = () => page.evaluate(() => document.getElementById('thread').scrollHeight);
+const frames = () => page.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r))));
+// Le fil est collé en bas : sans remonter, l'avant-dernière réponse est sous la
+// barre du haut, et c'est elle que la souris survolerait.
+await page.mouse.move(500, 450);
+await page.mouse.wheel(0, -100000);
+await page.waitForFunction(() => document.getElementById('messages').scrollTop === 0);
+await page.mouse.move(2, 2);
+await frames();
+const onReply = (p, k) => page.evaluate(({ p, k }) => {
+  const all = [...document.querySelectorAll('.msg-metrics')];
+  const at = document.elementFromPoint(p.x, p.y);
+  return !!at && at.closest('.msg') === all[all.length - k].closest('.msg');
+}, { p, k });
+for (const k of [1, 2]) check(`prémisse : le point ${k} tombe sur sa réponse`, await onReply(await bodyPoint(k), k), await bodyPoint(k));
+const rest = await shown(), restHeight = await height();
+check('prémisse : trois réponses mesurées', rest.split(' ').length === 3, rest);
+check('au repos, aucune ligne visible', rest === '0 0 0', rest);
+for (let i = 1; i <= 3; i++) {
+  for (const [k, want] of [[1, '0 0 1'], [2, '0 1 0']]) {
+    const p = await bodyPoint(k);
+    await page.mouse.move(p.x, p.y);
+    await frames();
+    const got = await shown();
+    check(`tour ${i} : seule la réponse survolée montre sa ligne (${want})`, got === want, got);
+  }
+  check(`tour ${i} : le fil ne change pas de hauteur`, (await height()) === restHeight, await height());
+  await page.mouse.move(2, 2);
+  await frames();
+  const back = await shown();
+  check(`tour ${i} : la souris partie, plus rien`, back === '0 0 0', back);
+}
+
 check('le stub a servi les tours', await page.evaluate(() => window.__chatHits) === 3, await page.evaluate(() => window.__chatHits));
 check('aucune erreur console', errors.length === 0, errors);
 console.log(`\n${total - failed}/${total}`);
