@@ -320,7 +320,7 @@ function toastWakeFailed(parentId, err) {
 // s'empiler. Montré même quand la bulle en erreur est à l'écran — le doublon
 // est rare, et c'est le toast qui se voit d'où qu'on regarde.
 function toastApiRequestRefused(err, serverName, serverId) {
-  if (!isApiRefusal(err)) return;
+  if (!isApiRefusal(err) || err.dropped) return;   // `dropped` : attente abandonnée par l'utilisateur
   showToast({ key: 'api-refused:' + String(serverName || ''), level: 'error', theme: 'services',
     text: apiRefusalToastText(serverName, err.message),
     action: { label: 'Serveurs API', run: function() { openApiServerCard(serverId); } } });

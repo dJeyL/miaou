@@ -51,6 +51,7 @@ JS_ORDER = [
     'export.js',
     'multitab.js',
     'stall.js',
+    'throttle.js',
     'pwa.js',
     'mcp-update.js',
     'mcp-secrets.js',

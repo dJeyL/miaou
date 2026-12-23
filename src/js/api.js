@@ -627,7 +627,7 @@ async function silentCompletion(messages, opts) {
   // runBackgroundTask ne passerait jamais). Contrôleur LOCAL, indépendant des
   // controllers de génération (streams foreground) : abortStream() n'y touche
   // pas, et inversement. L'AbortError remonte → runBackgroundTask le capte → null.
-  const _attemptOnce = async (extra) => {
+  const _fetchOnce = async (extra, pass) => {
     const ctrl = new AbortController();
     const timer = setTimeout(() => ctrl.abort(), o.timeout || 30000);
     let refused = false, answered = false;
@@ -648,9 +648,11 @@ async function silentCompletion(messages, opts) {
         err.status = res.status;   // lu par serverVerdictOnFailure
         // Corps lu pour la cascade : un refus de niveau y nomme les niveaux acceptés.
         try { err.bodyText = await res.text(); } catch (_) { err.bodyText = ''; }
+        if (res.status === 429) err.retryAfter = res.headers.get('Retry-After');
         throw err;
       }
       answered = true;
+      if (pass) pass.ok();
       const data = await res.json();
       // `content` peut être un tableau de parts (Mistral, vLLM) dès que le modèle
       // raisonne : `contentDelta` en garde le texte de réponse, sans les parts
@@ -675,6 +677,35 @@ async function silentCompletion(messages, opts) {
       throw e;
     } finally {
       clearTimeout(timer);
+    }
+  };
+
+  // Limite de débit (throttle.js) : l'attente reste HORS de `_fetchOnce`, dont le
+  // délai ne doit compter que la requête. Un appel éphémère n'attend pas : son
+  // résultat serait périmé.
+  const throttleKey = temperatureRefusedKey(url, model);
+  const ephemeral = THROTTLE_EPHEMERAL.includes(o.purpose);
+  const _attemptOnce = async (extra) => {
+    for (let tries = 0; ; tries++) {
+      let pass = null;
+      if (throttleClosed(throttleKey)) {
+        if (ephemeral) {
+          const err = new Error('silentCompletion : limite de débit');
+          err.status = 429;
+          throw err;
+        }
+        pass = await throttleEnter(throttleKey, { silent: true, tries });
+      }
+      try {
+        return await _fetchOnce(extra, pass);
+      } catch (e) {
+        const wait = e && e.status === 429 ? throttleWaitMs(e.retryAfter, Date.now()) : null;
+        if (wait == null) throw e;
+        noteThrottled(throttleKey, wait, new Error('HTTP 429' + formatErrorDetail(e.bodyText)), pass);
+        if (tries >= THROTTLE_MAX_TRIES) throw e;   // un éphémère sort au tour suivant, porte fermée
+      } finally {
+        if (pass) pass.done();
+      }
     }
   };
 
@@ -1043,7 +1074,34 @@ async function streamCompletion(messages, opts) {
     if (!timing.first) timing.first = timing.last;
   };
 
+  const throttleKey = temperatureRefusedKey(cfg.url, model);
+  const throttleTries = o.throttleTries || 0;
+  let pass = null;   // laissez-passer (throttle.js), si l'appel a dû attendre
+
   try {
+    // Limite de débit en cours sur cette paire : attendre AVANT d'armer le chien
+    // de garde, qui prendrait l'attente pour un silence du serveur. `ctrl` est
+    // déjà publié : Stop l'interrompt.
+    if (throttleClosed(throttleKey)) {
+      const waitedFrom = Date.now();
+      refused = true;   // rien n'est parti : un Stop ici ne compte pas comme un appel
+      try {
+        pass = await throttleEnter(throttleKey, {
+          signal: ctrl.signal, tries: throttleTries, convId: o.gen && o.gen.convId, onWait: o.onThrottle,
+        });
+      } catch (e) {
+        if (!o.dropAsRefusal || !e.refusal) throw e;
+        const err = new Error(e.refusal.message);
+        err.status = 429;
+        err.dropped = true;   // geste de l'utilisateur : pas de toast
+        throw err;
+      } finally {
+        if (o.onThrottle) o.onThrottle(null);
+        if (o.onThrottleWaited) o.onThrottleWaited(Date.now() - waitedFrom);
+      }
+      refused = false;
+      timing.start = Date.now();
+    }
     // Le chien de garde couvre AUSSI la connexion, pas seulement le flux : un
     // endpoint qui accepte le SYN puis ne répond jamais (proxy qui retient la
     // requête, backend saturé, route morte) laisse ce `fetch` en attente pour
@@ -1065,6 +1123,7 @@ async function streamCompletion(messages, opts) {
     // En-têtes reçus, quel que soit le statut : le serveur a répondu, une
     // question de silence en suspens n'a plus d'objet.
     onTraffic();
+    if (pass && res.ok) pass.ok();
     // Les dégradations ci-dessous ne se tirent que d'un VERDICT (4xx hors
     // 408/429, `httpStatusIsVerdict`) : un 5xx marquait sinon reasoning_effort
     // ou la vision comme rejetés pour toute la session, sur un simple incident
@@ -1078,7 +1137,7 @@ async function streamCompletion(messages, opts) {
       // Stop (ou chien de garde) pendant la lecture du corps : un rejeu
       // poserait un controller neuf et streamerait la réponse que
       // l'utilisateur vient d'interrompre. Sortie par le chemin d'un abort.
-      if (verdict && ctrl.signal.aborted) {
+      if ((verdict || res.status === 429) && ctrl.signal.aborted) {
         const ab = new Error('aborted');
         ab.name = 'AbortError';
         throw ab;
@@ -1119,6 +1178,16 @@ async function streamCompletion(messages, opts) {
       }
       const httpErr = new Error('HTTP ' + res.status + formatErrorDetail(refusalText));
       httpErr.status = res.status;   // lu par failureMeansBackendDown
+      const wait = res.status === 429 ? throttleWaitMs(res.headers.get('Retry-After'), Date.now()) : null;
+      if (wait != null) {
+        noteThrottled(throttleKey, wait, httpErr, pass);
+        if (throttleTries < THROTTLE_MAX_TRIES) {
+          return streamCompletion(messages, Object.assign({}, opts, { throttleTries: throttleTries + 1 }));
+        }
+        const last = new Error(httpErr.message + throttleExhaustedText());
+        last.status = 429;
+        throw last;
+      }
       throw httpErr;
     }
 
@@ -1211,6 +1280,7 @@ async function streamCompletion(messages, opts) {
   } finally {
     clearIdleWatchdog();
     settleStallAsked();
+    if (pass) pass.done();
     // Ne retirer le controller de la génération que s'il est encore le nôtre :
     // un rejeu (température/reasoning_effort/vision rejetés, appels récursifs ci-dessus) en
     // a déjà posé un plus récent qu'il ne faut pas effacer.
@@ -1313,8 +1383,10 @@ async function runConversationLoop(messages, hooks) {
   // échange et remises au hook final. Un tour = un appel, replié ici.
   const loopStart = Date.now();
   let measures = null;
+  let throttledMs = 0;   // attente d'une limite de débit : pas du temps de réponse
+  const onThrottle = h.gen ? throttleHookFor(h.gen) : undefined;
   const finalMeta = (result, extra) => Object.assign({
-    usage: result.usage, metrics: responseMetrics(measures, Date.now() - loopStart),
+    usage: result.usage, metrics: responseMetrics(measures, Date.now() - loopStart - throttledMs),
   }, extra);
 
   for (let tour = 1; tour <= MAX_TURNS; tour++) {
@@ -1351,6 +1423,9 @@ async function runConversationLoop(messages, hooks) {
       // a jamais (stallHooksFor rend null).
       onStall: stallHooks ? stallHooks.onStall : undefined,
       onStallEnd: stallHooks ? stallHooks.onStallEnd : undefined,
+      onThrottle,
+      onThrottleWaited: (ms) => { throttledMs += ms; },
+      dropAsRefusal: h.dropAsRefusal,
     });
 
     measures = foldCallTiming(measures, result.timing, result.usage);

@@ -1712,6 +1712,17 @@ Quelques repères pour te déplacer dans MIAOU :
   est abandonnée d'elle-même au bout du compte à rebours affiché. Un **agent**
   ne pose pas la question : il attend en silence, puis s'arrête après
   {{STALL_CEILING_S}} secondes sans rien recevoir.
+- **Limite de débit atteinte** : quand le serveur refuse une requête parce qu'il
+  en a trop reçu, et qu'il dit quand revenir, MIAOU attend et reprend tout seul.
+  La réponse en cours affiche « Limite de débit atteinte, reprise dans… » avec un
+  compte à rebours. **Réessayer maintenant** tente sa chance plus tôt ;
+  **Abandonner** (ou le bouton d'arrêt) renonce et montre le refus du serveur.
+  Rien de ce qui est déjà affiché n'est perdu, et tu peux continuer à écrire : le
+  message part à la file. Les autres conversations et les agents qui utilisent le
+  même modèle attendent aussi, celle que tu regardes passe en premier. Après
+  trois reprises refusées, ou si le serveur demande d'attendre plus de deux
+  minutes ou ne dit pas quand revenir, l'erreur s'affiche. Une conversation trop
+  longue peut dépasser la limite à elle seule : la compacter aide alors.
 - **Notifications** (en bas à droite, contre le bord de la fenêtre — au niveau
   de la zone de saisie quand la place le permet, juste au-dessus sinon ; à
   gauche du volet s'il est ouvert) : elles annoncent ce qui arrive pendant que

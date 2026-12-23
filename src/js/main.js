@@ -250,6 +250,8 @@ function createGeneration(convId, thread, opts) {
     // dans setGenPhase plutôt qu'un point d'appel qui les choisirait.
     // Écrite UNIQUEMENT par setGenPhase — jamais une affectation nue, sinon le
     // placeholder ne suit plus la moitié des transitions.
+    // `throttled` s'intercale à tout moment où un appel va partir, puis rend la
+    // phase d'avant (throttleHookFor, throttle.js).
     phase: 'waiting',
     // Formulation tirée pour la phase courante (cf. COMPOSER_PHASE_LABELS,
     // ui.js) : un entier quelconque, que la table ramène modulo sa longueur.
@@ -271,6 +273,8 @@ function createGeneration(convId, thread, opts) {
     // restituer. Remis à zéro à chaque frontière de tour.
     partialContent: '',
     partialReasoning: '',
+    // Attente d'une limite de débit en cours (throttle.js), ou null.
+    throttle: null,
   };
 }
 
@@ -361,7 +365,7 @@ function setGenPhase(gen, phase) {
   // le raisonnement part de 'analyzing', et ne lister que 'waiting' ici le
   // rendrait indicible exactement là où on vient de l'ajouter.
   if ((phase === 'reasoning' || phase === 'pondering')
-      && gen.phase !== 'waiting' && gen.phase !== 'analyzing') return;
+      && gen.phase !== 'waiting' && gen.phase !== 'analyzing' && gen.phase !== 'throttled') return;
   gen.phase = phase;
   // Une entrée dans la phase, un tirage. C'est le seul point où il se fait :
   // toute repeinture ultérieure (rebranchement d'écran, recalcul du composer)
@@ -1254,6 +1258,7 @@ function attachGenerationToScreen(gen) {
   // partiel, streamInto le remplace (il coupe le patienteur lui-même).
   if (gen.partialReasoning) flushReasoning(wrap, gen.partialReasoning);
   if (gen.partialContent) streamInto(wrap, gen.partialContent);
+  if (gen.throttle) paintGenThrottle(gen);   // throttle.js
   // Question d'un serveur MCP posée pendant le tour en cours (lot AY) : sa carte
   // vit hors du fil persisté, elle est repeinte au bas du fil reconstruit.
   if (typeof renderMcpQuestionCard === 'function') renderMcpQuestionCard();
@@ -4985,6 +4990,9 @@ async function dispatchSend(matches, continuation) {
       // pousseraient de nouvelles bulles alors qu'on veut concaténer le texte
       // dans la bulle existante). Cf. h.noTools, api.js/runConversation.
       noTools: isContinuation,
+      // Stop pendant l'attente d'une limite de débit : la bulle montre le refus du
+      // serveur plutôt que rien. Pas sur une continuation, qui garde son texte.
+      dropAsRefusal: !isContinuation,
       // (a) mémoriser le partiel du tour sur la génération — TOUJOURS : c'est
       // la seule donnée qui ne vit nulle part ailleurs (le DOM ne survit pas au
       // détachement), et sans elle le rebranchement mid-stream perdrait le texte

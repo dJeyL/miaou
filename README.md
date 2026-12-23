@@ -27,6 +27,8 @@ Figtree/Fira Code).
 
 - Streaming SSE contre un endpoint OpenAI-compatible ; le bouton d'envoi devient
   un **stop** pendant la génération (le texte déjà reçu est conservé).
+- **Limite de débit** : sur un refus 429 qui dit quand revenir, MIAOU affiche un compte à
+  rebours et reprend seul — cf. [docs/throttling.md](docs/throttling.md).
 - **Interjections en cours de génération** : taper un message pendant que le
   modèle travaille ne l'interrompt pas — il se met en file et lui est transmis à
   la prochaine étape d'outils, pour le réorienter avant qu'il ait fini. Message

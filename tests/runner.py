@@ -23,7 +23,7 @@ except ImportError:
 ROOT = Path(__file__).parent
 SRC_JS = ROOT.parent / 'src' / 'js'
 
-JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'memory.js', 'memory-auto.js', 'branches.js', 'modes.js', 'usage-stats.js', 'agents.js', 'resources.js', 'library.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'context-filter.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'settings.js', 'dock.js', 'aside.js', 'annotations.js', 'space-page.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
+JS_ORDER = ['utils.js', 'docs.js', 'sync.js', 'storage.js', 'memory.js', 'memory-auto.js', 'branches.js', 'modes.js', 'usage-stats.js', 'agents.js', 'resources.js', 'library.js', 'skills.js', 'mcp-skills.js', 'mcp-select.js', 'context-filter.js', 'mcp.js', 'tools.js', 'api.js', 'ui.js', 'settings.js', 'dock.js', 'aside.js', 'annotations.js', 'space-page.js', 'toasts.js', 'tooltips.js', 'nav-rail.js', 'acks.js', 'export.js', 'multitab.js', 'stall.js', 'throttle.js', 'pwa.js', 'mcp-update.js', 'mcp-secrets.js', 'mcp-elicit.js', 'mcp-local.js', 'mcp-local-card.js', 'mcp-local-restore.js', 'main.js']
 
 # ── Stubs navigateur ──────────────────────────────────────────────────────────
 # On simule juste ce qu'il faut pour que le code source charge sans exploser.
@@ -1003,14 +1003,14 @@ def run_build_unit_tests() -> tuple[int, int]:
     check('JS_ORDER : aucun .js de src/js/ n\'est absent de la liste',
           sorted(p.name for p in SRC_JS.glob('*.js')) == sorted(JS_ORDER))
 
-    # ── Phases du composer : émetteurs (main.js/agents.js) ↔ table (ui.js) ──
+    # ── Phases du composer : émetteurs (main.js/agents.js/throttle.js) ↔ table (ui.js) ──
     # test-ui.js vérifie la table contre une liste de phases écrite DANS le
     # test : une cinquième phase émise par main.js lui échapperait entièrement.
     # Le fait à garder est un fait sur les SOURCES, donc il se vérifie ici, en
     # lisant les deux côtés — jamais une liste recopiée dans le runner.
     emitted = set()
     main_src_phases = (SRC_JS / 'main.js').read_text(encoding='utf-8')
-    for name in ('main.js', 'agents.js'):
+    for name in ('main.js', 'agents.js', 'throttle.js'):
         emitted |= set(re.findall(r"setGenPhase\([^,]+,\s*'([a-z]+)'[,)]",
                                   (SRC_JS / name).read_text(encoding='utf-8')))
     # Une phase peut aussi naître d'une RÉÉCRITURE interne à setGenPhase

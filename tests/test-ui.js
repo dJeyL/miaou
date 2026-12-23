@@ -803,10 +803,10 @@ describe('viewAtOrBelowScrollCap', function() {
 
 describe('composerBusyPlaceholder', function() {
   // Les phases sont nommées, jamais comptées : quand une nouvelle arrive, ce
-  // test dit LAQUELLE manque au lieu d'afficher « 4 !== 5 ». Les deux
-  // dernières sont les étapes d'APRÈS un tour d'outils (cf. setGenPhase).
+  // test dit LAQUELLE manque au lieu d'afficher « 4 !== 5 ». `analyzing` et
+  // `pondering` sont les étapes d'APRÈS un tour d'outils (cf. setGenPhase).
   var PHASES = ['waiting', 'reasoning', 'answering', 'tools',
-                'analyzing', 'pondering'];
+                'analyzing', 'pondering', 'throttled'];
 
   it('chaque phase émise par main.js a ses libellés', function() {
     for (var i = 0; i < PHASES.length; i++) {

@@ -122,6 +122,7 @@ function askAside(question) {
     model: target.model, server: (target.server || {}).name || '', serverId: (target.server || {}).id || '',
     // Porteur du serveur et de l'AbortController pour streamCompletion.
     call: { server: target.server || null, abort: null, stopped: false },
+    throttle: null,   // attente d'une limite de débit (throttle.js)
   };
   const payload = asideRequest(convId, gen, target, aside, q);
   aside.items = aside.items.filter(function(it) { return asideItemAnswered(it); });   // les questions sans réponse cèdent la place
@@ -159,6 +160,7 @@ async function runAsideItem(convId, item, payload) {
       gen: item.call, model: item.model, purpose: 'aside', tools: tools,
       reasoningEffort: payload.reasoningEffort, imageDescriptors: payload.imageDescriptors, visionDisabled: payload.visionDisabled,
       onDelta: function(full) { item.a = full; item.status = 'streaming'; scheduleAsidePaint(convId); },
+      onThrottle: function(info) { item.throttle = info; if (asideOnScreen(convId)) renderAside(); },
     });
   };
   try {
@@ -380,6 +382,12 @@ function paintAsideItem(item) {
     if (!pending) { if (res === 'done') highlightUncolored(body); renderMermaidUnder(answer); }
   }
   note.className = 'aside-note' + (item.status === 'error' ? ' is-error' : '');
+  if (item.status === 'waiting' && item.throttle) {
+    if (!note.querySelector('.throttle')) note.textContent = '';
+    renderThrottleRow(note, item.throttle, stopAside);
+    note.hidden = false;
+    return deferred;
+  }
   note.textContent = '';
   if (item.status === 'waiting') {
     const dot = document.createElement('span');

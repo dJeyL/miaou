@@ -200,7 +200,9 @@ fichier demandée et ratée (`toastFileDescriptionFailed`, `file-description:<id
 **Refus d'un serveur API — erreur, 8 s** : `toastApiRequestRefused`, appelé par
 les trois `catch` de génération (`dispatchSend`, et les deux chemins d'agents,
 où c'est le seul signal quand la génération tourne hors de l'écran), sur un
-échec que `isApiRefusal` reconnaît comme un 4xx. Clé `api-refused:<serverName>`
+échec que `isApiRefusal` reconnaît comme un 4xx, sauf `err.dropped` (attente d'une limite de
+débit abandonnée par l'utilisateur, `docs/throttling.md` ; un 429 daté n'arrive ici qu'après
+ses reprises). Clé `api-refused:<serverName>`
 (une rafale de 429 se regroupe), texte `apiRefusalToastText` qui garde le
 message du serveur tel quel — souvent le seul endroit où il dit pourquoi, et
 dans sa langue —, clic vers la carte du serveur. Ce n'est PAS un front de

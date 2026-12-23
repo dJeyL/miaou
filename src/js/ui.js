@@ -3549,6 +3549,14 @@ function startWaiter(body) {
   }, 5400);
 }
 
+// Vide le patienteur de `body` pour y poser autre chose (ligne d'attente d'une
+// limite de débit, throttle.js) ; `startWaiter` le remettra.
+function clearWaiterFor(body) {
+  stopWaiter();
+  _streamBlocks.delete(body);
+  body.textContent = '';
+}
+
 function stopWaiter() {
   if (_waiterRotate) { clearInterval(_waiterRotate); _waiterRotate = null; }
   if (_waiterFade) { clearTimeout(_waiterFade); _waiterFade = null; }
@@ -5242,6 +5250,12 @@ const COMPOSER_PHASE_LABELS = {
     'Le modèle médite sur ce que les outils ont rendu',
     'Le modèle relit tout ça d\'un air songeur',
     'Le modèle reprend la question, résultats d\'outils en main',
+  ],
+  // Attente d'une limite de débit (throttle.js) : la bulle porte le détail.
+  throttled: [
+    'Le serveur limite le débit',
+    'Le serveur demande une pause',
+    'Le serveur fait patienter le modèle',
   ],
 };
 const COMPOSER_QUEUE_HINT = ' — Entrée ajoute à la file…';

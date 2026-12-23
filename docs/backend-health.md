@@ -61,7 +61,8 @@ panne, le serveur est resondé.
 api.js) tranche pour le `catch` de `dispatchSend` : oui pour une panne de
 transport (fetch rejeté ou flux coupé en lecture, marqués `network` par
 `streamCompletion`) et pour un 5xx ; non pour un 4xx, où le serveur a répondu
-(400 sur le payload, 401 sur la clef, 429 d'une rafale), et non pour une
+(400 sur le payload, 401 sur la clef, 429 d'une rafale — d'abord attendu et rejoué s'il est daté,
+`docs/throttling.md`), et non pour une
 exception levée par le code. Avant, tout échec passait au rouge : sur un
 backend rapide, une rafale d'appels simultanés (agents, titrage) prenait un
 429, la pastille virait au rouge, et le premier chunk de l'appel suivant la

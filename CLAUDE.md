@@ -179,7 +179,8 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   — lecteur pur du DOM de `#thread`, reconstruit par observation, jamais
   appelé depuis les points de rendu — ; `stall.js` porte la modale de silence du chien de
   garde du stream — la question « attendre ou abandonner » et son plafond —,
-  cf. piège 10 et `docs/pitfalls-detail.md` ; `pwa.js` porte ce qui ne s'active qu'en page
+  cf. piège 10 et `docs/pitfalls-detail.md` ; `throttle.js` porte l'attente et la reprise
+  sur un 429, cf. `docs/throttling.md` ; `pwa.js` porte ce qui ne s'active qu'en page
   servie — enregistrement du service worker, cf. `docs/pwa.md` ; `mcp-update.js` porte la
   mise à jour à la demande du proxy MCP — extension `miaou/self-update`, de la
   lecture de l'état au rechargement — et son cycle de vie — extension
@@ -418,7 +419,8 @@ geste ; le développement est dans la doc pointée.
     expiration POSE LA QUESTION (modale de silence, `stall.js`) pour une
     conversation racine ; la borne dure est le plafond `STALL_CEILING_PERIODS`
     — une modale sans réponse ou un agent y est coupé. Tout appel réseau reste
-    borné, sans exception : jamais d'attente sans plafond.
+    borné, sans exception : jamais d'attente sans plafond. L'attente d'une limite de débit
+    (`throttle.js`) a le sien, et se place AVANT d'armer le chien de garde.
 11. **Recherche historique.** Filtre persistant `convSearchFilter` ;
     `renderConvList()` reste sans argument exprès.
 12. **Édition d'un message utilisateur.** `sendMessage`/`editUserMessage`
@@ -731,6 +733,9 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
 - **`docs/tests.md`** — ce que couvre `tests/runner.py` (QuickJS) et ce qui se
   vérifie à la main (`docs/manual-tests.md`) ; fixtures et serveur factice des
   verify Playwright (`stub-backend.js`, `launchIsolated`), `assumeSkillsRead`.
+- **`docs/throttling.md`** — limite de débit (`throttle.js`) : 429 daté, porte par (serveur,
+  modèle), éclaireur, ligne d'attente dans la bulle. À lire avant d'ajouter un appel à
+  `/chat/completions`, ou de toucher au traitement d'un refus dans api.js.
 - **`docs/toasts.md`** — toasts : critère « état sur la surface passive, front
   en toast », API `showToast`/`dismissToast`, `TOAST_GLYPHS`, file et placement
   purs (`toastQueueUpsert`, `toastPlacement`), a11y.

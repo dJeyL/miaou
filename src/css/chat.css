@@ -1962,6 +1962,16 @@ html[data-wide-tables="off"] .table-bleed {
   75%  { content: '...'; }
 }
 
+/* Attente d'une limite de débit (throttle.js) : à la place du patienteur. Point
+   ambre et fixe : rien ne travaille, on attend. */
+.throttle { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; font-size: var(--fs-md); color: var(--text-2); }
+.throttle-state { display: inline-flex; align-items: center; gap: 7px; }
+/* même slot de 20px que .waiter-dot */
+.throttle-dot { width: 7px; height: 7px; margin: 0 6.5px; border-radius: 50%; background: var(--callout-warning); flex-shrink: 0; }
+.throttle-in[hidden] { display: none; }
+.throttle-count { font-variant-numeric: tabular-nums; color: var(--text); }
+.throttle-btns { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+
 /* Barre méta : actions à droite (raisonnement, copie, download, régénération). */
 .meta-actions {
   margin-left: auto;

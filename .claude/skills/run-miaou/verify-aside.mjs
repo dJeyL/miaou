@@ -74,6 +74,13 @@ await booted();
 const idle = () => page.waitForFunction(() => !sending && !_sendResolving && !_activeGenerations.size);
 const type = async (text) => { await page.fill('#composer-text', text); await page.focus('#composer-text'); await page.keyboard.press('Escape'); await page.focus('#composer-text'); await page.keyboard.press('Enter'); };
 const send = async (text) => { await type(text); await page.waitForFunction((t) => currentThread.some((m) => m.content === t), text); };
+// Avant un rechargement : le fil affiché est validé dans IndexedDB. Le script enchaîne
+// en 30 ms, la validation en prend parfois 40 : le rechargement annulait l'écriture.
+const stored = () => page.waitForFunction(async () => {
+  const db = await openConvDB();
+  const rec = await new Promise((r) => { const q = db.transaction('conversations').objectStore('conversations').get(currentConvId); q.onsuccess = () => r(q.result); });
+  return !!rec && rec.messages.length === currentThread.length;
+});
 const asideIdle = () => page.waitForFunction(() => asideItems(currentConvId).length && !asidePending(currentConvId));
 const settled = () => page.waitForFunction(() => { const d = document.getElementById('dock'); return d.offsetWidth === (dockVisible() ? _dockW : 0); });
 const thread = () => page.evaluate(() => currentThread.map((m) => m.content));
@@ -177,7 +184,7 @@ await page.click('#aside-insert');
 check('échanges ajoutés en fin de fil', same(await thread(), t6.concat(exchanges)));
 check('à l\'écran aussi, volet fermé, aparté vidé', await page.evaluate((n) => document.querySelectorAll('#thread .msg').length === n && !_dockTab && !asideItems(currentConvId).length, t6.length + exchanges.length));
 await page.evaluate(async (id) => { await readConversationFromDB(id); }, A);
-await page.reload(); await page.waitForSelector('#composer-text'); await booted();
+await stored(); await page.reload(); await page.waitForSelector('#composer-text'); await booted();
 await page.waitForFunction(() => currentThread.length > 2);
 check('insertion gardée au rechargement', same(await thread(), t6.concat(exchanges)));
 await type('/btw Suite à part'); await asideIdle(); await settled();
@@ -188,7 +195,7 @@ check('nouvelle conversation : question seule à l\'écran, renvoi pour le modè
 await send('Continue'); await idle();
 check('elle se poursuit', (await thread()).length === 4);
 await type('/btw Éphémère'); await asideIdle();
-await page.reload(); await page.waitForSelector('#composer-text'); await booted();
+await stored(); await page.reload(); await page.waitForSelector('#composer-text'); await booted();
 await page.waitForFunction(() => currentThread.length === 4);
 check('un aparté non repris disparaît au rechargement', (await page.evaluate(() => _asides.size)) === 0);
 
