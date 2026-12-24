@@ -801,6 +801,52 @@ describe('viewAtOrBelowScrollCap', function() {
   });
 });
 
+describe('questionScrollTop', function() {
+  // from, cardTop, cardHeight, clientHeight, padTop, padBottom, scrollHeight
+  it('carte sous le bord : descend juste assez pour la montrer entière', function() {
+    expect(questionScrollTop(14, 2472, 180, 610, 28, 16, 2668)).toBe(2058);
+  });
+  it('carte déjà entière à l\'écran : la vue ne bouge pas', function() {
+    expect(questionScrollTop(2100, 2472, 180, 610, 28, 16, 3000)).toBe(2100);
+  });
+  it('carte au-dessus de la vue : remonte jusqu\'à son début', function() {
+    expect(questionScrollTop(2600, 2472, 180, 610, 28, 16, 4000)).toBe(2444);
+  });
+  it('carte plus haute que l\'écran : calée sur son début, d\'où qu\'on vienne', function() {
+    expect(questionScrollTop(0, 1000, 1500, 610, 28, 16, 2516)).toBe(972);
+    expect(questionScrollTop(1906, 1000, 1500, 610, 28, 16, 2516)).toBe(972);
+  });
+  it('fil plus court que l\'écran : 0', function() {
+    expect(questionScrollTop(0, 100, 180, 610, 28, 16, 610)).toBe(0);
+  });
+});
+
+describe('wheelDeltaPx', function() {
+  it('pixels tels quels, lignes et pages converties, sens gardé', function() {
+    expect(wheelDeltaPx(-120, 0, 600)).toBe(-120);
+    expect(wheelDeltaPx(3, 1, 600)).toBe(3 * WHEEL_LINE_PX);
+    expect(wheelDeltaPx(-1, 2, 600)).toBe(-600);
+  });
+});
+
+describe('questionCardShown', function() {
+  it('entière, ou coupée de moins que la tolérance', function() {
+    expect(questionCardShown(300, 200, 0, 600)).toBeTruthy();
+    expect(questionCardShown(300, 200, 0, 480)).toBeTruthy();
+  });
+  it('boutons coupés : pas vue', function() {
+    expect(questionCardShown(300, 200, 0, 440)).toBeFalsy();
+  });
+  it('hors de l\'écran, dessous ou dessus', function() {
+    expect(questionCardShown(2472, 180, 14, 610)).toBeFalsy();
+    expect(questionCardShown(100, 180, 900, 610)).toBeFalsy();
+  });
+  it('plus haute que l\'écran : vue dès qu\'elle en occupe la moitié', function() {
+    expect(questionCardShown(1000, 1500, 972, 610)).toBeTruthy();
+    expect(questionCardShown(1000, 1500, 600, 610)).toBeFalsy();
+  });
+});
+
 describe('composerBusyPlaceholder', function() {
   // Les phases sont nommées, jamais comptées : quand une nouvelle arrive, ce
   // test dit LAQUELLE manque au lieu d'afficher « 4 !== 5 ». `analyzing` et

@@ -473,7 +473,9 @@ d'envoyer. Le modèle reçoit ta réponse et continue dans la foulée, sans
 nouveau message de ta part. Un message tapé en bas pendant ce temps part après
 ta réponse. Le bouton d'arrêt abandonne la question. Si la conversation n'est
 pas affichée, une notification et une pastille sur la conversation te le
-signalent. La trace de l'outil garde la question et ta réponse. Un agent ne
+signalent. La conversation défile d'elle-même jusqu'à la carte ; si tu t'en
+éloignes, un bouton « Voir la question » au-dessus du compositeur y ramène. La
+trace de l'outil garde la question et ta réponse. Un agent ne
 pose jamais de question.
 
 Tu gardes la main : les souvenirs d'un Espace se consultent, se modifient et se
@@ -852,7 +854,8 @@ de l'outil la garde (« autorisé une fois », « refusé »). Tu peux continuer
 écrire pendant ce temps : ton message attend la fin de l'appel. Le bouton
 d'arrêt abandonne la question, l'appel n'aboutit pas. Si la conversation n'est
 pas affichée, une notification et une pastille sur la conversation te le
-signalent. Une question restée trop longtemps sans réponse (une dizaine de
+signalent ; affichée, elle défile jusqu'à la carte, et le bouton « Voir la
+question » y ramène si tu t'en éloignes. Une question restée trop longtemps sans réponse (une dizaine de
 minutes) est reposée par le serveur, à relire avant de répondre. Un agent ne
 peut pas te poser de question : une action qui demande ton accord lui est
 refusée, et il le signale dans son compte rendu.

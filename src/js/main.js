@@ -6583,6 +6583,8 @@ async function init() {
   // le focus. Posé sur le conteneur (pas sur document) pour ne pas compter une
   // frappe dans le composer comme une intention de défilement.
   $('messages').addEventListener('keydown', onUserScrollGesture);
+  // Voile d'une question : il recouvre le fil, molette et doigt y passent.
+  wireQuestionVeilScroll($('confirm-backdrop'), $('messages'), onUserScrollGesture);
 
   // Les deux sondes de santé du démarrage. `finishBoot` accorde un sursis borné
   // à leur verdict (cf. _healthSettled) : un MCP refusé par l'OS conclut vers

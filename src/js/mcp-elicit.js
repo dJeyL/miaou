@@ -399,7 +399,10 @@ function mcpQuestionToastKey(convId) { return 'mcp-question:' + convId; }
 // Point unique après tout changement de la file : carte, toast, pastilles.
 function onMcpQuestionsChanged(convId) {
   if (typeof document === 'undefined') return;
-  renderMcpQuestionCard();
+  // Carte neuve : amenée à l'écran. Répondue : le bouton du composer se
+  // resynchronise, aucun `scroll` ne le fera si le fil ne bouge pas.
+  if (renderMcpQuestionCard()) revealQuestionCard();
+  else syncScrollBottomBtn();
   syncMcpQuestionToast(convId);
   if (typeof syncActivityBadges === 'function') syncActivityBadges();
   if (typeof renderConvList === 'function') renderConvList();
@@ -428,11 +431,14 @@ function syncMcpQuestionToast(convId) {
 
 // Carte de la question en tête de file de la conversation AFFICHÉE, au bas du
 // fil. Idempotente : réconcilie le DOM avec la file, appelée au rebranchement
-// de l'écran comme à chaque changement de la file.
+// de l'écran comme à chaque changement de la file. Rend true si elle vient de
+// poser une carte ; c'est l'appelant qui y mène (revealQuestionCard, ui.js), le
+// rebranchement de l'écran allant de lui-même au fond.
 function renderMcpQuestionCard() {
-  if (typeof document === 'undefined') return;
+  if (typeof document === 'undefined') return false;
   const thread = document.getElementById('thread');
-  if (!thread) return;
+  if (!thread) return false;
+  let posed = false;
   const list = currentConvId != null ? _mcpQuestions.get(currentConvId) : null;
   const head = list && list.length ? list[0] : null;
   for (const old of thread.querySelectorAll('.mcp-question-wrap')) {
@@ -441,10 +447,11 @@ function renderMcpQuestionCard() {
   if (head && !thread.querySelector('.mcp-question-wrap')) {
     const wrap = buildMcpQuestionCard(currentConvId, head);
     thread.appendChild(wrap);
-    wrap.scrollIntoView({ behavior: motionReduced() ? 'auto' : 'smooth', block: 'nearest' });
+    posed = true;
   }
   if (head) dismissToast(mcpQuestionToastKey(currentConvId));
   if (typeof syncConfirmOverlay === 'function') syncConfirmOverlay();
+  return posed;
 }
 
 function buildMcpQuestionCard(convId, q) {

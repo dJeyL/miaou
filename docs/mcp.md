@@ -1564,7 +1564,9 @@ une fonction qui a besoin de `TOOLS` n'est pas du MCP distant.
       (piège 28), sous le voile des questions (`syncConfirmOverlay`), repeinte
       au rebranchement de l'écran
       (`renderMcpQuestionCard`). Conversation non affichée : toast qui y mène
-      et pastille `asking` (`docs/badges.md`). Aucun bouton focalisé ; un
+      et pastille `asking` (`docs/badges.md`). Amenée à l'écran à la pose, et
+      « Voir la question » si on la quitte (`docs/generations.md`, « Carte de
+      question amenée à l'écran »). Aucun bouton focalisé ; un
       message tapé pendant la question est une interjection mise en file
       (`docs/interjections.md`), drainée après l'appel. Un seul champ énuméré
       requis = boutons (forme d'une approbation, libellés de MIAOU pour

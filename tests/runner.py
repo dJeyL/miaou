@@ -39,6 +39,7 @@ var console = { log: _log, warn: _log, error: _log, info: _log };
 var window   = {};
 var navigator = { clipboard: { writeText: function() {} } };
 
+var getComputedStyle = function() { return {}; };
 var document = {
   getElementById:      function() { return _fakeEl(); },
   createElement:       function() { return _fakeEl(); },
@@ -72,6 +73,9 @@ function _fakeEl() {
     remove: function() {},
     querySelector: function() { return _fakeEl(); },
     querySelectorAll: function() { return []; },
+    // Une question posée ou répondue resynchronise le bouton du composer
+    // (syncScrollBottomBtn), qui mesure la carte et la fin du fil.
+    getBoundingClientRect: function() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; },
     scrollTop: 0, scrollHeight: 0,
     addEventListener: function() {},
     disabled: false,

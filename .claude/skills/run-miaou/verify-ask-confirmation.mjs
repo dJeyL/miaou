@@ -20,6 +20,13 @@
 //      appel « Non exécuté ».
 //  10. Rechargement — ack « restée sans réponse », groupe rejoué sans trou.
 //  11. Agent — l'outil n'est pas dans sa trousse, et la nommer est refusé.
+//  12. Carte sous le bord — la question suit un texte qui déborde l'écran, vue
+//      retenue sur la bulle envoyée : la carte est amenée entière à l'écran.
+//      Rejoué avec les animations réduites, et lecteur remonté en haut du fil.
+//  13. Carte plus haute que l'écran — alignée sur son début.
+//  14. Carte quittée — le bouton du composer dit « Voir la question », par-dessus
+//      le voile, et y ramène. Molette et doigt SUR le voile défilent le fil ;
+//      un clic n'y traverse pas.
 //
 // Montage : modèle stubé en SSE, branché sur le CONTENU (tag CONV-X dans le
 // message user, message tool présent ou non), jamais sur un compteur. Aucun
@@ -56,6 +63,8 @@ const initScript = () => {
   } catch (e) {}
   window.__sent = [];          // par requête streamée : { tag, tool, after, unserved }
   window.__plans = {};         // tag → [{ name, args }]
+  window.__pre = {};           // tag → texte streamé avant l'appel d'outil
+  window.__hold = {};          // tag → true : l'appel d'outil attend sa levée
   const tagOf = (body) => {
     const msgs = (body && body.messages) || [];
     for (let i = 0; i < msgs.length; i++) {
@@ -107,14 +116,18 @@ const initScript = () => {
       roles: msgs.map(m => m.role), toolContents: msgs.filter(m => m.role === 'tool').map(m => String(m.content)), toolNames: (body.tools || []).map(t => t.function.name) });
     const enc = new TextEncoder();
     return new Response(new ReadableStream({
-      start(controller) {
+      async start(controller) {
         const send = (o) => controller.enqueue(enc.encode('data: ' + JSON.stringify(o) + '\n\n'));
         if (wantTool) {
+          if (window.__pre[tag]) send({ choices: [{ delta: { content: window.__pre[tag] } }] });
+          while (window.__hold[tag]) await new Promise(r => setTimeout(r, 20));
           send({ choices: [{ delta: { tool_calls: plan.map((c, i) => ({
             index: i, id: 'call_' + tag + i, type: 'function',
             function: { name: c.name, arguments: JSON.stringify(c.args) } })) } }] });
           send({ choices: [{ delta: {}, finish_reason: 'tool_calls' }] });
         } else {
+          // Sans plan : réponse simple, longue si __pre le dit (historique).
+          if (!plan && window.__pre[tag]) send({ choices: [{ delta: { content: window.__pre[tag] } }] });
           send({ choices: [{ delta: { content: 'Fin-' + tag + '.' } }] });
           send({ choices: [{ delta: {}, finish_reason: 'stop' }] });
         }
@@ -416,6 +429,167 @@ check('11. trousse d\'un agent : pas d\'ask_confirmation (témoin : conv__get y 
 // Témoin jusqu'à la portée déclarée ; un agent n'a plus d'écriture en mémoire.
 check('11. trousse d\'un agent : aucun outil memory__*', ag.witness && ag.mem.length === 0, ag.mem);
 check('11. agent__spawn qui le nomme est refusé', /Outil inconnu/.test(ag.refused), ag.refused);
+
+// ── 12 à 14. Carte à l'écran ────────────────────────────────────────────────
+// Place de la carte dans la zone défilante, une fois la vue immobile.
+const settled = () => page.evaluate(() => new Promise((resolve) => {
+  const m = document.getElementById('messages');
+  let last = -1, still = 0;
+  const tick = () => {
+    still = m.scrollTop === last ? still + 1 : 0;
+    last = m.scrollTop;
+    if (still >= 30) resolve(); else requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
+}));
+const cardPlace = () => page.evaluate(() => {
+  const v = document.getElementById('messages').getBoundingClientRect();
+  const c = document.querySelector('#thread .mcp-question-wrap').getBoundingClientRect();
+  const b = document.getElementById('scroll-bottom-btn');
+  return { top: Math.round(c.top - v.top), bottom: Math.round(c.bottom - v.top), view: Math.round(v.height),
+    btnHidden: b.hidden, btnText: b.innerText.trim(), scrollTop: Math.round(document.getElementById('messages').scrollTop) };
+});
+const whole = (p) => p.top >= 0 && p.bottom <= p.view;
+const LONG = Array.from({ length: 60 }, (_, i) => 'Paragraphe ' + (i + 1) + '.').join('\n\n');
+const holdPre = (tag, on) => page.evaluate(({ t, l, h }) => { window.__pre[t] = l; window.__hold[t] = h; }, { t: tag, l: LONG, h: on });
+const releaseHold = (tag) => page.evaluate((t) => { window.__hold[t] = false; }, tag);
+const setMotion = (v) => page.evaluate((m) => { saveSettings({ motion: m }); _motionReducedCache = null; }, v);
+const longShown = () => page.waitForFunction(() => /Paragraphe 60\./.test(document.getElementById('thread').textContent));
+
+for (const [tag, label, motion, up] of [
+  ['VA', '12. vue retenue sur la bulle envoyée', 'full', false],
+  ['VB', '12. animations réduites', 'reduced', false],
+  ['VC', '12. lecteur remonté en haut du fil', 'full', true],
+]) {
+  console.log('\n— ' + label);
+  await setMotion(motion);
+  await newConv();
+  if (up) {   // un premier échange long, pour pouvoir remonter AU-DESSUS de la bulle envoyée
+    await holdPre(tag, false);
+    await send('CONV-' + tag + ' historique.');
+    await longShown();
+    await waitGenDone(await page.evaluate(() => currentConvId));
+  }
+  await plan(tag, ask('Question ' + tag + ' ?'));
+  await holdPre(tag, true);
+  await send(up ? 'Seconde demande.' : 'CONV-' + tag + ' question.');
+  if (up) await page.waitForFunction(() => (document.getElementById('thread').textContent.match(/Paragraphe 60\./g) || []).length === 2);
+  await longShown();
+  await settled();
+  if (up) {
+    await page.mouse.move(600, 300);
+    await page.mouse.wheel(0, -100000);
+    await settled();
+  }
+  const before = await page.evaluate(() => {
+    const m = document.getElementById('messages');
+    return { under: Math.round(m.scrollHeight - m.scrollTop - m.clientHeight), top: Math.round(m.scrollTop) };
+  });
+  check(label + ' — prémisse : le fil déborde sous l\'écran', before.under > 300, before);
+  await releaseHold(tag);
+  await waitCard();
+  await settled();
+  const place = await cardPlace();
+  check(label + ' — voile posé et carte entière à l\'écran', whole(place) && await overlayOn(), place);
+  if (tag !== 'VC') {
+    const id = await page.evaluate(() => currentConvId);
+    await clickChoice('Oui');
+    await waitGenDone(id);
+  }
+}
+
+console.log('\n— 14. Carte quittée, bouton « Voir la question »');
+const cardBox = await page.evaluate(() => {
+  const r = document.querySelector('#thread .mcp-question-wrap').getBoundingClientRect();
+  return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+});
+const wCard = (await cardPlace()).scrollTop;
+await page.mouse.move(cardBox.x, cardBox.y);
+await page.mouse.wheel(0, -900);
+await settled();
+const away = await cardPlace();
+check('14. molette lancée sur la carte : comptée une seule fois', wCard - away.scrollTop === 900, { avant: wCard, après: away.scrollTop });
+check('14. prémisse : la carte est sortie de l\'écran', away.top >= away.view, away);
+check('14. le bouton est là et dit « Voir la question »', !away.btnHidden && away.btnText === 'Voir la question', away);
+await page.waitForFunction(() => getComputedStyle(document.getElementById('scroll-bottom-btn')).opacity === '1', null, { timeout: 2000 }).catch(() => {});
+const hit = await page.evaluate(() => {
+  const b = document.getElementById('scroll-bottom-btn');
+  const r = b.getBoundingClientRect();
+  const x = r.left + r.width / 2, y = r.top + r.height / 2;
+  const at = document.elementFromPoint(x, y);
+  return { x, y, onBtn: !!at && b.contains(at), oneLine: r.height <= 36 && r.width > 100 };
+});
+check('14. au-dessus du voile, sur une ligne', hit.onBtn && hit.oneLine, hit);
+await page.mouse.click(hit.x, hit.y);
+await settled();
+const back = await cardPlace();
+check('14. le clic ramène la carte entière', whole(back), back);
+check('14. le bouton s\'efface une fois la carte à l\'écran', back.btnHidden, back);
+// Sur le voile, hors de la carte.
+const onVeil = (x, y) => page.evaluate(([a, b]) => document.elementFromPoint(a, b).id === 'confirm-backdrop', [x, y]);
+const scrollNow = async () => (await cardPlace()).scrollTop;
+check('14. prémisse : le point visé est le voile', await onVeil(600, 200));
+const w0 = await scrollNow();
+await page.mouse.move(600, 200);
+await page.mouse.wheel(0, -300);
+await settled();
+const w1 = await scrollNow();
+check('14. molette sur le voile : le fil remonte d\'autant', w0 - w1 === 300, { w0, w1 });
+await page.mouse.wheel(0, 120);
+await settled();
+const w2 = await scrollNow();
+check('14. molette vers le bas : il redescend', w2 - w1 === 120, { w1, w2 });
+const cdp = await context.newCDPSession(page);
+const touch = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: y == null ? [] : [{ x: 600, y }] });
+// Doigt lent, tenu immobile avant d'être levé : la distance seule, sans élan.
+await touch('touchStart', 150);
+for (let y = 170; y <= 350; y += 20) await touch('touchMove', y);
+await page.waitForTimeout(150);
+await touch('touchEnd');
+await settled();
+const w3 = await scrollNow();
+check('14. doigt sur le voile : le fil suit', Math.abs((w2 - w3) - 200) <= 20, { w2, w3 });
+// Lancé puis levé aussitôt : l'élan prolonge le geste.
+await touch('touchStart', 150);
+for (let y = 170; y <= 250; y += 20) { await touch('touchMove', y); await page.evaluate(() => new Promise(r => requestAnimationFrame(() => r()))); }
+await touch('touchEnd');
+await settled();
+const w4 = await scrollNow();
+check('14. doigt lancé : élan au-delà du geste', w3 - w4 > 130, { w3, w4 });
+const before14 = await page.evaluate(() => {
+  window.__threadClicks = 0;
+  document.getElementById('app').querySelector('.main').addEventListener('click', () => { window.__threadClicks++; }, true);
+  return mcpQuestionPendingFor(currentConvId);
+});
+await page.mouse.click(600, 200);
+check('14. un clic sur le voile n\'atteint pas le fil, la question attend', before14
+  && await page.evaluate(() => window.__threadClicks === 0 && mcpQuestionPendingFor(currentConvId)));
+const convVC = await page.evaluate(() => currentConvId);
+await clickChoice('Oui');
+await waitGenDone(convVC);
+await page.mouse.move(600, 300);
+await page.mouse.wheel(0, -900);
+await settled();
+const after14 = await page.evaluate(() => {
+  const b = document.getElementById('scroll-bottom-btn');
+  return { hidden: b.hidden, text: b.innerText.trim() };
+});
+check('14. question répondue : le bouton redevient la flèche seule', !after14.hidden && after14.text === '', after14);
+
+console.log('\n— 13. Carte plus haute que l\'écran');
+await plan('VT', ask(Array.from({ length: 80 }, (_, i) => 'Ligne ' + (i + 1)).join('\n')));
+await holdPre('VT', false);
+await newConv();
+await send('CONV-VT question.');
+await waitCard();
+await settled();
+const tall = await cardPlace();
+check('13. prémisse : la carte dépasse la hauteur de l\'écran', tall.bottom - tall.top > tall.view, tall);
+check('13. alignée sur son début', tall.top >= 0 && tall.top <= 60, tall);
+check('13. le bouton mène au bas de la carte (flèche seule)', !tall.btnHidden && tall.btnText === '', tall);
+const convVT = await page.evaluate(() => currentConvId);
+await clickChoice('Oui');
+await waitGenDone(convVT);
 
 check('aucune erreur console', errors.length === 0, errors.slice(0, 5));
 check('le stub a été sollicité', (await page.evaluate(() => window.__sent.length)) > 0);

@@ -17,6 +17,9 @@
 }
 .backdrop.show { opacity: 1; visibility: visible; }
 
+/* Le doigt posé sur le voile défile le fil (wireQuestionVeilScroll, ui.js). */
+#confirm-backdrop { touch-action: none; }
+
 /* Confirmation active (#confirm-backdrop) : l'overlay dim l'arrière-plan, mais
    composer et carte de confirmation restent au-dessus (spotlight) et interactifs. */
 .app.confirming .composer,

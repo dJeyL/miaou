@@ -597,6 +597,38 @@ Points à ne pas défaire :
 Vérification : section 8 de `.claude/skills/run-miaou/verify-autoscroll.mjs`,
 sur le vrai chemin d'envoi et un flux SSE tenu chunk par chunk.
 
+### Carte de question amenée à l'écran (`revealQuestionCard`, ui.js)
+
+Une carte de la file de questions (`docs/mcp.md`, point 26) naît au bas du fil,
+sous un voile qui assombrit le reste : hors de l'écran, il n'y aurait rien à
+quoi répondre. À la pose, la vue y va donc **toujours**, plafond d'ancrage ou
+lecteur remonté compris : carte entière si elle tient dans l'écran, calée sur son
+début sinon (`questionScrollTop`, pure).
+
+- **Par la descente maison** (`scrollToBottomAnimated`), jamais par
+  `scrollIntoView({ behavior: 'smooth' })` : la ligne d'outil est peinte juste
+  après la carte (`onEarlyAcks`) et passe par `scrollBottomCapped`, dont
+  l'écriture de `scrollTop` coupait le défilement natif dès son départ (mesuré :
+  carte à 2 458 px, écran de 610 px, vue immobile). Pendant la descente maison,
+  `scrollBottomCapped` s'abstient.
+- **À la frame suivante** : cette même ligne d'outil pousse la carte vers le bas
+  après sa pose ; un saut immédiat (animations réduites) arriverait court.
+- **Au rebranchement de l'écran**, rien : `attachGenerationToScreen` va au fond.
+- **« Voir la question »** : tant que la carte n'est pas à l'écran
+  (`questionCardOutOfView`), le bouton du composer prend cette forme
+  (`.to-question`, posée par `syncScrollBottomBtn`) et y mène sans lever le
+  plafond. Il passe au-dessus du voile avec le composer.
+- **Le voile bloque les clics, pas la relecture** : molette et doigt posés dessus
+  sont relayés au fil (`wireQuestionVeilScroll`), avec les suites d'un geste
+  direct (descente abandonnée, plafond). Relais en JS et non `pointer-events:
+  none`, qui rouvrirait les clics sur tout ce que le voile couvre ; l'élan du
+  doigt y est donc refait à la main. Seule une molette encore annulable est
+  relayée : lancée sur la carte, elle a déjà défilé le fil quand le voile la
+  reçoit, et le geste compterait double.
+
+Vérification : sections 12 à 14 de
+`.claude/skills/run-miaou/verify-ask-confirmation.mjs`.
+
 ### Une seule bulle par réponse (`mergeAssistantTurns`)
 
 Réglage actif par défaut. Un tour d'outils qui produit du texte est finalisé en

@@ -556,6 +556,21 @@ html[data-theme="light"] .topbar-space-badge { background: hsl(var(--sh) 42% 80%
   visibility: visible;
 }
 .scroll-bottom-btn svg { width: 17px; height: 17px; }
+/* Question en attente hors de l'écran : le bouton la nomme (syncScrollBottomBtn). */
+.scroll-bottom-label { display: none; }
+.scroll-bottom-btn.to-question {
+  grid-auto-flow: column;
+  gap: 6px;
+  width: auto;
+  padding: 0 14px 0 10px;
+  border-radius: 17px;
+  border-color: var(--accent-bd);
+  color: var(--text);
+  font: inherit;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+.scroll-bottom-btn.to-question .scroll-bottom-label { display: inline; }
 .scroll-bottom-btn:hover {
   background: var(--surface-4);
   border-color: var(--accent-bd);

@@ -661,10 +661,10 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   fichier, un souvenir, un titre, une compaction : `authorOf`, `generatedByHtml`, `toolAuthor`,
   champs `generatedBy`/`descriptionBy`/`titleBy`, quand la marque tombe ou revient.
 - **`docs/generations.md`** — générations en vol (piège 28) : `_activeGenerations`,
-  `persistCurrent`/`persistGeneration` et sa garde anti-troncature, `genOwnsScreen`,
-  points d'écriture partagés (`pushGenToolAck`…), `setGenPhase`, non-vu reporté sur
-  le badge, `assistantGroup`, file du tour par boucle d'outils (`createToolSink`,
-  `withToolSink`, `sinkOf`, `toolFailIn`).
+  `persistGeneration` et sa garde anti-troncature, `genOwnsScreen`, `setGenPhase`,
+  points d'écriture partagés (`pushGenToolAck`…), non-vu et badge, `assistantGroup`,
+  file du tour (`createToolSink`, `withToolSink`, `sinkOf`, `toolFailIn`) ; défilement
+  (plafond d'ancrage, bulle envoyée en haut, carte de question : `revealQuestionCard`).
 - **`docs/interjections.md`** — messages tapés pendant une génération : file
   par conversation, drain à la frontière de tour ou en fin d'échange, puces du
   composer, bulle `_acksOnly` (piège 27), reflux et file échouée.

@@ -2247,8 +2247,72 @@ function syncScrollBottomBtn() {
   // visibilité : un bouton masqué ne doit jamais garder du non-vu à signaler.
   if (endInView) ackThreadContentSeen();
   syncScrollBottomGlow();
-  if (_scrollBottomAnimating || endInView) btn.setAttribute('hidden', '');
-  else btn.removeAttribute('hidden');
+  // Question en attente hors de l'écran : le bouton la nomme et y mène. La forme
+  // n'est réécrite que bouton visible — changée en le masquant, elle se
+  // verrait pendant le fondu.
+  const toQuestion = questionCardOutOfView();
+  if (_scrollBottomAnimating || (endInView && !toQuestion)) { btn.setAttribute('hidden', ''); return; }
+  btn.classList.toggle('to-question', toQuestion);
+  btn.dataset.tip = toQuestion ? 'Le modèle attend ta réponse' : 'Aller au dernier message';
+  btn.removeAttribute('hidden');
+}
+
+// ── Carte de question amenée à l'écran ──────────────────────────────────────
+// La carte (mcp-elicit.js) naît au bas du fil, sous un voile qui assombrit tout
+// le reste : hors de l'écran, il ne montre rien à quoi répondre. On y mène donc
+// TOUJOURS, plafond d'ancrage ou lecteur remonté compris, par la descente
+// maison et non par `scrollIntoView` : la ligne d'outil, peinte juste après la
+// carte (onEarlyAcks, main.js), passe par scrollBottomCapped, dont l'écriture de
+// scrollTop coupait le défilement natif à peine lancé.
+function questionCardEl() {
+  const thread = $('thread');
+  return thread ? thread.querySelector('.mcp-question-wrap') : null;
+}
+
+// Pure : position de défilement qui montre la carte, au plus près de `from`.
+// Entière si elle tient dans la zone utile, sinon calée sur son début.
+// `cardTop` est dans le référentiel de défilement (cf. anchorTopInScroll).
+function questionScrollTop(from, cardTop, cardHeight, clientHeight, padTop, padBottom, scrollHeight) {
+  const max = Math.max(0, scrollHeight - clientHeight);
+  const atTop = cardTop - padTop;
+  const atBottom = cardTop + cardHeight + padBottom - clientHeight;
+  const target = atBottom > atTop ? atTop : Math.min(atTop, Math.max(atBottom, from));
+  return Math.max(0, Math.min(max, target));
+}
+
+// Pure : assez de la carte est-il à l'écran pour qu'on la voie ? Entière à la
+// tolérance près, ou une demi-hauteur d'écran pour une carte qui le dépasse.
+function questionCardShown(cardTop, cardHeight, scrollTop, clientHeight) {
+  const shown = Math.min(cardTop + cardHeight, scrollTop + clientHeight) - Math.max(cardTop, scrollTop);
+  return shown >= Math.min(cardHeight - AUTOSCROLL_TOLERANCE_PX, clientHeight / 2);
+}
+
+function questionCardOutOfView() {
+  const m = $('messages');
+  const card = questionCardEl();
+  if (!m || !card) return false;
+  return !questionCardShown(anchorTopInScroll(m, card), card.getBoundingClientRect().height, m.scrollTop, m.clientHeight);
+}
+
+function scrollToQuestionCard() {
+  const m = $('messages');
+  if (!m || !questionCardEl()) return;
+  stopStickToBottom();
+  const from = m.scrollTop;
+  scrollToBottomAnimated(m, () => {
+    const card = questionCardEl();
+    if (!card) return m.scrollTop;   // répondue pendant la descente
+    const cs = getComputedStyle(m);
+    return questionScrollTop(from, anchorTopInScroll(m, card), card.getBoundingClientRect().height,
+      m.clientHeight, parseFloat(cs.paddingTop) || 0, parseFloat(cs.paddingBottom) || 0, m.scrollHeight);
+  });
+}
+
+// À la pose d'une question. Attend la frame suivante : la ligne d'outil de
+// l'appel n'est insérée qu'après la carte, dans le même tour de boucle, et la
+// pousse vers le bas — un saut immédiat (animations réduites) arriverait court.
+function revealQuestionCard() {
+  requestAnimationFrame(scrollToQuestionCard);
 }
 
 // Clic : descente franche au fond ET levée du plafond pour le reste du tour —
@@ -2257,6 +2321,9 @@ function syncScrollBottomBtn() {
 function onScrollBottomBtn() {
   const m = $('messages');
   if (!m) return;
+  // « Voir la question » : on va répondre, pas suivre la génération — le
+  // plafond reste armé pour la suite du tour.
+  if (questionCardOutOfView()) { scrollToQuestionCard(); return; }
   releaseScrollCap(currentConvId);
   scrollToBottomAnimated(m);
 }
@@ -5535,6 +5602,78 @@ function syncConfirmOverlay() {
   const app = $('app');
   if (backdrop) backdrop.classList.toggle('show', on);
   if (app) app.classList.toggle('confirming', on);
+}
+
+// Le voile bloque les clics, pas la relecture : molette et doigt posés dessus
+// défilent le fil, qu'il recouvre et qui ne les reçoit donc pas. Relayé en JS
+// plutôt qu'en rendant le voile transparent au pointeur, ce qui rouvrirait les
+// clics sur tout ce qu'il couvre. `onGesture` : mêmes suites qu'un défilement
+// direct du fil (descente abandonnée, plafond), posées par init.
+
+// Pure : distance en pixels d'un cran de molette, quelle que soit son unité
+// (pixels, lignes, pages).
+const WHEEL_LINE_PX = 16;
+function wheelDeltaPx(deltaY, deltaMode, pageHeight) {
+  if (deltaMode === 1) return deltaY * WHEEL_LINE_PX;
+  if (deltaMode === 2) return deltaY * pageHeight;
+  return deltaY;
+}
+
+const VEIL_FLING_DECAY_MS = 325;      // constante de temps de l'élan du doigt
+const VEIL_FLING_MIN = 0.05;          // px/ms : en dessous, l'élan s'arrête
+
+function wireQuestionVeilScroll(veil, m, onGesture) {
+  let touch = null;    // { id, y, t, v } du doigt suivi, v en px/ms
+  let fling = null;
+  const stopFling = () => { if (fling) cancelAnimationFrame(fling); fling = null; };
+  veil.addEventListener('wheel', (e) => {
+    if (e.ctrlKey) return;   // pincement : zoom de la page
+    // Molette lancée sur la carte : le navigateur défile le fil, PUIS livre
+    // l'événement à ce qui se trouve alors sous le pointeur, ici le voile. Il
+    // n'est plus annulable ; le relayer compterait le geste deux fois (mesuré :
+    // 1 800 px pour 900). D'où l'écoute non passive et cette garde.
+    if (!e.cancelable) return;
+    e.preventDefault();
+    stopFling();
+    onGesture(e);
+    m.scrollTop += wheelDeltaPx(e.deltaY, e.deltaMode, m.clientHeight);
+  }, { passive: false });
+  veil.addEventListener('touchstart', (e) => {
+    stopFling();
+    onGesture(e);
+    const p = e.changedTouches[0];
+    touch = { id: p.identifier, y: p.clientY, t: e.timeStamp, v: 0 };
+  }, { passive: true });
+  veil.addEventListener('touchmove', (e) => {
+    const p = touch && [...e.changedTouches].find(x => x.identifier === touch.id);
+    if (!p) return;
+    onGesture(e);
+    const dy = touch.y - p.clientY;
+    const dt = Math.max(1, e.timeStamp - touch.t);
+    touch.v = 0.7 * (dy / dt) + 0.3 * touch.v;
+    touch.y = p.clientY;
+    touch.t = e.timeStamp;
+    m.scrollTop += dy;
+  }, { passive: true });
+  veil.addEventListener('touchend', (e) => {
+    if (!touch || ![...e.changedTouches].some(x => x.identifier === touch.id)) return;
+    // Doigt immobile avant d'être levé : pas d'élan.
+    let v = e.timeStamp - touch.t > 80 ? 0 : touch.v;
+    touch = null;
+    let last = performance.now();
+    const step = (now) => {
+      const dt = Math.max(0, now - last);
+      last = now;
+      v *= Math.exp(-dt / VEIL_FLING_DECAY_MS);
+      // Voile levé (question répondue) : l'élan ne traîne pas sur le fil.
+      if (Math.abs(v) < VEIL_FLING_MIN || !veil.classList.contains('show')) { fling = null; return; }
+      noteUserScrollIntent();
+      m.scrollTop += v * dt;
+      fling = requestAnimationFrame(step);
+    };
+    fling = requestAnimationFrame(step);
+  }, { passive: true });
+  veil.addEventListener('touchcancel', () => { touch = null; }, { passive: true });
 }
 
 // ── Composer ────────────────────────────────────────────────────────────────

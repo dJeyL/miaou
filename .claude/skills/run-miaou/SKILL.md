@@ -384,6 +384,18 @@ Expected: `OK — 291 passé(s), 0 échoué(s)` (count grows over time — 0
   you depend on from IndexedDB (`openConvDB()` + `get`), and assert its state
   as a premise. A human does not reload within milliseconds of a turn, so this
   is a property of the rig, not a defect to fix in the app.
+  **Copy `stored()` from `verify-aside.mjs` before every `page.reload()`** that
+  follows a write: it waits until the record in IndexedDB holds the displayed
+  thread. Steps in between are not a margin: that script played a whole aside
+  between the turn and the reload, 30 to 40 ms in all, while a commit takes up to
+  40 ms on a busy machine. Red about one run in ten, with six scripts in parallel
+  (2026-12-23).
+  To diagnose a suspected lost write, do not read the database before the reload,
+  since the read is itself the cure (20 green runs out of 20 with the probe in
+  place). Trace the writes instead: in `addInitScript`, wrap
+  `IDBObjectStore.prototype.put`, log each `put` and its transaction's
+  `complete`, and save the log to localStorage on `pagehide`. A `put` with no
+  `complete` before `pagehide` is the proof.
 - **A `page.reload()` wipes every patch the script made with `page.evaluate`.**
   Overrides such as `window.mcpRemoteSkillGateRefusal = () => null` (neutralising
   the skill gate) live in the page's globals; after a reload the app's own
@@ -628,6 +640,12 @@ content of a closed one with `content-visibility`, which keeps its boxes:
 2026-12-23 (`verify-generated-by.mjs`, compaction summary): two reds on correct
 code. MIAOU folds the compaction summary, the recap line and the memory history
 this way.
+
+**Read a message's text with `textContent`, not `innerText`.** `.msg` is in
+`content-visibility: auto`: until the browser has painted it, right after a
+conversation switch for instance, `innerText` is empty while the boxes and
+`textContent` are right. Two reds on correct code, 2026-12-23
+(`verify-throttle.mjs`).
 
 **A tooltip without a detail has no `.tip-label`**: `renderTip` puts the text
 directly in `.tip`. Read `.tip-label`/`.tip-detail` if present, the bubble's

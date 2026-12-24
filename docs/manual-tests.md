@@ -112,7 +112,8 @@ pas de `fetch` réel sous QuickJS. Les chemins réseau, DOM et la boucle
    l'onglet Réglages de l'Espace, puis dans Réglages › Mémoire → plus rien, et la ligne de l'Espace est grisée.
    **Question du modèle** (`miaou__ask_confirmation`) : carte « MIAOU » au bas du fil, voile posé, composer
    actif (un message tapé attend la réponse). Oui, Non ou « Répondre autrement… » (champ libre) →
-   la génération continue dans le MÊME échange. L'ack « Question · réponse : … » garde la question en
+   la génération continue dans le MÊME échange. Même quand la réponse déborde de l'écran, la vue descend
+   jusqu'à la carte ; défiler plus haut, au-dessus du voile, à la molette ou au doigt → bouton « Voir la question ». L'ack « Question · réponse : … » garde la question en
    entier.
 9. **Pas de résumé sur conversation fraîche** : créer une conversation, envoyer un
    message, la quitter sans contenu substantiel → aucun résumé généré. La
