@@ -684,12 +684,15 @@ function refMarkerLookups(ctx) {
 
 // Clic sur un lien de fichier (délégation dans init, main.js). Résolu dans la
 // conversation AFFICHÉE, au moment du clic. Image → lightbox (qui porte le
-// téléchargement), sinon téléchargement direct, nommé comme celui d'un ack.
-function openFileRef(handle) {
+// téléchargement). `read` : le lien portait l'œil, le fichier s'ouvre dans le
+// volet ; sinon téléchargement direct, nommé comme celui d'un ack. Le geste suit
+// le glyphe peint, pas ce que le fichier est devenu depuis.
+function openFileRef(handle, read) {
   const record = fileRefRecord(handle, { convId: currentConvId, spaceId: activeSpaceId });
   if (!record || !record.data) { toastFileRefMissing(); return; }
   const mime = record.mime || 'application/octet-stream';
   if (mime.indexOf('image/') === 0) { openImageRecordLightbox(record); return; }
+  if (read) { openFileView(record); return; }
   downloadFile(resourceDownloadName(record.name, mime), record.data, mime);
 }
 
@@ -1406,10 +1409,11 @@ function refreshMermaidTheme(resolved) {
   const t = mermaidThemeFor(resolved);
   if (t === _mermaidTheme) return;
   mermaidInit(t);
-  const thread = $('thread');
-  if (!thread) return;
-  thread.querySelectorAll('.mermaid-view').forEach(v => v.remove());
-  renderMermaidUnder(thread);   // fire-and-forget
+  [$('thread'), $('file-view')].forEach(root => {
+    if (!root) return;
+    root.querySelectorAll('.mermaid-view').forEach(v => v.remove());
+    renderMermaidUnder(root);   // fire-and-forget
+  });
 }
 // ── Exports d'image & lightbox Mermaid (lot E3) ──────────────────────────────
 // Sérialise le SVG rendu avec des dimensions EXPLICITES tirées du viewBox :
@@ -5902,13 +5906,21 @@ function attChipHtml(att, thumbSrc, removable, conversationId) {
     ? `<button class="att-promote"${tipAttrs('Ajouter à la bibliothèque de l\'espace')} ` +
       `onclick="promoteAttachmentToLibrary(this, '${att.attId}', '${conversationId}')">${ICON_PACKAGE}</button>`
     : '';
+  const reads = !removable && !!conversationId && fileOpensInReader(getCachedRecordByAttId(att.attId, conversationId));
   // A3-1 : chip cliquable UNIQUEMENT en bulle envoyée (conversationId truthy) —
   // exclut naturellement composer (inerte, statu quo acté) et export (Gbis,
   // chemin distinct, ne doit jamais porter d'onclick référençant des globals
   // MIAOU absents du fichier exporté).
   const liveAttrs = (!removable && conversationId)
     ? ` onclick="onAttachmentChipClick(event, '${att.attId}', '${conversationId}')" ` +
-      tipAttrs(att.kind === 'image' ? 'Agrandir (Cmd/Ctrl+clic : nouvel onglet)' : 'Télécharger', { text: att.name || '' })
+      tipAttrs(att.kind === 'image' ? 'Agrandir (Cmd/Ctrl+clic : nouvel onglet)' : (reads ? 'Lire' : 'Télécharger'), { text: att.name || '' })
+    : '';
+  // Fichier qui se lit : l'œil redit le geste du chip (il n'a pas de handler, son
+  // clic remonte), la flèche garde le téléchargement.
+  const readBtns = reads
+    ? `<button type="button" class="att-act"${tipAttrs('Lire')}>${ICON_EYE}</button>` +
+      `<button type="button" class="att-act att-dl"${tipAttrs('Télécharger')} ` +
+      `onclick="onAttachmentDownload('${att.attId}', '${conversationId}')">${ICON_DOWNLOAD}</button>`
     : '';
   const chipClass = (!removable && conversationId) ? 'att-chip att-chip-live' : 'att-chip';
   return (
@@ -5917,6 +5929,7 @@ function attChipHtml(att, thumbSrc, removable, conversationId) {
     `<span class="att-name"${tipAttrs(att.name, { text: att.name })}>${escHtml(att.name)}</span>` +
     `<span class="att-size">${humanSize(att.size)}</span>` +
     removeBtn +
+    readBtns +
     promoteBtn +
     `</span>`
   );
@@ -5935,7 +5948,12 @@ function attachmentClickAction(record, hasModifier) {
   if (record.w && record.h) {
     return hasModifier ? 'tab' : 'lightbox';
   }
-  return 'download';
+  return fileOpensInReader(record) ? 'read' : 'download';   // file-view.js
+}
+
+function onAttachmentDownload(attId, conversationId) {
+  const record = getCachedRecordByAttId(attId, conversationId);
+  if (record) downloadFile(record.name, record.data, record.mime);
 }
 
 // A3-1 : handler global câblé en onclick inline généré (contrainte CLAUDE.md,
@@ -5943,12 +5961,14 @@ function attachmentClickAction(record, hasModifier) {
 // du chip (retrait/promotion, qui portent leur propre onclick) pour ne pas
 // déclencher un download/lightbox accidentel.
 function onAttachmentChipClick(event, attId, conversationId) {
-  if (event.target.closest('.att-promote, .att-remove')) return;
+  if (event.target.closest('.att-promote, .att-remove, .att-dl')) return;
   const record = getCachedRecordByAttId(attId, conversationId);
   const hasModifier = !!(event.metaKey || event.ctrlKey);
   const action = attachmentClickAction(record, hasModifier);
   if (action === 'download') {
     downloadFile(record.name, record.data, record.mime);
+  } else if (action === 'read') {
+    openFileView(record);
   } else if (action === 'tab') {
     openAttachmentInTab(record);
   } else if (action === 'lightbox') {
@@ -9199,6 +9219,7 @@ function buildToolItem(bareName, def) {
 // Libellé pilule + badge topbar (masqué en default Space) — à
 // appeler après tout changement de Space actif ou de nom de Space.
 function syncSpaceUI() {
+  syncFileViewSpace();   // file-view.js : un fichier de l'Espace quitté se ferme
   const space = getSpace(activeSpaceId) || { name: 'Général' };
   const label = $('space-select-label');
   if (label) label.textContent = space.name || 'Général';
@@ -12286,6 +12307,8 @@ async function renderSpaceFilesList(spaceId) {
       // frère : DANS `.mem-content` (`word-break: break-word`), un nom long le
       // ferait flotter à une position imprévisible. Même glyphe que l'ack
       // (ICON_DOWNLOAD).
+      // L'œil le précède, sur les seuls fichiers qui se consultent (fileViewMode).
+      (fileViewMode(e) ? `<button class="mem-dl file-read-btn"${tipAttrs('Lire')} onclick="onReadSpaceFile(this,'${e.id}')">${ICON_EYE}</button>` : '') +
       `<button class="mem-dl"${tipAttrs('Télécharger')} onclick="onDownloadSpaceFile(this,'${e.id}')">${ICON_DOWNLOAD}</button>` +
       // Affiché en vue concise seulement (sidebar.css).
       `<button type="button" class="mem-dl file-fold-btn" aria-expanded="${unfolded}" aria-controls="file-fold-${e.id}"${tipAttrs(libraryFoldTip(unfolded))} onclick="onLibraryCardFold('${e.id}')">${ICON_CHEVRON_DOWN}</button>` +
@@ -12629,7 +12652,18 @@ async function onRegenerateFileDescription(btn, fileId, spaceId) {
 // réutilise le nommage (`resourceDownloadName`) pour ne pas avoir deux règles
 // de nom de fichier. Pas de vérification de Space ici : l'id vient de la liste
 // déjà scopée par `getResourcesBySpace` (piège 18, herméticité).
-async function onDownloadSpaceFile(btn, fileId) {
+function onDownloadSpaceFile(btn, fileId) {
+  return _withSpaceFile(btn, fileId, record => downloadFile(
+    resourceDownloadName(record.name, record.mime),
+    record.data, record.mime || 'application/octet-stream'));
+}
+
+// Lecture sans téléchargement (file-view.js) : volet, ou visionneuse d'images.
+function onReadSpaceFile(btn, fileId) {
+  return _withSpaceFile(btn, fileId, openFileView);
+}
+
+async function _withSpaceFile(btn, fileId, use) {
   if (btn && btn.disabled) return;
   if (btn) btn.disabled = true;
   try {
@@ -12645,9 +12679,7 @@ async function onDownloadSpaceFile(btn, fileId) {
       }
       return;
     }
-    downloadFile(
-      resourceDownloadName(record.name, record.mime),
-      record.data, record.mime || 'application/octet-stream');
+    use(record);
   } finally {
     if (btn && !btn.classList.contains('unavailable')) btn.disabled = false;
   }

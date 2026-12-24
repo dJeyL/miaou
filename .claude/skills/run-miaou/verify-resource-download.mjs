@@ -147,9 +147,9 @@ const libBtns = await page.evaluate(() => {
     name: (it.querySelector('.mem-content') || {}).textContent,
     labels: Array.from(it.querySelectorAll('.drawer-btn')).map(b => b.textContent.trim()),
     // Le glyphe vit dans l'EN-TÊTE, pas dans la rangée de boutons texte.
-    dlInHeader: !!it.querySelector('.mem-header .mem-dl'),
-    dlHasSvg: !!it.querySelector('.mem-header .mem-dl svg'),
-    dlTitle: (it.querySelector('.mem-header .mem-dl') || { getAttribute: () => null }).getAttribute('data-tip'),
+    dlInHeader: !!it.querySelector('.mem-header .mem-dl[data-tip="Télécharger"]'),
+    dlHasSvg: !!it.querySelector('.mem-header .mem-dl[data-tip="Télécharger"] svg'),
+    dlTitle: (it.querySelector('.mem-header .mem-dl[data-tip="Télécharger"]') || { getAttribute: () => null }).getAttribute('data-tip'),
   }));
 });
 check('A : 2 fichiers listés dans la bibliothèque', libBtns.length === 2);
@@ -197,7 +197,7 @@ check('A : aucune carte ne déborde horizontalement',
 // première ligne du nom, pas flottant plus bas.
 const glyphGeom = await page.evaluate(() => {
   const it = document.querySelector('#space-files-list .mem-item');
-  const g = it.querySelector('.mem-dl').getBoundingClientRect();
+  const g = it.querySelector('.mem-dl[data-tip="Télécharger"]').getBoundingClientRect();
   const sub = it.querySelector('.mem-sub').getBoundingClientRect();
   const name = it.querySelector('.mem-content').getBoundingClientRect();
   return { glyphTop: Math.round(g.top), subTop: Math.round(sub.top),
@@ -214,7 +214,7 @@ check('A : glyphe de taille non nulle et posé à droite', glyphGeom.w > 0 && gl
 const dlLib = page.waitForEvent('download', { timeout: 5000 });
 await page.evaluate(() => {
   // Clic DOM (backdrop de l'écran Space, cf. plus haut).
-  document.querySelector('#space-files-list .mem-item[data-id="lib-1"] .mem-dl').click();
+  document.querySelector('#space-files-list .mem-item[data-id="lib-1"] .mem-dl[data-tip="Télécharger"]').click();
 });
 const libFile = await dlLib;
 check('A : nom sans extension + image/webp → « schema-archi.webp »',

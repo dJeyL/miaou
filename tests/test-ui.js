@@ -602,6 +602,13 @@ describe('attachmentClickAction (A3-1 — clic sur un chip de bulle envoyée)', 
   });
 });
 
+describe('attachmentClickAction — fichier texte', function() {
+  it('contenu texte → lecture ; octets binaires → téléchargement', function() {
+    expect(attachmentClickAction({ name: 'a.log', mime: '', class: 'binary', data: utf8Encode('ligne') }, false)).toBe('read');
+    expect(attachmentClickAction({ name: 'a.txt', mime: 'text/plain', class: 'binary', data: new Uint8Array([0, 1, 2]).buffer }, false)).toBe('download');
+  });
+});
+
 describe('ackGroupReduce (brief N — réducteur pur du groupe d\'acks / ticker)', function() {
   it('arrive incrémente acks.length sans muter l\'état précédent', function() {
     var s0 = ackGroupInitState();

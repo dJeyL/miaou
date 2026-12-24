@@ -2106,12 +2106,16 @@ s'y ajoute.
    étant un `att-N`, un `file-<id>` ou un `res_<id>` (`FILE_REF_MARKER_RE`,
    utils.js — nom distinct du `FILE_REF_RE` de tools.js, qui valide un handle
    `file-`). `resolveFileRefMarkers(text, lookup, opts)` (utils.js, pure)
-   émet `<a class="file-ref" data-file-kind="image|file"
+   émet `<a class="file-ref" data-file-kind="image|read|file"
    href="#miaou-file:HANDLE">` : **rendu synchrone, sans vérification** ; le
    record en cache au rendu ne sert qu'au libellé de repli (libellé > nom du
    record > handle), au glyphe (`::after` en CSS selon `data-file-kind`,
-   chat.css : flèche de téléchargement, cadre d'image) et à l'infobulle
-   (« Télécharger » / « Ouvrir l'image », nom du fichier en second étage).
+   chat.css : flèche de téléchargement, œil, cadre d'image) et à l'infobulle
+   (« Télécharger » / « Lire » / « Ouvrir l'image », nom du fichier en second étage).
+   `read` (`fileOpensInReader`, `docs/dock.md`) : le lien ouvre le fichier dans le
+   volet, et un second lien `#miaou-file-dl:HANDLE`, la flèche seule, le télécharge.
+   Le clic suit le glyphe PEINT : un record absent du cache au rendu reste un
+   téléchargement.
    Le texte du lien reste le seul libellé, ce que lit la règle ARIA.
    **Résolution au clic** (`openFileRef`, ui.js), délégation sur `#messages`
    dans `init()` à côté de celle de `#miaou-conv:`, **sans** le blocage sur

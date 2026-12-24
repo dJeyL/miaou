@@ -3,8 +3,12 @@
    champ restent en bas. Le corps d'une réponse reprend `.msg.assistant .body`.
    ────────────────────────────────────────────────────────────────────────── */
 
-/* Quatre onglets et la croix tiennent dans la largeur minimale du volet. */
-.dock-tab { padding-left: 8px; padding-right: 8px; }
+/* Quatre onglets et la croix tiennent dans la largeur minimale du volet. Au-delà
+   (lecture ET appel ouverts), la rangée défile ; la marge négative passe des
+   onglets à la rangée, qui rognerait sinon le trait de l'onglet actif. */
+.dock-tab { padding-left: 8px; padding-right: 8px; margin-bottom: 0; flex-shrink: 0; }
+.dock-tabs { min-width: 0; margin-bottom: -1px; overflow-x: auto; scrollbar-width: none; }
+.dock-tabs::-webkit-scrollbar { display: none; }
 
 .dock-body.aside-body { display: flex; flex-direction: column; padding: 0; overflow: hidden; }
 .dock-body > .aside-scroll { flex: 1 1 0; min-height: 0; overflow-y: auto; padding: 16px; }
@@ -23,6 +27,9 @@
 /* Porté par le porteur, qui déclare la variable sur lui-même (chat.css). */
 .msg.assistant.aside-a .table-bleed { --table-bleed: 0px; }
 .msg.assistant.aside-a .body { font-size: 13.5px; line-height: 1.6; overflow-wrap: anywhere; }
+/* Coupés n'importe où, les mots d'un tableau large l'écraseraient au lieu de le
+   laisser défiler dans son porteur. */
+.msg.assistant.aside-a .body table { overflow-wrap: normal; }
 .aside-note { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin-top: 10px; font-size: var(--fs-sm); line-height: 1.5; color: var(--text-3); }
 .aside-note > span:last-child { flex: 1; min-width: 0; }
 .aside-note .waiter-dot { margin: 0 4px 0 2px; }

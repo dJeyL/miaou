@@ -1350,6 +1350,16 @@ async function highlightMarkdownDocCode(container) {
   }
 }
 
+// Partagé avec la lecture d'un fichier à l'écran (file-view.js).
+// Le fallback (marked absent, CDN injoignable) suit la MÊME convention que le
+// chemin nominal : ligne vide = nouveau paragraphe, retour simple = espace.
+// Sinon le rendu diverge selon que le CDN a répondu ou non.
+function mdDocumentHtml(md) {
+  return window.marked
+    ? sanitizeHtml(marked.parse(String(md || ''), { breaks: false }))
+    : plainTextToParagraphs(String(md || ''));
+}
+
 async function renderMarkdownDocBody(md) {
   const container = document.createElement('div');
   // Classe `.body` RÉUTILISÉE telle quelle : toutes les règles typographiques
@@ -1358,12 +1368,7 @@ async function renderMarkdownDocBody(md) {
   // dupliquerait et la ferait dériver (piège 22). `.md-doc` ne porte que le peu
   // qui est propre au document converti (taille de base, titre de niveau 1).
   container.className = 'body md-doc';
-  // Le fallback (marked absent, CDN injoignable) suit la MÊME convention que le
-  // chemin nominal : ligne vide = nouveau paragraphe, retour simple = espace.
-  // Sinon le rendu diverge selon que le CDN a répondu ou non.
-  container.innerHTML = window.marked
-    ? sanitizeHtml(marked.parse(String(md || ''), { breaks: false }))
-    : plainTextToParagraphs(String(md || ''));
+  container.innerHTML = mdDocumentHtml(md);
   // Mêmes passes que renderExportBody, dans le même ordre : coloration, puis
   // en-têtes de blocs de code, puis Mermaid (qui déménage les <pre> concernés).
   // MAIS coloration ATTENDUE ici (highlightMarkdownDocCode), pas le

@@ -64,7 +64,9 @@ dit, il n'est jamais tronqué en silence.
 
 Une fois envoyées, les pièces jointes apparaissent comme des vignettes sous ton
 message. Tu peux les rouvrir : cliquer sur une image l'affiche en plein écran,
-et un bouton permet de la retélécharger. Le modèle peut aussi redemander une
+et un bouton permet de la retélécharger ; cliquer sur un fichier texte (ou sur
+son **œil**) l'ouvre en lecture à côté du fil, et sa flèche le télécharge. Les
+autres fichiers se téléchargent au clic. Le modèle peut aussi redemander une
 pièce jointe d'un message précédent quand il en a besoin pour répondre — et,
 plus généralement, se faire remontrer n'importe quelle image dont il dispose,
 y compris une qu'il vient de télécharger ou de produire lui-même : afficher une
@@ -361,7 +363,15 @@ n'y dépose qu'en Fichiers libres).
 
 Dans la bibliothèque, chaque fichier annonce son type, sa taille et sa date de
 dépôt (la date complète apparaît en survolant), et porte une **icône de
-téléchargement** en haut à droite, pour le récupérer sur ta machine. Tu peux
+téléchargement** en haut à droite, pour le récupérer sur ta machine. Un fichier
+que MIAOU sait montrer porte aussi un **œil**, qui l'ouvre **sans le
+télécharger** : un texte dans le volet, onglet « Lecture » — un Markdown (`.md`)
+y est mis en forme, avec un bouton « Source » pour le voir brut, un fichier de
+code y est coloré —, une image en plein écran. C'est une lecture seule : rien ne
+s'y modifie, et si le modèle change le fichier pendant que tu le lis, l'affichage
+suit. Au-delà de 512 Ko, un texte est montré brut, sans mise en forme ; au-delà
+de 5 Mo, ou pour un PDF, un document Office, un zip, un son ou une vidéo, il n'y
+a pas d'œil, seulement le téléchargement. Tu peux
 aussi **renommer** un fichier : clique sur son nom dans la carte et écris le
 nouveau, Entrée pour valider, Échap pour annuler. Au clic, tout est
 présélectionné sauf l'extension — tape directement, le `.csv` ou le `.pdf`
@@ -377,7 +387,7 @@ garde que ceux dont le nom ou la description contient les mots tapés. **Nom**,
 inverse le sens, indiqué par une petite flèche (le survol dit l'ordre en
 clair). Par défaut, les fichiers apparaissent par date de dépôt, les plus
 anciens en haut. Le bouton voisin passe en **vue concise** : chaque carte ne
-garde que le nom, la ligne type · taille · date et l'icône de téléchargement —
+garde que le nom, la ligne type · taille · date, l'œil et l'icône de téléchargement —
 description et boutons « Régénérer la description » / « Supprimer » sont
 repliés. Pour les retrouver sur un seul fichier, clique sur le **chevron** de
 sa carte (ou sur la carte, en dehors du nom) ; un second clic la replie. Le tri
@@ -579,8 +589,8 @@ La conversation en cours est toujours exclue de ces recherches.
 
 Quand le modèle cite une conversation passée, elle apparaît comme un lien
 cliquable affichant son titre ; cliquer dessus l'ouvre directement. De la même
-façon, il peut citer un fichier que tu dois pouvoir récupérer : le lien le
-télécharge ; et une page web lue, sous forme de pastille de source (sujet
+façon, il peut citer un fichier que tu dois pouvoir récupérer : le lien l'ouvre
+en lecture ou le télécharge, selon son type ; et une page web lue, sous forme de pastille de source (sujet
 `interface`).
 
 Tu gardes la main sur ces résumés : l'onglet Résumés de la page de l'Espace te
@@ -1664,7 +1674,8 @@ Quelques repères pour te déplacer dans MIAOU :
   l'onglet courant : un lien vers une de tes conversations (sujet `historique`)
   l'ouvre, et un **lien vers un fichier** — un fichier qu'un outil a produit,
   un fichier de la bibliothèque de l'Espace, un fichier joint — se reconnaît au
-  petit glyphe qui suit son nom : une flèche le télécharge, un cadre d'image
+  petit glyphe qui suit son nom : un œil l'ouvre en lecture dans le volet (une
+  flèche à côté le télécharge), une flèche seule le télécharge, un cadre d'image
   ouvre l'image en grand (d'où tu peux aussi la télécharger). Le survol dit ce
   que fera le clic. Un tel lien ne vaut que dans sa conversation : si le
   fichier n'y est pas (supprimé, ou venu d'ailleurs), une notification le dit.

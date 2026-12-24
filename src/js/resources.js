@@ -1163,6 +1163,7 @@ function putResource(record) {
           convId: record.conversationId || null,
           spaceId: record.spaceId || null,
         });
+        if (typeof refreshFileView === 'function') refreshFileView([record.id]);
       };
       tx.onerror = function(e) { reject(e.target.error); };
       // Le point unique d'échec (storage.js) est appelé ICI, pas chez les
@@ -1238,7 +1239,7 @@ function deleteResource(id) {
       // Évincer le cache seulement APRÈS le commit durable : sinon un delete
       // qui échoue après un onsuccess prématuré laisserait le record en base
       // mais absent du cache (incohérence).
-      tx.oncomplete = function() { _uncacheRecord(id); syncPost('resources-updated', { ids: [id], convId: null }); noteStorageSpaceFreed(); resolve(); };
+      tx.oncomplete = function() { _uncacheRecord(id); syncPost('resources-updated', { ids: [id], convId: null }); noteStorageSpaceFreed(); if (typeof refreshFileView === 'function') refreshFileView([id]); resolve(); };
       tx.onerror = function(e) { reject(e.target.error); };
       tx.onabort = function() {
         noteStorageWriteFailure('ressource', id, tx.error);

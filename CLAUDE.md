@@ -188,6 +188,7 @@ substitution de placeholders. Ossature à garder en tête ; le **raisonnement fi
   cf. `docs/mcp.md`, points 22 et 24 ;
   `settings.js` porte la modale des Réglages — pages, focus, Échap, formulaire —,
   cf. `docs/settings.md` ; `dock.js` porte le volet ancré à droite du fil, cf.
+  `docs/dock.md` ; `file-view.js` porte la lecture d'un fichier dans ce volet, cf.
   `docs/dock.md` ; `aside.js` porte l'aparté `/btw`, cf. `docs/aside.md` ;
   `annotations.js` porte les passages de réponses cités et commentés, cf. `docs/annotations.md` ; `space-page.js` porte l'accueil et la page de l'Espace, cf.
   `docs/space-page.md` ; `branches.js` porte les suites de fil écartées et leur
@@ -645,8 +646,8 @@ ligne qui énumérait des clés `localStorage` migrées depuis vers IndexedDB.
   ou d'ajouter un contenu CONDITIONNEL à un bloc de `systemMessageParts()` —
   libellé et tooltip doivent décrire le bloc DANS CET ÉTAT. Une part NOUVELLE
   s'ajoute aussi à `CONTEXT_FILTER_PARTS` (filtre du contexte).
-- **`docs/dock.md`** — volet ancré (`dock.js`) : contexte, fichiers de l'Espace, détail
-  d'un appel ; `openDock`, `dockShown`, panneau de bibliothèque unique, `trackDrawer` et
+- **`docs/dock.md`** — volet ancré (`dock.js`) : contexte, fichiers de l'Espace, lecture
+  d'un fichier (`fileViewMode`), détail d'un appel ; `openDock`, `dockShown`, panneau de bibliothèque unique, `trackDrawer` et
   Échap, largeur.
 - **`docs/documents.md`** — documents natifs `docs__*` (formats de
   `DOC_READERS`), artefacts CDN et `loadCdnScript`, selectors et caps de

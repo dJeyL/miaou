@@ -2144,19 +2144,26 @@ function refLabelHtml(s) {
 }
 
 // HTML d'un lien de fichier. `record` est celui du cache au moment du rendu,
-// ou null : il ne sert qu'à choisir le glyphe (image → lightbox, sinon
-// téléchargement) et l'infobulle. Rien n'est vérifié ici — la résolution qui
+// ou null : il ne sert qu'à choisir le glyphe (image → lightbox, œil → lecture
+// dans le volet, sinon téléchargement) et l'infobulle. Un fichier qui se lit
+// porte un second lien, la flèche, pour le télécharger. Rien n'est vérifié ici — la résolution qui
 // fait foi a lieu au clic (openFileRef, ui.js). Le glyphe est posé en CSS
 // (`a.file-ref::after`, selon `data-file-kind`) : le texte du lien reste le
 // seul libellé, ce que lit la règle ARIA de l'infobulle.
 function fileRefHtml(handle, label, record) {
   const isImage = !!(record && typeof record.mime === 'string' && record.mime.indexOf('image/') === 0);
   const name = record && record.name ? String(record.name) : '';
-  const tip = { label: isImage ? 'Ouvrir l’image' : 'Télécharger', detail: name };
+  // `typeof` : utils.js peut être évalué seul (tests).
+  const reads = !isImage && typeof fileOpensInReader === 'function' && fileOpensInReader(record);
+  const tip = { label: isImage ? 'Ouvrir l’image' : (reads ? 'Lire' : 'Télécharger'), detail: name };
   const flat = String(label).replace(/\s+/g, ' ').trim();
-  return '<a class="file-ref" data-file-kind="' + (isImage ? 'image' : 'file') + '"' +
-    ' href="#miaou-file:' + escHtml(encodeURIComponent(handle)) + '"' +
+  const target = escHtml(encodeURIComponent(handle)) + '"';
+  const link = '<a class="file-ref" data-file-kind="' + (isImage ? 'image' : (reads ? 'read' : 'file')) + '"' +
+    ' href="#miaou-file:' + target +
     tipAttrs(tip, { text: flat }) + '>' + refLabelHtml(flat) + '</a>';
+  if (!reads) return link;
+  return link + '<a class="file-ref file-ref-dl" data-file-kind="file" href="#miaou-file-dl:' + target +
+    tipAttrs({ label: 'Télécharger', detail: name }) + '></a>';
 }
 
 // Résout les [file_ref:…] d'un texte assistant. PUR : `lookup(handle)` rend le

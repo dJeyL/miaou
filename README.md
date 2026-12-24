@@ -226,6 +226,9 @@ Figtree/Fira Code).
   en entier, sous un **mode** (lecture seule, demander, fichiers libres) réglé par
   Space et par conversation ; chaque écriture se défait depuis le fil (cf.
   `docs/spaces.md`).
+- Un fichier texte, Markdown mis en forme compris, ou une image se **consulte sans
+  téléchargement**, depuis la bibliothèque, une pièce jointe ou un lien du fil —
+  cf. [docs/dock.md](docs/dock.md).
 - Un fichier de bibliothèque se **renomme en place**, au clic sur son nom — même
   geste que le titre d'une conversation.
 - La liste se **filtre**, se **trie** par nom, date ou taille, dans les deux sens, et passe en

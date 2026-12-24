@@ -1,11 +1,11 @@
 /* ── dock.js ─────────────────────────────────────────────────────────────────
    Volet ancré à droite du fil : ce qu'on regarde À CÔTÉ d'une conversation —
-   contexte, fichiers de l'Espace, aparté, détail d'un appel d'outil. Il pousse le fil au
+   contexte, fichiers de l'Espace, lecture d'un fichier, aparté, détail d'un appel d'outil. Il pousse le fil au
    lieu de le voiler : on lit le contexte en écrivant. Sous 1 100 px (dock.css)
    il passe par-dessus, sur mobile il prend l'écran.
 
    Le contenu de chaque onglet reste chez son domaine : renderContextInspector et
-   la bibliothèque (ui.js), renderAside (aside.js), renderToolInspector (acks.js). Un seul panneau de
+   la bibliothèque (ui.js), renderFileView (file-view.js), renderAside (aside.js), renderToolInspector (acks.js). Un seul panneau de
    bibliothèque existe, que `syncDock` loge ici ou dans la page de l'Espace
    (space-page.js) : jamais deux exemplaires aux mêmes ids.
    ────────────────────────────────────────────────────────────────────────── */
@@ -15,7 +15,7 @@ const DOCK_DEFAULT_W = 420;
 // Plafond en part de la fenêtre : le fil garde de quoi se lire.
 const DOCK_MAX_RATIO = 0.6;
 
-let _dockTab = null;    // 'ctx' | 'files' | 'aside' | 'call', ou null : fermé
+let _dockTab = null;    // 'ctx' | 'files' | 'file' | 'aside' | 'call', ou null : fermé
 let _dockW = DOCK_DEFAULT_W;
 
 // Les fichiers sont déjà sous les yeux sur la page de l'Espace : l'onglet s'y
@@ -50,6 +50,7 @@ function closeDock() {
   const held = $('dock').contains(document.activeElement);
   _dockTab = null;
   _inspectEntry = null;
+  forgetFileView();
   syncDock();
   if (held) { const ta = $('composer-text'); if (ta && !ta.disabled) ta.focus(); }
   if (follow) stickToBottomWhileSettling();
@@ -71,10 +72,11 @@ function selectDockTab(tab) {
   if (tab === 'ctx') openContextInspector(); else if (tab === 'aside') openAside(); else openDock(tab);
 }
 
-// Le détail d'un appel appartient à la conversation qu'on quitte ; contexte et
-// fichiers, eux, suivent celle qu'on ouvre.
+// Le détail d'un appel appartient à la conversation qu'on quitte, comme un de ses
+// fichiers en lecture ; contexte, bibliothèque et fichier de bibliothèque restent.
 function onDockConversationChange() {
-  if (_dockTab === 'call') { closeDock(); return; }
+  if (_fileView && _fileView.convId) forgetFileView();
+  if (_dockTab === 'call' || (_dockTab === 'file' && !fileViewOpen())) { closeDock(); return; }
   _inspectEntry = null;
   syncDock();
 }
@@ -98,7 +100,11 @@ function syncDock() {
   });
   $('dock-tab-call').hidden = !_inspectEntry;
   $('dock-tab-files').hidden = homeMode() === 'page';
+  $('dock-tab-file').hidden = !fileViewOpen();
   $('dock-tab-aside').hidden = !currentConvId;
+  // Rangée plus large que le volet (cinq onglets au plus étroit) : l'actif en vue.
+  const active = shown && document.querySelector('#dock .dock-tab.active');
+  if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   // Fermeture : le contenu reste en place le temps de la transition.
   if (_dockTab) {
     document.querySelectorAll('#dock .dock-body').forEach(b => { b.hidden = b.dataset.tab !== _dockTab; });

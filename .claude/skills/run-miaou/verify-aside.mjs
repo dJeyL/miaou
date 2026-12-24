@@ -50,6 +50,10 @@ await ctx.addInitScript(() => {
             ctl.enqueue(chunk({ delta: { content: 'Voici la liste :' } }));
             ctl.enqueue(chunk({ delta: { tool_calls: [{ index: 0, id: 'x1', function: { name: 'miaou__conv__list', arguments: '{}' } }] } }));
             ctl.enqueue(chunk({ delta: {}, finish_reason: 'tool_calls' }));
+          } else if (aside && window.__asideMode === 'table') {
+            const row = (f) => '| ' + Array.from({ length: 12 }, (_, i) => f(i)).join(' | ') + ' |\n';
+            ctl.enqueue(chunk({ delta: { content: row((i) => 'Colonne' + i) + row(() => '---') + row(() => 'valeurlongue') } }));
+            ctl.enqueue(chunk({ delta: {}, finish_reason: 'stop' }));
           } else {
             if (!(aside && window.__silent)) ctl.enqueue(chunk({ delta: { content: (aside ? 'Aparté' : 'Fil') + ' : début ' } }));
             if (hold) await hold;
@@ -204,6 +208,10 @@ check('/btw refusé en édition d\'un message passé', /ne s'exécute pas en mod
 await type('/btw');
 await page.waitForFunction(() => document.activeElement.id === 'aside-text');
 check('/btw seul ouvre le volet et y met le curseur', true);
+await page.evaluate(() => { window.__asideMode = 'table'; askAside('Un tableau large'); });
+await page.waitForFunction(() => document.querySelector('#dock .aside-a .table-bleed')); await asideIdle(); await settled();
+const wide = await page.evaluate(() => { const t = document.querySelector('#dock .aside-a .table-bleed'), s = document.getElementById('aside-scroll'); window.__asideMode = ''; return { scrolls: t.scrollWidth - t.clientWidth, over: s.scrollWidth - s.clientWidth }; });
+check('tableau large : défile dans son cadre, sans écraser ses colonnes', wide.scrolls > 1 && wide.over <= 0, wide);
 await page.evaluate(() => { _inspectEntry = { role: 'tool-ack' }; applyDockWidth(DOCK_MIN_W); syncDock(); });
 await settled();
 const tabs = await page.evaluate(() => { const c = document.querySelector('.dock-tabs').getBoundingClientRect(); const last = [...document.querySelectorAll('.dock-tab')].filter((t) => !t.hidden).pop().getBoundingClientRect(); return { n: [...document.querySelectorAll('.dock-tab')].filter((t) => !t.hidden).length, over: last.right - c.right }; });

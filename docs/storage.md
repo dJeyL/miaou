@@ -861,7 +861,9 @@ tous les champs sauf `messages`. Détail : `docs/agents.md`.
     décide l'action depuis le même enregistrement IDB que ci-dessus :
     discriminant image = présence de `record.w`/`record.h` (`record.class`
     vaut `'binary'` pour une image ET un binaire non-image, donc inutilisable
-    seul). Sans modificateur : non-image → `downloadFile` direct ; image →
+    seul). Sans modificateur : texte (`fileOpensInReader`) → lecture dans le volet
+    (`docs/dock.md`), le chip portant alors un œil et une flèche de téléchargement
+    (`.att-act`) ; autre non-image → `downloadFile` direct ; image →
     lightbox (`openAttachmentLightbox`, généralisation E3, lot A3-2 — cf.
     `docs/rendering.md`). Avec Cmd(Mac)/Ctrl : image → nouvel onglet
     (`openAttachmentInTab`, Blob + `URL.createObjectURL` + `window.open`,

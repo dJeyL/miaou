@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // Vérification lot A3 (récupération de pièces jointes depuis les bulles, un
 // seul lancement) :
-//   A3-1 : chip non-image (bulle envoyée, seed-10b/att-2) → clic = téléchargement
-//          direct ; chip du composer (pré-envoi) reste inerte au clic.
+//   A3-1 : chip texte (bulle envoyée, seed-10b/att-2) → clic = lecture dans le
+//          volet, sa flèche = téléchargement ; chip du composer (pré-envoi) reste inerte au clic.
 //   A3-1 : chip image (att-1) + Cmd/Ctrl+clic → nouvel onglet (Blob+objectURL).
 //   A3-2 : chip image sans modificateur → lightbox (généralisation E3) ; bouton
 //          Télécharger de la lightbox = SEUL chemin de download d'une image
@@ -66,11 +66,20 @@ const chipMeta = await page.evaluate(() => {
 check('affordance : 2 chips de bulle, toutes deux "live"', chipMeta.length === 2 && chipMeta.every(c => c.live));
 check('affordance : onclick=onAttachmentChipClick posé sur chaque chip', chipMeta.every(c => c.hasOnclick));
 
-// ── 2. Chip non-image (att-2, texte) : clic → téléchargement direct ─────────
+// ── 2. Chip texte (att-2) : clic et œil → lecture, flèche → téléchargement ──
+const noDl = page.waitForEvent('download', { timeout: 1500 }).catch(() => null);
+await page.click('#thread .msg.user .att-chip[data-att-id="att-2"] .att-name');
+check('chip texte → lu dans le volet', await page.evaluate(() => dockShown('file') && document.querySelector('.file-view-name').textContent === 'nginx-access.log'));
+await page.evaluate(() => closeDock());
+await page.evaluate(() => document.querySelector('#thread .att-chip[data-att-id="att-2"] .att-act:not(.att-dl)').click());
+check('œil du chip → même lecture', await page.evaluate(() => dockShown('file')));
+check('aucun téléchargement', (await noDl) === null);
+await page.evaluate(() => closeDock());
+check('chip image : ni œil ni flèche', await page.evaluate(() => !document.querySelector('#thread .att-chip[data-att-id="att-1"] .att-act')));
 const dlText = page.waitForEvent('download', { timeout: 5000 });
-await page.click('#thread .msg.user .att-chip[data-att-id="att-2"]');
+await page.evaluate(() => document.querySelector('#thread .att-chip[data-att-id="att-2"] .att-dl').click());
 const textDl = await dlText;
-check('A3-1 : clic chip texte → download déclenché', textDl.suggestedFilename() === 'nginx-access.log');
+check('A3-1 : flèche du chip texte → download déclenché', textDl.suggestedFilename() === 'nginx-access.log');
 const textPath = path.join(outDir, 'nginx-access.log');
 await textDl.saveAs(textPath);
 check('A3-1 : contenu téléchargé non vide', fs.statSync(textPath).size > 0);

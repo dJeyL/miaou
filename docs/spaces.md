@@ -571,6 +571,8 @@ aide à la décision de lecture).
   bouton « Générer une description » (`failed`) — pas de message d'erreur
   intrusif, cohérent avec la posture « dégradé, jamais bloquant ».
 
+- **Lecture** (`onReadSpaceFile`, ui.js) : un œil avant la flèche, sur les seuls
+  fichiers que `fileViewMode` dit consultables. Cf. `docs/dock.md`.
 - **Téléchargement** (`onDownloadSpaceFile`, ui.js, lot V) : **glyphe**
   (`.mem-dl`, `ICON_DOWNLOAD`) dans l'**en-tête** de carte, pas un bouton texte
   dans la rangée. La colonne latérale n'offre que ~210 px utiles : un troisième

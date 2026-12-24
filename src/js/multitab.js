@@ -253,6 +253,7 @@ function applySyncDecision(d) {
       // Évincer les copies RAM périmées ; si la conv affichée est concernée,
       // recharger ses ressources et re-render (vignettes d'attachments à jour).
       invalidateResourceCache(d.ids);
+      refreshFileView(d.ids);   // file-view.js : le fichier en lecture, modifié ou supprimé
       if (!sending && d.convId != null && d.convId === currentConvId) {
         loadConversationResources(currentConvId).then(function() { rerenderCurrentThread(); });
       }

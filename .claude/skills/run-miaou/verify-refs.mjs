@@ -11,7 +11,7 @@
 //      ligne) ; libellé à `_` rendu tel quel ; glyphe CSS présent et différent
 //      pour une image ; attributs d'infobulle et ARIA conservés par DOMPurify ;
 //      pas de target ; [conv_ref:…] porte son infobulle ;
-//   B. clic : fichier texte → téléchargement nommé ; image jointe → lightbox à
+//   B. clic : fichier texte → lecture dans le volet, sa flèche → téléchargement nommé ; image jointe → lightbox à
 //      ses dimensions figées ; image res_ sans w/h → lightbox aux dimensions
 //      MESURÉES ; res_ d'une autre conversation PRÉSENT en cache → toast et
 //      rien d'autre (la prémisse « il est en cache » est vérifiée) ; handle
@@ -110,7 +110,7 @@ await page.waitForFunction(() => document.querySelectorAll('#thread a.file-ref')
 
 // ── A. Rendu ────────────────────────────────────────────────────────────────
 const A = await page.evaluate(() => {
-  const links = [...document.querySelectorAll('#thread .msg.assistant .body a.file-ref')];
+  const links = [...document.querySelectorAll('#thread .msg.assistant .body a.file-ref:not(.file-ref-dl)')];
   const by = (h) => links.find(a => a.getAttribute('href') === '#miaou-file:' + h);
   const txt = by('res_vrtxt'), img = by('res_vrimg'), att = by('att-1');
   const glyph = (a) => { const cs = getComputedStyle(a, '::after'); return { w: cs.width, mask: cs.maskImage || cs.webkitMaskImage }; };
@@ -139,8 +139,8 @@ check('A. dans une liste : dans un <li>', A.attParent === 'LI', A.attParent);
 check('A. dans un tableau : dans un <td>', A.tableParent === 'TD', A.tableParent);
 check('A. libellé à _ rendu tel quel, sans emphase', A.txtText === 'rapport_final_v2.csv' && !A.txtHasEm, A.txtText);
 check('A. glyphe ::after présent (13px, masque)', A.txtGlyph && A.txtGlyph.w === '13px' && /url\(/.test(A.txtGlyph.mask || ''), JSON.stringify(A.txtGlyph && A.txtGlyph.w));
-check('A. glyphe image distinct du glyphe de téléchargement', A.imgKind === 'image' && A.txtKind === 'file' && A.imgGlyph.mask !== A.txtGlyph.mask);
-check('A. infobulle et ARIA gardées par DOMPurify', A.txtTip === 'Télécharger' && A.txtDetail === 'rapport_final_v2.csv' && !!A.txtAria, A.txtTip + ' / ' + A.txtAria);
+check('A. glyphe image distinct de l\'œil', A.imgKind === 'image' && A.txtKind === 'read' && A.imgGlyph.mask !== A.txtGlyph.mask);
+check('A. infobulle et ARIA gardées par DOMPurify', A.txtTip === 'Lire' && A.txtDetail === 'rapport_final_v2.csv' && !!A.txtAria, A.txtTip + ' / ' + A.txtAria);
 check('A. aucun target sur les liens internes', A.targets === 0, A.targets);
 check('A. conv_ref porte son infobulle', A.convTip === 'Ouvrir la conversation', A.convTip);
 check('A. aucun marqueur brut à l\'écran', A.rawLeft === false);
@@ -158,10 +158,15 @@ const closeLb = () => page.evaluate(() => closeMermaidLightbox());
 const toastText = () => page.evaluate(() => [...document.querySelectorAll('#toasts .toast-text')].map(t => t.textContent).join(' | '));
 const clearToasts = () => page.evaluate(() => { document.querySelectorAll('#toasts .toast-x').forEach(b => b.click()); });
 
-const dlPromise = page.waitForEvent('download', { timeout: 4000 }).catch(() => null);
+const dlNone = page.waitForEvent('download', { timeout: 1200 }).catch(() => null);
 await clickLink('res_vrtxt');
+check('B. fichier texte : lu dans le volet', await page.evaluate(() => dockShown('file') && document.querySelector('#file-view code').textContent === 'a,b\n1,2\n'));
+check('B. … sans téléchargement', (await dlNone) === null);
+await page.evaluate(() => closeDock());
+const dlPromise = page.waitForEvent('download', { timeout: 4000 }).catch(() => null);
+await page.evaluate(() => document.querySelector('#thread a.file-ref-dl[href="#miaou-file-dl:res_vrtxt"]').click());
 const dl = await dlPromise;
-check('B. fichier texte : téléchargement', !!dl);
+check('B. sa flèche : téléchargement, volet fermé', !!dl && await page.evaluate(() => !dockVisible()));
 check('B. nommé d\'après le record', dl && dl.suggestedFilename() === 'rapport_final_v2.csv', dl && dl.suggestedFilename());
 check('B. le clic ne navigue pas (hash inchangé)', await page.evaluate(() => location.hash === ''));
 

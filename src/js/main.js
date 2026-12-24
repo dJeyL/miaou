@@ -6537,10 +6537,11 @@ async function init() {
   // SANS le blocage sur `sending` : télécharger ou ouvrir une image ne touche
   // ni au fil ni à la génération en cours.
   $('messages').addEventListener('click', (e) => {
-    const a = e.target.closest('a[href^="#miaou-file:"]');
+    const a = e.target.closest('a[href^="#miaou-file:"], a[href^="#miaou-file-dl:"]');
     if (!a) return;
     e.preventDefault();
-    openFileRef(decodeURIComponent(a.getAttribute('href').slice('#miaou-file:'.length)));
+    const href = a.getAttribute('href');
+    openFileRef(decodeURIComponent(href.slice(href.indexOf(':') + 1)), a.dataset.fileKind === 'read');
   });
   // « +N » d'un groupe de pastilles de source (lot AI, resolveWebRefMarkers) :
   // déplie le groupe. Délégation et non `onclick` inline, que DOMPurify

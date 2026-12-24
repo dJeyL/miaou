@@ -1080,8 +1080,9 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
 
 /* Action de promotion vers la bibliothèque d'espace (voie 2, lot Cbis) —
    même gabarit que .att-remove (composer.css), icône ICON_PACKAGE au lieu de
-   la croix. Pas d'arm-then-run : action explicite non destructive, en un clic. */
-.att-promote {
+   la croix. Pas d'arm-then-run : action explicite non destructive, en un clic.
+   `.att-act` : lire, télécharger. */
+.att-promote, .att-act {
   display: grid; place-items: center;
   width: 16px; height: 16px;
   flex-shrink: 0;
@@ -1090,11 +1091,14 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
   color: var(--text-3);
   cursor: pointer;
   border-radius: 50%;
+  padding: 0;
   transition: background 120ms var(--ease), color 120ms var(--ease);
 }
-.att-promote:hover { background: var(--surface-3); color: var(--text); }
+/* Place des boutons, prise en plus et non sur le nom. */
+.msg-attachments .att-chip { max-width: min(290px, 100%); }
+.att-act:hover, .att-promote:hover { background: var(--surface-3); color: var(--text); }
 .att-promote.done { color: var(--ok); cursor: default; }
-.att-promote svg { width: 14px; height: 14px; }
+.att-promote svg, .att-act svg { width: 14px; height: 14px; }
 
 /* A3-1 : affordance clic sur un chip de bulle envoyée (download/lightbox/
    nouvel onglet, onAttachmentChipClick) — UNIQUEMENT les chips de bulle,
@@ -1285,8 +1289,8 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
 .body a { color: var(--accent); text-decoration: none; border-bottom: 1px solid var(--accent-bd); }
 .body a:hover { border-bottom-color: var(--accent); }
 /* Lien de fichier ([file_ref:…], lot AI) : un glyphe après le libellé dit le
-   geste — flèche pour un téléchargement, cadre pour une image ouverte en
-   lightbox. Posé en ::after masqué (couleur héritée du lien) : le texte du lien
+   geste — flèche pour un téléchargement, œil pour une lecture dans le volet,
+   cadre pour une image ouverte en lightbox. Posé en ::after masqué (couleur héritée du lien) : le texte du lien
    reste le seul libellé, celui que lit la règle ARIA de l'infobulle. */
 .body a.file-ref::after {
   content: ''; display: inline-block; width: 13px; height: 13px;
@@ -1298,6 +1302,10 @@ html[data-motion="reduced"] .scroll-bottom-btn.has-unseen:not([hidden]):not(:hov
 .body a.file-ref[data-file-kind="image"]::after {
   --file-ref-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='16' rx='2'/%3E%3Ccircle cx='9' cy='10' r='1.8'/%3E%3Cpath d='M21 16l-5-5-9 9'/%3E%3C/svg%3E");
 }
+/* Fichier qui se lit dans le volet : l'œil, puis la flèche en lien à part. */
+.body a.file-ref[data-file-kind="read"]::after { --file-ref-glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z'/%3E%3Ccircle cx='12' cy='12' r='3'/%3E%3C/svg%3E"); }
+.body a.file-ref-dl { border-bottom: none; }
+.body a.file-ref-dl::after { margin-left: 5px; }
 /* Pastilles de source web (lot AI, maquette AI-0) : [web_ref:URL] résolu par
    resolveWebRefMarkers (utils.js). Sélecteurs portés par le lien lui-même
    (`.body a.web-ref`), sans quoi `.body a` gagne la cascade (invariant 8).

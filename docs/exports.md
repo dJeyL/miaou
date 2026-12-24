@@ -644,7 +644,8 @@ par le modèle**, aucune ressource stockée.
     v2.html »). Le titre h1 n'intervient **pas** (le nom suit le fichier
     source). Séparateurs de chemin et caractères de contrôle neutralisés, points
     de tête retirés — dans cet ordre (`../etc/passwd.md` → `_etc_passwd.html`).
-- **`renderMarkdownDocBody(md)`** (export.js, async) : **troisième chemin
+- **`renderMarkdownDocBody(md)`** (export.js, async ; son HTML vient de
+  `mdDocumentHtml`, partagée avec la lecture d'un fichier, `docs/dock.md`) : **troisième chemin
   string→HTML** au sens du piège 21, assumé et documenté. Ni `renderMd` (qui
   applique `resolveConvRefs` — des références de conversation n'ont aucun sens
   dans un `.md` externe), ni `renderUserMd` (qui échappe les `<`, alors qu'un

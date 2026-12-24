@@ -564,6 +564,7 @@ if (window.requestAnimationFrame) {
           <div class="dock-tabs" role="tablist">
             <button type="button" role="tab" class="dock-tab" id="dock-tab-ctx" data-tab="ctx" aria-controls="dock-ctx" onclick="selectDockTab('ctx')">Contexte</button>
             <button type="button" role="tab" class="dock-tab" id="dock-tab-files" data-tab="files" aria-controls="dock-files" onclick="selectDockTab('files')">Fichiers</button>
+            <button type="button" role="tab" class="dock-tab" id="dock-tab-file" data-tab="file" aria-controls="file-view" onclick="selectDockTab('file')" hidden>Lecture</button>
             <button type="button" role="tab" class="dock-tab" id="dock-tab-aside" data-tab="aside" aria-controls="dock-aside" onclick="selectDockTab('aside')" hidden>Aparté</button>
             <button type="button" role="tab" class="dock-tab" id="dock-tab-call" data-tab="call" aria-controls="inspect-body" onclick="selectDockTab('call')" hidden>Appel</button>
           </div>
@@ -630,6 +631,8 @@ if (window.requestAnimationFrame) {
           </div>
         </div>
         <div class="dock-body" id="dock-files" data-tab="files" role="tabpanel" hidden></div>
+        <!-- Lecture d'un fichier, rempli par renderFileView (file-view.js). -->
+        <div class="dock-body file-view" id="file-view" data-tab="file" role="tabpanel" hidden></div>
         <!-- Aparté (aside.js) : échanges défilants, puis gestes et champ de saisie,
              toujours visibles. -->
         <div class="dock-body aside-body" id="dock-aside" data-tab="aside" role="tabpanel" hidden>

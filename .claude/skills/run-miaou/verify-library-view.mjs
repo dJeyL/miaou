@@ -174,7 +174,7 @@ const visibility = (id = 'lib-a') => page.evaluate((id) => {
   return {
     name: vis(it.querySelector('.file-name-edit')),
     meta: vis(it.querySelector('.file-meta')),
-    dl: vis(it.querySelector('.mem-dl')),
+    dl: vis(it.querySelector('.mem-dl[data-tip="Télécharger"]')),
     desc: vis(it.querySelector('.file-description-line')),
     btns: vis(it.querySelector('.drawer-btns')),
     chev: vis(it.querySelector('.file-fold-btn')),

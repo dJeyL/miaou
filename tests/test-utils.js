@@ -5843,6 +5843,17 @@ describe('resolveFileRefMarkers', function() {
     expect(r).toContain('>res&#95;zz</a>');   // _ en entité, comme tout libellé
     expect(r).toContain('data-tip="Télécharger"');
   });
+  it('fichier qui se lit : œil, puis un second lien qui télécharge', function() {
+    var rec = { id: 'res_t', name: 'notes.md', mime: 'text/markdown', class: 'inline', data: utf8Encode('# A') };
+    var r = resolveFileRefMarkers('[file_ref:res_t]', function() { return rec; });
+    expect(r).toContain('data-file-kind="read"');
+    expect(r).toContain('data-tip="Lire"');
+    expect(r).toContain('href="#miaou-file-dl:res_t"');
+    expect(r).toContain('aria-label="Télécharger');
+  });
+  it('fichier qui ne se lit pas : un seul lien', function() {
+    expect(resolveFileRefMarkers('[file_ref:file-ab12]', lookup).indexOf('miaou-file-dl')).toBe(-1);
+  });
   it('image en cache : glyphe image et infobulle d\'ouverture', function() {
     var r = resolveFileRefMarkers('[file_ref:res_9c03]', lookup);
     expect(r).toContain('data-file-kind="image"');
